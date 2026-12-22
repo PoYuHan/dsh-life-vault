@@ -1,0 +1,83 @@
+filters:
+  and:
+    - file.ext == "md"
+    - file.inFolder("案件")
+formulas:
+  提醒: if(note["due"], if(note["due"] < today(), "🔴 已逾期", if(note["due"] == today(), "🟡 今天", "🟢 未到期")), "—")
+properties:
+  file.name:
+    displayName: 案件
+  note.類型:
+    displayName: 類型
+  note.客戶:
+    displayName: 客戶
+  note.狀態:
+    displayName: 狀態
+  note.下一步:
+    displayName: 下一步
+  note.due:
+    displayName: 下一步日期
+  formula.提醒:
+    displayName: 提醒
+views:
+  - type: table
+    name: 案件總覽
+    order:
+      - file.name
+      - 類型
+      - 客戶
+      - 狀態
+      - 下一步
+      - due
+      - formula.提醒
+    sort:
+      - property: due
+        direction: ASC
+  - type: table
+    name: 進行中
+    filters:
+      and:
+        - note["狀態"] != "已結案"
+    order:
+      - file.name
+      - 類型
+      - 客戶
+      - 狀態
+      - 下一步
+      - due
+      - formula.提醒
+    sort:
+      - property: due
+        direction: ASC
+  - type: kanban
+    name: 狀態看板
+    groupBy:
+      property: 狀態
+      direction: ASC
+    groupOrder:
+      - 洽談中
+      - 待體檢
+      - 待簽回
+      - 送件中
+      - 待補件
+      - 審核中
+      - 已結案
+    order:
+      - 客戶
+      - 類型
+      - 下一步
+      - due
+      - formula.提醒
+  - type: table
+    name: 當日案件
+    filters:
+      and:
+        - note["due"]
+        - note["due"].format("YYYY-MM-DD") == this.file.name
+    order:
+      - file.name
+      - 類型
+      - 客戶
+      - 狀態
+      - 下一步
+      - formula.提醒

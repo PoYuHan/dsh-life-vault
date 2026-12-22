@@ -1,0 +1,21 @@
+# OS / editors
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+
+# Node
+node_modules/
+plugin/node_modules/
+
+# Obsidian per-device state and third-party plugins
+demo-vault/.obsidian/workspace.json
+demo-vault/.obsidian/workspace-mobile.json
+demo-vault/.obsidian/plugins/
+demo-vault/.obsidian/cache
+demo-vault/.obsidian/themes/
+demo-vault/.trash/
+
+# Real client data must stay outside this repo
+*.real-vault/
