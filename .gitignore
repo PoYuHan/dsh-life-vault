@@ -19,3 +19,5 @@ demo-vault/.trash/
 
 # Real client data must stay outside this repo
 *.real-vault/
+# Local inspection scratch
+.tmp/

@@ -1,9 +1,9 @@
 {
   "name": "@local/dsh-life-vault",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "DSH plugin for browsing a life-insurance Obsidian vault (development scaffold).",
+  "description": "DSH workbench for a life-insurance vault: two-week calendar, customer case timelines, next-step dates and daily to-dos.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -13,6 +13,7 @@
   "files": [
     "index.js",
     "client.js",
+    "lib/*.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
@@ -20,6 +21,9 @@
   ],
   "engines": {
     "dsh": "^0.3.0-rc.4"
+  },
+  "scripts": {
+    "test": "node test/vault.test.mjs && node test/client.test.mjs"
   },
   "dsh": {
     "bundle": {
@@ -29,7 +33,10 @@
       "platform": "web",
       "immediately": true,
       "inject": [
-        "@deepseek-ai/dsh-client-ui-conversation"
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-locale"
       ]
     }
   }
