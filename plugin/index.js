@@ -2,16 +2,23 @@
  * Host half of the life-vault workbench.
  *
  * The browser half cannot read local files, so this half exposes a small
- * same-origin JSON endpoint backed by the workspace's demo Obsidian vault.
+ * same-origin JSON endpoint backed by the Obsidian life-insurance vault.
  * Reads produce a normalized snapshot; two narrow write operations update
- * the Markdown case notes or daily To-Do checkboxes in place.
+ * case notes and Full Calendar routine task instances in place.
  */
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createVaultStore, VaultError } from './lib/vault.js';
 
 const ROUTE = '/api/life-vault';
-const DEFAULT_VAULT = fileURLToPath(new URL('../demo-vault', import.meta.url));
+const DEMO_VAULT = fileURLToPath(new URL('../demo-vault', import.meta.url));
+const REAL_VAULT = '/mnt/hdd/壽險行事曆Vault';
+
+/** Prefer the live Obsidian vault on this machine; demo-vault is the repo fallback. */
+function defaultVaultPath() {
+  return fs.existsSync(REAL_VAULT) ? REAL_VAULT : DEMO_VAULT;
+}
 
 /** DSH starts this plugin only when its webserver is available. */
 export const inject = ['webServer'];
@@ -54,7 +61,7 @@ async function readJsonBody(req, maximum = 32768) {
 export function apply(ctx, config) {
   const vaultPath = (config && typeof config.vaultPath === 'string' && config.vaultPath.trim())
     ? config.vaultPath.trim()
-    : (process.env.DSH_LIFE_VAULT_PATH || DEFAULT_VAULT);
+    : (process.env.DSH_LIFE_VAULT_PATH || defaultVaultPath());
   const store = createVaultStore({ root: path.resolve(vaultPath) });
 
   ctx.effect(() => ctx.webServer.register({
@@ -68,7 +75,9 @@ export function apply(ctx, config) {
       }
       try {
         if (req.method === 'GET') {
-          sendJson(res, 200, { ok: true, snapshot: store.snapshot() });
+          const url = new URL(req.url || ROUTE, 'http://localhost');
+          const month = url.searchParams.get('month') || undefined;
+          sendJson(res, 200, { ok: true, snapshot: store.snapshot({ month }) });
           return;
         }
         if (req.method === 'POST') {
@@ -93,8 +102,43 @@ export function apply(ctx, config) {
             sendJson(res, 200, { ok: true, snapshot });
             return;
           }
+          if (body.action === 'closeCase') {
+            const snapshot = await store.closeCase(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'reopenCase') {
+            const snapshot = await store.reopenCase(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
           if (body.action === 'toggleTask') {
             const snapshot = await store.toggleTask(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'createCustomer') {
+            const snapshot = await store.createCustomer(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'updateCustomer') {
+            const snapshot = await store.updateCustomer(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'createCase') {
+            const snapshot = await store.createCase(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'createRoutine') {
+            const snapshot = await store.createRoutine(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'updateRoutine') {
+            const snapshot = await store.updateRoutine(body);
             sendJson(res, 200, { ok: true, snapshot });
             return;
           }
@@ -105,7 +149,9 @@ export function apply(ctx, config) {
         failure(res, 405, 'method-not-allowed', '只支援 GET 與 POST。');
       } catch (error) {
         if (error instanceof VaultError) {
-          failure(res, error.code === 'case-not-found' || error.code === 'task-not-found' ? 404 : 400, error.code, error.message);
+          const notFound = error.code === 'case-not-found' || error.code === 'task-not-found'
+            || error.code === 'customer-not-found';
+          failure(res, notFound ? 404 : 400, error.code, error.message);
           return;
         }
         if (ctx.logger && typeof ctx.logger.error === 'function') {

@@ -1,9 +1,9 @@
 {
   "name": "@local/dsh-life-vault",
-  "version": "0.2.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
-  "description": "DSH workbench for a life-insurance vault: two-week calendar, customer case timelines, next-step dates and daily to-dos.",
+  "description": "DSH workbench for an Obsidian life-insurance vault: month calendar with Google-style day view, case pages with close/reopen and event times, categorized to-do management, customer pages, and Full Calendar routine task completion.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

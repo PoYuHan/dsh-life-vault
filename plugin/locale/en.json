@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Life vault",
-    "description": "Open Life vault from the left sidebar to browse cases, due dates, and daily to-dos on one calendar; update a case's next step and date, add progress notes, and check off daily and routine tasks."
+    "description": "Open Life vault from the left sidebar to read and update an Obsidian life-insurance vault: switch between Calendar, Cases and Customers pages; navigate months beside today's routine checklist, link cases to customers by name, create or edit customers and cases, update a case's next step and date, add progress notes, and sync routine completion through Full Calendar Remastered per-day override notes."
   }
 }

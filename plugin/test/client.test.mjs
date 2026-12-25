@@ -46,6 +46,8 @@ test('client bundle registers the main panel and sidebar entry with both locales
   assert.deepEqual(Object.keys(dict.zh).sort(), Object.keys(dict.en).sort());
   assert.equal(dict.zh.locale, 'zh-TW');
   assert.ok(dict.zh.title && dict.en.title);
+  assert.ok(dict.zh['page.calendar'] && dict.zh['page.cases'] && dict.zh['page.customers']);
+  assert.ok(dict.en['customers.add'] && dict.en['calendar.monthNext']);
   assert.equal(effects.length, 1);
   const main = registrations.find(entry => entry.options.name === 'main');
   assert.ok(main);
@@ -68,4 +70,10 @@ test('client styles use DSH theme tokens and no literal colors', () => {
   assert.equal(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(code), false);
   assert.match(code, /--dsw-alias-bg-base/);
   assert.match(code, /--dsw-alias-label-primary/);
+  assert.match(code, /grid-template-columns: repeat\(7, minmax\(118px, 1fr\)\)/);
+  assert.match(code, /overflow-x: auto/);
+  assert.match(code, /snapshot\.statusOrder/);
+  assert.match(code, /role: 'tablist'/);
+  assert.match(code, /lv-month-layout/);
+  assert.match(code, /createCustomer/);
 });

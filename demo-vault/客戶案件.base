@@ -1,0 +1,19 @@
+filters:
+  and:
+    - file.ext == "md"
+    - file.inFolder("案件")
+views:
+  - type: table
+    name: 客戶案件
+    filters:
+      and:
+        - note["客戶"] == this.file.name
+    order:
+      - file.name
+      - 類型
+      - 狀態
+      - 下一步
+      - due
+    sort:
+      - property: due
+        direction: ASC

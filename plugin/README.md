@@ -1,23 +1,24 @@
 # 壽險工作台 · @local/dsh-life-vault
 
-DSH 0.3 的本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main` 面板，讀寫同 workspace 的 `demo-vault/`。版本 0.2.0。所有示範資料皆為假資料。
+DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main` 面板，讀寫本機 Obsidian 壽險 Vault；預設路徑 `/mnt/hdd/壽險行事曆Vault`，找不到時使用同層 `demo-vault/`。版本 **0.7.0**。`demo-vault/` 內皆為假資料。
 
-## 畫面
+## 畫面（頂部頁籤：行事曆／案件／代辦事項／客戶）
 
-- **標題與摘要**：今日日期、進行中案件、逾期件數、今日待辦進度、最近期限。
-- **接下來兩週**：10 個工作日的日曆格；每格顯示到期的案件 chip、今天標記、當日 checkbox 完成進度。點日期選取，點 chip 開案件。
-- **案件**：六個按鈕卡（5 進行中 + 1 已結案）；排序為逾期者優先，其後依到期日。點開為案件側欄。
-- **每日清單**：所選日期的例行 + 每日事項，點 checkbox 立即勾選／取消。
-- **案件側欄**：基本資料、完整進度紀錄、下一次重要時間點表單。可修改「下一步」、日期、本次進度；儲存後立即重新繪製行事曆與卡片。
+- **行事曆**：左側整月月曆，上方 ‹ › 切換上個月／下個月，非本月時有「本月」按鈕；案件 `due` 以 chip 顯示在日期格（有時間時帶開始時間）。每格最上方：當日代辦 1–2 條時顯示文字，超過 2 條時只顯示 `+N`（N 為當日代辦總數）。點任一日期開啟置中的 Google Calendar 風格「當日行程」：全天列、00:00–23:00 時間軸、重疊事件並排、點事件開案件或勾選代辦、可切前後一天與今天。右側固定顯示「今日代辦事項」。摘要列顯示進行中案件、逾期、今日代辦、最近期限。
+- **案件**：卡片先照 `案件總覽.base` 狀態看板的 `groupOrder` 排序，同狀態再依 `due`，已結案最後；可新增案件。點卡片開側欄：基本資料、客戶資訊（可跳客戶）、完整進度紀錄、下一次時間點表單；表單可勾選「全天」或選 24 小時制、15 分鐘的開始／結束時間。
+- **結案**：進行中案件側欄有「結案」按鈕，確認區可填結案說明；送出後狀態改「已結案」、下一步改「—」、移除 `due`，並把下一步 callout 改成 `> [!success] 已結案`、在進度紀錄最上方加入 `### YYYY-MM-DD｜結案`。
+- **重新開啟**：已結案案件側欄有「重新開啟案件」按鈕，再次確認後狀態設為第一個未結案狀態、下一步「重新開啟案件」、`due` 為今天，callout 改回 `> [!info] 下一步` 並新增重新開啟紀錄。
+- **客戶**：卡片顯示姓名、狀態、電話／Email、關聯案件數與最近期限；可新增／編輯客戶，改名時同步更新關聯案件的 `客戶` 欄位。客戶側欄列出關聯案件，點擊開啟案件。
+- **代辦事項**：讀取 `例行/*.md` 主筆記，依 `分類` frontmatter 分組；卡片顯示時間、日期區間與重複方式。可按「＋」新增或點卡片編輯名稱、分類、全天／時間、重複方式（每天或每週指定星期）、重複間隔、開始／結束日期；儲存直接改寫 `例行/` 主筆記。
 
 ## 檔案
 
 | 檔案 | 角色 |
 | --- | --- |
-| `index.js` | Host 入口；`inject = ['webServer']`，註冊 `/api/life-vault` 並處理 GET/POST。 |
-| `lib/vault.js` | 純 Node、無第三方依賴的 Vault store：frontmatter 子集解析、案件與待辦讀取、寫回與 snapshot。 |
-| `client.js` | 瀏覽器模組：`window.__ModuleLoader__.load` 中註冊 locale、main 與 sidebar 入口；所有樣式以 `--dsw-alias-*` token 寫在同一個字串內，無外部套件。 |
-| `test/vault.test.mjs` | 7 項 store 測試（temp copy，不改 repo 資料）。 |
+| `index.js` | Host 入口；`inject = ['webServer']`，註冊 `/api/life-vault` 並處理 GET（可帶 `?month=YYYY-MM`）／POST；路徑解析：config `vaultPath` → `DSH_LIFE_VAULT_PATH` → 正式 Vault → demo-vault。 |
+| `lib/vault.js` | 純 Node、無第三方依賴的 Vault store：frontmatter 子集解析、月曆 snapshot、案件／客戶／例行／每日筆記讀取與寫回。 |
+| `client.js` | 瀏覽器模組：`window.__ModuleLoader__.load` 中註冊 locale、main 與 sidebar 入口；樣式以 `--dsw-alias-*` token 寫在同一個字串內，無外部套件。 |
+| `test/vault.test.mjs` | 14 項 store 測試（temp copy，不改 repo 資料）。 |
 | `test/client.test.mjs` | 2 項 bundle 煙霧測試：註冊、locale 鍵一致、CSS 不含 literal color。 |
 | `locale/*.json` | Plugin Manager metadata（zh/en）；介面字串在 client.js 的字典中。 |
 
@@ -25,38 +26,50 @@ DSH 0.3 的本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟
 
 `/api/life-vault` 是 `auth: 'required'` 的 exact route，只允許 owner peer。回應 JSON，`Cache-Control: no-store`。
 
-- `GET` → `{ ok: true, snapshot: { version, vaultName, generatedAt, today, range, cases, days } }`
+- `GET /api/life-vault?month=YYYY-MM`（省略 `month` 使用今天所在月份）→ `{ ok: true, snapshot: { version: 3, vaultName, generatedAt, today, month, range, statusOrder, cases, customers, days, todayDay } }`
   - `cases[]`：`id, file, title, type, customer, status, next, due, closed, details[], history[]`
-  - `days[]`：`date, tasks[]`；task 有 `id, kind: 'routine' | 'daily', title, time, done`。id 是 server 端 opaque 參照（例如 `r|2026-12-23|晨會`、`d|2026-12-23|0`）。
-- `POST`（`content-type: application/json`）
-  - `{ action: 'toggleTask', id, done }` → 更新每日 Markdown checkbox 或 `.dsh-life-vault/state.json` 的例行完成狀態。
+  - `customers[]`：`id, file, name, phone, email, status, notes, caseIds[]`
+  - `days[]`：月曆格日期（含前後月補齊），`date, inMonth, tasks[]`
+  - `todayDay`：`{ date, tasks[] }`，右側今日例行清單的資料來源
+  - task 至少有 `id, kind: 'routine' | 'daily', title, time, done`，例行另帶 `routineId, routineFile`，有 override 時帶 `overrideFile`。id 是 server 端 opaque 參照（例如 `r|2026-12-23|晨會`、`d|2026-12-23|0`）。
+- `POST`（`content-type: application/json`；可帶 `month` 指定回傳 snapshot 的月份）
+  - `{ action: 'toggleTask', id, done }` → 例行任務寫入／刪除 Full Calendar override 並維護主筆記 `skipDates`；每日 checkbox 寫回每日 Markdown。
   - `{ action: 'updateCase', id, next, due, note? }` → 寫回案件。`next` 不可空、最長 160 字；`due` 必須是有效 `YYYY-MM-DD`；`note` 最長 2000 字。已結案案件回 `case-closed`。
+  - `{ action: 'closeCase', id, note? }` → 結案：`狀態` 改 `已結案`、`下一步` 改 `—`、移除 `due`、改寫 callout 並新增結案紀錄。已結案案件回 `case-closed`。
+  - `{ action: 'reopenCase', id, note? }` → 重新開啟已結案案件：狀態改為第一個未結案狀態、下一步「重新開啟案件」、`due` 為今天，改寫 callout 並新增紀錄。不是已結案回 `case-not-closed`。
+  - `updateCase`／`createCase` 可帶 `allDay`、`startTime`、`endTime`；非全天時時間須為 24 小時制 `HH:MM` 且結束晚於開始。
+  - `{ action: 'createCustomer', name, phone?, email?, status?, notes? }` → 建立 `客戶/<姓名>.md`；同名回 `customer-exists`。
+  - `{ action: 'updateCustomer', id, name?, phone?, email?, status?, notes? }` → 更新 `客戶/<姓名>.md`；改名會重新命名檔案並同步所有關聯案件的 `客戶` 欄位。
+  - `{ action: 'createCase', customer, type, category, status?, next, due }` → 建立 `案件/<類型>-<客戶>-<險種>.md`；客戶必須存在，回傳新 snapshot。
+  - `{ action: 'createRoutine', title, category?, allDay?, startTime?, endTime?, fcrDaily?, daysOfWeek?, repeatInterval?, startRecur?, endRecur? }` → 建立 `例行/<名稱>.md` 重複任務主筆記。
+  - `{ action: 'updateRoutine', id, ...同上欄位 }` → 更新 `例行/` 主筆記；保留原檔名（override 的 `recurringEventId` 不會斷）。
   - 成功皆回 `{ ok: true, snapshot }`（寫入後重新讀取）；失敗回 `{ ok: false, error: { code, message } }`。
 
-寫入是 process 內的序列化佇列。檔名由 server 對目錄列表配對，呼叫端只傳 `id`，不接受任意路徑。
+寫入是 process 內的序列化佇列。檔名由 server 對目錄列表配對，呼叫端不直接傳任意路徑。
 
-## 資料格式
+## 資料格式（以 Obsidian Vault 為準）
 
-- 案件 frontmatter：`title`, `類型`, `客戶`, `狀態`, `下一步`, `due`。`due` 為空字串時視為無日期；`狀態: 已結案` 為唯讀。最大相容欄位以 `案件/*.md` 為準。
-- 每日待辦：解析 `每日/YYYY-MM-DD.md` 的 `## 今日待辦` 區段內 `- [ ] / - [x]`。任務文字若以 `HH:MM ` 開頭，該段視為時間。
-- 例行：`例行/*.md` 中 `type: recurring`；支援 `daysOfWeek`（M=一…U=日）、`fcrDaily`、`repeatInterval: 1`、`startRecur`、`skipDates`、`isTask`。`startTime` 決定排序。
-- 待辦 snapshot 的排序：時間、標題（zh-Hant）、id。每日 + 例行合併後為灰色 tag 區分「例行」。
-- 例行完成狀態在 `demo-vault/.dsh-life-vault/state.json`：`{ version: 1, routineCompletions: { 'YYYY-MM-DD': ['例行檔案 slug', ...] } }`。這是 DSH 外掛自己的狀態，不是 Obsidian daily instance note 的複本。
+- **案件**：`案件/*.md` frontmatter：`title`, `類型`, `客戶`, `狀態`, `下一步`, `due`。`due` 為空時視為無日期；`狀態: 已結案` 為唯讀。更新時保留 Vault callout 文案，有本次進度時在 `## 進度紀錄` 最上方新增 `### YYYY-MM-DD｜更新下一步`。
+- **客戶**：`客戶/<姓名>.md` frontmatter：`title`, `姓名`, `電話`, `Email`, `狀態`（預設 `活躍`），`tags: [客戶]`；備註在 `## 備註`，`## 關聯案件` 嵌入 `![[客戶案件.base#客戶案件]]`。案件以 `客戶` 姓名對應客戶筆記的 `姓名`（或 `title`／檔名）。
+- **例行主筆記**：`例行/*.md` 中 `type: recurring`（`isTask: true` 才當任務），另有 `分類`（代辦事項頁分組用，沒有時為「未分類」），支援 `fcrDaily`、`daysOfWeek`（M=一、T=二、W=三、R=四、F=五、S=六、U=日）、`repeatInterval`、`startRecur`、`endRecur`、`skipDates`、基本 `dayOfMonth`/`month` 與簡單 `rrule`。`startTime` 決定排序。
+- **例行完成狀態**：不用私有 `state.json`。完成某日會在 `例行/` 建立或更新 `YYYY-MM-DD <title>.md` 單日 override（`recurringEventId` 指向主筆記、`completed` 為 ISO 時間），並把日期加入主筆記 `skipDates`；取消時若 override 時間未被修改就刪除 override 並移除 `skipDates`，否則只把 `completed` 設為 `false`。
+- **每日筆記**：`每日/YYYY-MM-DD.md` 若含 `## 今日待辦`，解析其中 `- [ ] / - [x]`；任務文字以 `HH:MM ` 開頭時視為時間。正式 Vault 的每日筆記使用 Base 嵌入、沒有此區段，工作台仍以 `due` 等於當天顯示到期案件。
+- **排序**：每日任務依時間、標題（zh-Hant）、id；案件依 Base 狀態順序、due、標題；客戶依姓名。
 
 ## 已知限制
 
-- 無新增案件、狀態編輯、刪除、月份切換、搜尋、同步與 agent tool。
-- 只支援這個 Vault 用到的 frontmatter 子集，非完整 YAML parser。
-- 側欄使用固定 `localStorage` 以外的 React 狀態；切換 DSH 面板後再回來會重新讀取 snapshot。
-- 目前視覺驗證為 DSH 深色主題；light theme token 存在但沒有再截圖確認。
+- 無刪除案件／客戶、狀態編輯、搜尋與 agent tool；UI 沒有自動檔案監看，改完 Obsidian 後按「重新整理」。
+- 只支援目前 Vault 用到的 flat YAML 子集，非完整 YAML parser；`.base` 只解析 `groupOrder`。
+- `repeatOn` 巢狀設定與 `rrule` 的 `COUNT` 未支援。
+- 本次尚未在已登入的 DSH 畫面目視確認新版 UI；Host API 與 store 測試已通過。
 
 ## 測試
 
 從 `plugin/` 目錄：
 
-```powershell
+```bash
 node test/vault.test.mjs
 node test/client.test.mjs
 ```
 
-不要在此沙箱用 `node --test` runner：Node 的 test runner 會用 child_process spawn worker 並收到 EPERM；直接執行測試檔即可用 `node:test` 回報。
+測試使用 `demo-vault/` 的暫存複本，不修改正式 Vault。

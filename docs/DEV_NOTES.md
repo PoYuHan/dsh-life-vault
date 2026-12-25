@@ -1,84 +1,85 @@
 # 開發筆記
 
 ## 專案目標
-把 `demo-vault/` 這種壽險行事曆 Vault 做成 DSH 外掛：在同一個介面看案件、例行任務與行事曆，並能跟 DSH 對話。目前先完成 **案件 + 兩週行事曆 + 每日 To-Do + 下一次時間點** 的第一個可用版本。
+把 Obsidian 壽險行事曆 Vault 做成 DSH 外掛「壽險工作台」：在同一個畫面看案件、例行任務與兩週行事曆，並直接讀寫 Vault 的 Markdown。資料格式與制度**以 Obsidian Vault 為準**；`demo-vault/` 只是同格式的示範資料，案件不必與正式 Vault 相同。
 
-## 目前狀態（2026-12-23，v0.2.0）
-- Repo 從 Windows 的壽險行事曆 Vault 複本開始；`demo-vault/` 全為示範資料。
-- `plugin/` 已從骨架長成可用的 Host + Client 外掛：
-  - 左側 `sidebar.panellist` 入口 **壽險工作台**（id `life-vault`，order 10，愛心日曆圖示）。
-  - `main` 的 keyed panel `life-vault`：兩週行事曆、摘要卡、每日待辦、6 張案件按鈕、案件側欄。
-  - Host `/api/life-vault`（GET snapshot、POST actions），由 `ctx.webServer` 管理生命週期。
-- 實測 DSH `0.3.0-rc.4` Desktop。profile 已安裝 `@local/dsh-life-vault` link，row `include:dsh-life-vault` 是 enabled/active。用 `plugin_manager set_plugin(enabled: true)` 重新組合後，變更的 Host 模組立即生效；Client bundle 由 HMR 提供。
-- 自動測試 9 項全過（見下方「驗證紀錄」）。實際 DSH 視窗也用 CUA 點過主要流程，測試資料已還原。
+## 目前狀態（2026-12-24，v0.4.0）
+- Host + Client 外掛已存在並 link 在 DSH web profile（`@local/dsh-life-vault`）。
+- Host 預設讀取 `/mnt/hdd/壽險行事曆Vault`；不存在時回退到與 plugin 同層的 `demo-vault/`。`config.vaultPath`、`DSH_LIFE_VAULT_PATH` 可覆寫。
+- Client 以 DSH 原生 Slot 註冊左側「壽險工作台」與主面板，沿用既有介面與主題 token；案件卡先照 Base 的狀態順序，再照 `due`。
 
-## 現在的架構（2026-12-23）
+## 架構
 
 ### Host（`plugin/index.js` + `plugin/lib/vault.js`）
-- 為什麼不用 Remote：DSH 0.3 的 `workspaceFiles` Remote 是唯讀；自訂 Remote 需要 `@Remote` ＋ Typert 編譯產物，純 JS 本地外掛不容易產生。改為在 DSH 既有的 `webServer` 註冊 same-origin 的 exact route。
-- 路由 `/api/life-vault`：`auth: 'required'`，handler 內再確認 `peer.principal.kind === 'owner'`。GET 要 32KB 以內的 JSON envelope；POST 只接受 `application/json`。
-- 外掛以 `export const inject = ['webServer']` 啟動；route 用 `ctx.effect(() => ctx.webServer.register(...))` 註冊，跟 plugin lifetime 一起卸載。
-- Vault 路徑：預設 `fileURLToPath(new URL('../demo-vault', import.meta.url))`（與 plugin 同層）；環境變數 `DSH_LIFE_VAULT_PATH` 可覆寫。`apply(ctx, config)` 也接受 raw `config.vaultPath`，但沒有另外 export 驗證 schema。
-- 檔案存取只在 `.dsh-life-vault/state.json`、`案件/*.md`、`每日/*.md`、`例行/*.md`。讀 request 只拿 id / date / checkbox index / action，檔案名稱由 server 的目錄列表對照，不接受任意路徑。
-- 並發：store 用 promise chain 序列化寫入；每次寫完回到磁碟重讀，回傳完整 snapshot。沒有DB快取或 session 狀態。
-- Frontmatter：自家的小型 YAML subset parser；只承諾這批 Vault 用到的扁平欄位、inline list、block list、引號字串。不是完整 YAML。
-- 寫案件：改 frontmatter `下一步`（JSON quoted）與 `due`；同步換掉 `> [!info] 下一步` callout 的內容；有填 note 時在 `## 進度紀錄` 第一筆位置插入 `### 今日｜更新下一步`，把 note 的每一行轉成 bullet，再加一行「下一步：…（due）」。已結案案件拒絕。
-- 寫每日：`toggleTask` 在 `## 今日待辦` 找到第 N 個 checkbox 行換成 `[x]` 或 `[ ]`，日期檔名由每日檔列表對照。
-- 寫例行：每個 routine 以檔名 slug 存在 `.dsh-life-vault/state.json` 的 `routineCompletions[YYYY-MM-DD]`。這和外掛 snapshot 的 id (`r|date|slug` / `d|date|index`) 不同層。
-- Snapshot 形狀（節錄）：`{version, vaultName, generatedAt, today, range, cases: [{id,file,title,type,customer,status,next,due,closed,details,history}], days: [{date,tasks:[{id,kind,title,time,done}]}]}`。`today` 用 Asia/Taipei 日期。
+- 使用 `ctx.webServer.register` 註冊 same-origin route `/api/life-vault`，`auth: 'required'`，handler 確認 `peer.principal.kind === 'owner'`。
+- GET 回傳 snapshot；POST 只接受 `application/json`，動作有 `updateCase` 與 `toggleTask`。
+- Vault 檔案路徑由目錄列表對照，request 只帶 id / date / checkbox index / action，不接受任意檔案路徑。
+- 寫入以 promise chain 序列化；每次寫完重新讀磁碟產生 snapshot，沒有記憶體快取或私有狀態。
+- Frontmatter 使用小型 YAML subset parser，支援扁平欄位、inline list、block list、引號字串與布林字串；足以處理目前 Vault 的筆記格式。
 
 ### Client（`plugin/client.js`）
-- 用 `window.__ModuleLoader__.load({...})` 載入，`require('react')` 只用 host 提供的 React。沒有使用其他 Harness Client package、沒有 CDN。
-- `inject: ['slots', 'locale']`；`ctx.locale.register('lifeVault', {zh, en})` 回傳字典 cleanup。UI 文字走 `t()`（slot register 傳 `locale: NS` 給 framework 注入 t）。側欄 label 是 `() => t('nav')`。
-- 註冊：`ctx.slots.inject('main', () => ctx.slots.register({name:'main', key:'life-vault', locale:'lifeVault'}, Workbench))`；另註冊 `sidebar.panellist`（id/order/locale/label）。
-- 單一 `Workbench` 狀態：`snapshot`、選取日期、開啟案件 id、busy task id、notice、refreshing。初始與手動 Refresh 都 GET snapshot；影響到的寫入用 POST 回傳 snapshot 替換。沒用 `useSyncExternalStore` 或 host store，因為這是本地單一 UI 的 view state。
-- 視覺：所有顏色走 `--dsw-alias-*`（bg/layer/border/label/state-*/button-*/toast-*）；不用 literal hex/rgb。主題深淺靠 host token 切換。字型繼承 host；標題/大數字有負字距，卡片 16–18px radius，小字 10–13px。
-- 兩週行事曆：以 `snapshot.days` 的 10 天作 5×2 CSS grid；每天顯示星期、月/日、今天 badge、到期案件 chip（最多 2 個，溢出用「另有 N 件」）、待辦進度條與完成數。事件 chip 是 button，點它只開案件不選日；日期 header 是 Toggle button（aria-pressed），點日日格空白處也可選日。可及性：DayCell 是 group + aria-label 長日期。
-- 案件卡：button；最主要 focus 元素之一。依逾期→今天→未來→結案排序；hover 卡边框/陰影、focus-visible outline。每張有 avatar 首字、title split（`｜` 前為客戶名）、type 顏色（新投保藍 soft／理賠琥珀 soft／結案灰）、status pill、下一步、日期＋相對期限（逾期紅、今天金、待追蹤灰）。ARIA label 包含完整下一步與相對日期。
-- 每日待辦：右欄 sticky 不 sticky（普通 aside）；由所選 day 的 tasks 合併例行＋每日。按鈕 `role="checkbox" aria-checked`，自製 18px checkbox 視覺。busy 時只 disable 該列，成功後 snapshot 替換。進度條與完成數用 `aria-live=polite`；全部完成有綠色 icon + 文字（不只顏色）。
-- 案件側欄：固定 viewport overlay（mask + blur），右側 640px 面板；`role="dialog" aria-modal="true" aria-labelledby`。掛載時 focus 面板，Escape 關閉、mask mousedown 關閉、Tab focus trap、unmount 還原開啟前 focus。body scroll 不鎖（overlay fixed 本身含 scroll）；未用 Portal，仍在 page root 下。
-- 表單：下一步（必填、max 160）、日期（原生 date input）、本次進度（max 2000）；送出 busy disable、成功清 note + 顯示「已儲存，行事曆已更新」約 3.6 秒，失敗顯示 `儲存失敗：<server message>` role=alert。已結案顯示唯讀說明、不渲染 form。
-- Timeline：ol/li grid，左日期、右 dot + 直線、title + bullets；最新一筆 dot 用 business blue。details 用 dl/dt/dd 3 欄。所有文字皆 escape 成 React child，不用 dangerouslySetInnerHTML。
-- 錯誤/空狀態：初始 loading spinner、載入失敗 Retry、無 daily notes、無案件、無當日 tasks、待辦成功/失敗 toast（fixed bottom center, role=status/alert），四周都有 zh/en 字串。
-- Responsive：>1180px 下方 cases+todo 兩欄；≤1180 單欄（先 cases 後 todo，DOM 顺序一致）；≤900 stats 2 欄；≤720 calendar 2 欄、表單單欄、側欄全寬、刷新標籤隱藏；≤430 calendar 1 欄。尚未在手機實際看。
+- `window.__ModuleLoader__.load` 載入，使用 Host 提供的 React；`inject: ['slots', 'locale']`。
+- 註冊 `main` 的 keyed panel `life-vault` 與 `sidebar.panellist` 的 `壽險工作台`入口（id `life-vault`）。
+- 狀態：snapshot、選取日期、開啟案件 id、busy task id、notice、refreshing；Refresh 或寫入成功都以新 snapshot 替換。
+- 行事曆為 14 天（2 週 × 7 天）grid，含週末；行動版在 1024px 以下改 4 欄、720px 以下 2 欄、430px 以下 1 欄。
+- 案件 dialog 提供「下一步」「日期」「本次進度」表單；已結案唯讀。行事曆事件 chip 與案件卡都可開啟 dialog。
 
-## 資料決定
-- 示範範圍 2026-12-21–2027-01-01，共 10 個週一至週五工作日；範例沒有排除台灣國定假日（1/1 仍是工作日）。如要正式使用可再加假日表。
-- 六案件：3 新投保（張先生儲蓄險待簽回、陳小姐醫療險待體檢、李小姐癌症險審核中）＋3 理賠（王先生意外骨折待補件、郭先生門診手術待補件、林太太住院醫療已結案）。各 4 筆歷史；除已結案外都有下一步與 due。
-- 五個例行：看今天要追的案件 08:30、晨會 09:00、客戶回訪電話 11:00、整理核保／理賠進度 16:00、排明日行程 17:30。全部改成 `daysOfWeek: [M, T, W, R, F]`，不再是每天；移除舊的 `2026-12-21 看今天要追的案件.md` 單日實例。
-- 每日筆記 `## 今日待辦` 提供每天 4–5 個額外事項，與 5 個例行合併共 91 項；12/21 全完成、12/22 部分完成作為視覺示範，其餘未完成。`state.json` 是 12/21 全例行、12/22 3 個例行已完成；12/22 的兩個未勾例行只是當天未完成，不是 bug。
-- `.base` 未實作 parser；只用自訂 snapshot 讀 due/狀態。Obsidian 內嵌表格與 callout 依然留在 Markdown 给人看。
-- 舊的 Obsidian routine checkbox instance note 流程沒有複製；目前 routine 完成度存 DSH 的 state file。之後若要雙向相容，需要決定是否改寫 instance notes。
+## 與 Obsidian Vault 對齊的決定
+- **範圍**：今天所在週的週一到下週日共 14 天；以 Asia/Taipei 計算今天。例行任務依設定每天／每週重複，週末照常顯示。案件 `due` 等於當天就顯示在該日事件列。
+- **案件**：`案件/*.md`，frontmatter `title`、`類型`、`客戶`、`狀態`、`下一步`、`due`；正文 `## 基本資料`、`## 進度紀錄`。更新時保留 Vault 的 callout 文案「辦完後：改最上面的 `下一步` 和 `due`，再把新進度記在下面（最新放最上面）。」，有填進度時在進度紀錄最上方插入 `### YYYY-MM-DD｜更新下一步`。
+- **狀態順序**：解析 `案件總覽.base` 狀態看板 view 的 `groupOrder`；解析失敗才用內建順序。未實作完整 Base 查詢/formula。
+- **例行主筆記**：`例行/*.md` 的 `type: recurring`（及基本 `rrule`）才視為主筆記；`isTask: true` 才當成可勾任務。支援 `fcrDaily`、`daysOfWeek`、`repeatInterval`、`startRecur`、`endRecur`、`skipDates`，以及基本 `dayOfMonth`/`month`。
+- **例行完成狀態**：不再使用 `.dsh-life-vault/state.json`。完全採用 Full Calendar Remastered local notes 的制度：
+  - 完成某日 → 在 `例行/` 建立或更新 `YYYY-MM-DD <title>.md` 單日 override（`recurringEventId: "<master>.md"`、`completed: "<ISO 時間>"`、`timezone`、`startTime`/`endTime`、`date`、`endDate:`），並把日期加入主筆記 `skipDates`。
+  - 取消完成 → 若 override 時間與主筆記一致，刪除 override 並從 `skipDates` 移除日期；若 override 時間曾被改過，只把 `completed` 設為 `false`，保留 override。
+  - 主筆記已 `skipDates` 的日期若有 override，只顯示 override 一次，不重複。
+- **每日筆記**：正式 Vault 的 `每日/YYYY-MM-DD.md` 使用 Base 嵌入，不提供工作台待辦；工作台不寫每日筆記。仍保留讀寫 `## 今日待辦` checkbox 的相容路徑（舊格式／示範資料可選用）。
+- **不寫入的內容**：每日筆記自由紀錄、案件基本資料、狀態欄位目前皆不在工作台編輯；狀態由 Obsidian 或編輯器修改。
 
-## 已驗證（2026-12-23）
-- `node --check`：`plugin/index.js`、`plugin/lib/vault.js`、`plugin/client.js` 全部 exit 0。
-- `node plugin/test/vault.test.mjs`：7/7 pass（可用日期、snapshot 6 案 10 日與 91 tasks、updateCase w/note/no-note、輸入驗證與 closed refuse、daily toggle、routine per-day toggle）。
-- `node plugin/test/client.test.mjs`：2/2 pass（bundle id、inject、locale key parity、slot registration、sidebar label、無 literal color、>10 token）。共 9。
-- Theme：用讀 theme 的 design-platform.css 比對，client 用到的 23 個 `--dsw-*` token 全存在（不是猜測）；dark mode 的 button/check text 改用 `label-primary-inverted` 修正對比。
-- Live DSH（Desktop 0.3.0-rc.4, 2560×1380, dark）：CUA 透過 sidebar Invoke 開啟 **壽險工作台**，實際看到 5 進行中、2 逾期、今日 9 未完成、10 格日曆、6 卡與 9 條今日待辦。
-- Live 流程一（寫案件）：在 **陳小姐** 卡片點開 dialog；UIA 直接 setValue 下一步、date spinner ArrowUp 設 2026-12-28、填 note；按「儲存下一步」。畫面即時：最近期限變 12/24 張先生、12/23 陳小姐事件消失、12/28 出現陳小姐、dialog 成功訊息與進度多 1 筆；磁碟檔 frontmatter due、callout、history 都變。之後還原原檔並按 UI 重新整理，日曆回到 12/23。
-- Live 流程二（對待辦）：按 12/23 的 09:40 每日 checkbox → 1/9 完成、今日待辦 8 項、Markdown `- [x]`；再按 12/24 日期切換到「12/24（週四）待辦」、點張先生事件 chip 開到正確 dialog。還原檔案後按 UI 回到今天並 refresh 回 0/9。
-- Live 誤觸：第一次試 routine toggle 時 selected 日還是 12/24，所以修改的是 12/24 晨會；已由備份還原，not a product bug。之後的所有資料都已還原；最後只清掉每日筆記與範本的行尾空白。
-- 未做/限制：light theme 未在 live UI 截圖；browser relay 當時 paired-offline，live 觀察是用 CUA UIA + window screenshots，不是網頁 browser automation；沒有手機實際尺寸渲染。
+## 已驗證
+- `node --check`：`index.js`、`client.js`、`lib/vault.js` 全部通過。
+- `node test/vault.test.mjs`：10/10 pass，涵蓋 14 天含週末、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/endRecur/repeatInterval、案件更新與驗證、可選每日 checkbox。
+- `node test/client.test.mjs`：2/2 pass（註冊、locale key parity、主題 token、無 literal color）。
+- 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
+- 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
+- 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
+- `plugin_manager set_plugin(include:dsh-life-vault, enabled: true)` 回傳 `application: applied`，warnings 空。
+- 受控瀏覽器開 `http://127.0.0.1:3080` 停在 DSH 的 `401 Connect to this Host` 登入頁（需要既有登入 token）；依規則未搜尋 token，所以這次沒有 DSH 畫面目視截圖，視覺與響應式檢查待後續在有登入的頁面補做。
 
-## 下一步可做
-1. 編輯案件狀態與新增案件（含表單、衝突處理、reload on external edit）。
-2. 每日／所有月份的行事曆導覽（目前只讀 daily notes 的範圍）。
-3. Vault 路徑設定 UI（目前 env/config raw）、Mac/iCloud 路徑與跨裝置同步。
-4. routine 完成狀態是否改寫成 Obsidian Full Calendar 可讀的 instance notes，或保留 DSH state。
-5. 右側 DSH 對話面板；agent tool 與 UI 共用 host service 的版本（目前 API 在 route handler 裡呼叫 store，尚未抽成 host service/tool）。
-6. 真實 Vault 的個資、權限、備份與稽核；不要把真實資料放進 repo。
+## UX review（2026-12-24，subagent 唯讀）
+- 7 欄日曆改為 `repeat(7, minmax(118px, 1fr))` + 水平捲動，移除會讓 14 天排成 4/4/4/2 或 2 欄的斷點，維持每列一週對齊；日期標題允許換行，避免窄容器擠壓。
+- 窄版（≤1180px）選日期後會捲動並聚焦例行清單；統計卡「今日例行」會先切回今天再捲動；補回被移除的鍵盤 focus outline。
+- 「另有 N 件」改為按鈕，可直接開啟第 3 件到期案件；文案由「每日待辦」改為「例行」並在提示說明 override／skipDates 寫回；案件卡排序依 Base 狀態，結案日期優先取「結案」紀錄；aria-label 補狀態、卡名加 title。
+- 未改：dialog 背景尚未設 inert/aria-hidden（低風險）；日格空白區仍以滑鼠點選為主，鍵盤可用日期標題按鈕操作。這兩點列入後續。
 
-## 參考（安裝版的 DSH 0.3.0-rc.4）
-- `docs/subsystems/slots.md`：Slot registration / main / sidebar / locale seat。
-- `dsh-client-ui-sidebar` README 與 `contract/slots.ts`：`sidebar.panellist` owner props（size/active）、id/order。
-- `dsh-client-ui-plugin-manager/src/client/index.ts`：main keyed registration、locale、sidebar 入口的官方例子。
-- `dsh-host-webserver/README.md` 與 `src/index.ts`：WebRoute `{kind,path,auth,handler}`。
-- `dsh-client-ui-theme/src/styles/design-platform.css`：theme alias token。
-- `docs/DEV_NOTES.md` 最早的盤點保留在 git history；這版已把已完成的項目換成上述實作現況。
+## 待做／限制
+1. 刪除案件／客戶、修改案件類型與險種、新增例行任務、介面新增每日筆記。
+2. 自動檔案監看（目前按「重新整理」重新讀取 Vault）。
+3. 完整 Base 解析與 `rrule` `repeatOn`／`COUNT` 等進階規則。
+4. mcp 條件／多使用者／權限；真實資料的備份與稽核。
+5. 離線或錯誤狀態的進一步視覺檢查。
 
-## UX review 與修正（2026-12-23）
-- 交付前用 subagent 做了唯讀 UI/UX review（3 張實測截圖 + plugin/client.js）。原建議：今日待辦在首屏下方、日曆「待辦 9/9」語意、儲存後要手動關閉、原生日期格式與越界日期、逾期只靠色點、checkbox busy 時失去焦點。
-- 已修：摘要「今日待辦」改成 button，點了平滑捲到 `#lv-todo-panel` 並 focus；日曆格文案改「完成 done/total」；側欄日期欄下方加本地化 `12/28（週一）` 提示，超出目前工作日曆的日期顯示 warning、success 訊息改成「已儲存；此日期不在兩週行事曆上」；儲存成功新增「查看行事曆」button（關閉側欄、選該日並捲到日曆）；逾期／今天改用 alert／clock 圖示，不再只靠色點；checkbox 不用 `disabled`，改 `aria-disabled`／`aria-busy`，busy 仍保留 focus。
-- 累計再次實測：摘要 summary button 有 UIA name「今日待辦 9 項未完成 · 查看今日待辦」且 focus 到 `lv-todo-panel`；checkbox toggle 後 UIA 顯示同一 checkbox 仍 `focused`，再點一次回 0/9；dialog 選 12/26（週六）出現 out-of-calendar warning，改到 12/28 後 warning 消失；儲存 12/28 後「查看行事曆」關閉 dialog、12/28 格 aria-pressed=true、todo 標題變「12/28（週一） 待辦」；檔案已還原，最終畫面在「壽險工作台」頂端。
-- 仍未修/保留：Chromium 的原生 `input[type=date]` 仍以 OS locale 顯示數值（截圖是 12/28/2026），即使有 `lang=zh-TW`；本地化 helper 已並列顯示。要做完全統一的 date input 可取捨原生 picker 改用文字欄。
+## v0.4.0 改版（2026-12-24）
+- **頁籤**：頂部新增「行事曆／案件／客戶」三個頁籤；舊的兩週日曆＋案件清單首頁改為分頁。
+- **行事曆頁**：左側改為完整月份月曆（`monthGridDates` 以該月第一天所在週一至最後一天所在週日），上方 ‡前後月箭頭與「本月」按鈕；右側固定顯示今日例行清單（`snapshot.todayDay`），左右並排。月曆格顯示到期案件 chip 與例行完成數；切換月份不改變右側今日清單。
+- **API 月份參數**：`GET /api/life-vault?month=YYYY-MM` 與 POST body 的 `month` 決定回傳 snapshot 的月份；snapshot 版本升為 3，含 `month`、`range.month`、`days[].inMonth`、`todayDay`。
+- **客戶資料**：新增 `客戶/` 資料夾筆記（`title`, `姓名`, `電話`, `Email`, `狀態`, `## 備註`, `## 關聯案件`），案件以 `客戶` 姓名對應，並用 `客戶案件.base` 嵌入自動列出客戶的案件。正式與 demo Vault 都已依現有案件建立客戶筆記與 `範本/客戶範本.md`；`00_使用說明.md` 已補客戶說明。
+- **客戶頁與 CRUD**：新增 `createCustomer`、`updateCustomer`、`createCase` Host actions。客戶頁可新增／編輯，改名會同步更名檔案與所有關聯案件的 `客戶` 欄位；案件頁可新增案件（需選既有客戶），案件 dialog 可跳到客戶，客戶 dialog 可開關聯案件。
+- **測試**：`test/vault.test.mjs` 14/14、`test/client.test.mjs` 2/2 通過；涵蓋月份格、月份切換、客戶建立／更新／改名同步、建立案件關聯。
+- **結案（v0.4.1）**：新增 `closeCase` Host action 與案件側欄「結案」確認區。送出後設定 `狀態: 已結案`、`下一步: —`、移除 `due`，將 `> [!info] 下一步` 改為 `> [!success] 已結案`（日期＋可選結案說明），並在 `## 進度紀錄` 最上方加入 `### YYYY-MM-DD｜結案`；已結案案件拒絕再次結案或設定下一步。測試增至 vault 15 項。
+- **v0.5.0（2026-12-24）**：
+  - 新增 `reopenCase` action 與已結案案件的「重新開啟」二次確認；重開後狀態為 Base 第一個未結案狀態、下一步「重新開啟案件」、`due` 為今天，callout 改回下一步並新增紀錄。
+  - 案件時間：`updateCase`／`createCase` 支援 `allDay`、`startTime`、`endTime`（`HH:MM` 24 小時制 15 分鐘）；snapshot case 新增對應欄位，月底 chip 顯示開始時間；表單加入「全天」勾選與開始／結束時間下拉選單。
+  - 月曆格改為最上方顯示 1–2 條當日代辦文字，超過以 `+N` 表示；移除格底 `0/5 例行` 與進度條。點任一日期開啟「當日行程」對話框，列出該日所有代辦（可勾選）與到期案件（可開啟案件）。
+  - 將「今日例行清單」文案改為「今日代辦事項」。測試增至 vault 18 項。
+- **v0.6.0（2026-12-24）**：
+  - 月曆日格：當日代辦 ≤2 條顯示文字；>2 條則不再顯示任何條目，只顯示 `+N`（N 為當日代辦總數）。
+  - 當日行程改為置中的 Google Calendar 風格 day view：全天列、00:00–23:00 時間軸、事件依時間定位、重疊事件以欄位並排、今日紅線、前後一天／今天切換；點案件事件開案件，點代辦事件切換完成。
+  - 新增「代辦事項」頁籤：`例行/` 主筆記依 `分類` 分組；卡片顯示時間、日期區間、重複方式；`＋` 新增或點卡片編輯（名稱、分類、全天／24h 時間、每天／每週指定星期、重複間隔、起訖日期）。新增 `createRoutine`／`updateRoutine` Host actions；snapshot 新增 `routines`。既有 Vault 例行筆記已補 `分類: 每日例行`。測試增至 vault 21 項。
+
+## v0.7.0（2026-12-25）
+- 月曆格代辦按鈕：>2 條時改為剩餘未完成數；與案件 chip 同尺寸的綠色底按鈕，顯示 +N 項代辦事項，完成時顯示 +0 並打勾，隨右側勾選即時更新。
+- `代辦事項` 頁新增／編輯：分類改為自訂下拉；第一列本身是可輸入的「新增分類」欄位（前有半透明 ✏️），既有分類列在下方；選單高度約 5 列可捲動，新增分類列跟著捲走。
+- 全天表單列固定最小高度 62px，不再因顯示／隱藏開始與結束時間而推動下方欄位；案件、新增案件與代辦事項表單皆套用。
+- 重複方式新增「每個工作日」（週一至週五，不套用重複間隔）。
+- 案件日期的日期＋星期文字移到「日期」標題右側；月曆代辦文字、當日行程對話框及表單間距微調。
