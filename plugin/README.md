@@ -6,7 +6,7 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
 
 ## 安裝與實例隔離
 
-- 本版本 bundle 為 **`@local/dsh-life-vault-apple-hig`**，Plugin Manager／側欄顯示名稱 **「壽險工作台-apple-hig」**（英文 `Life vault Apple HIG`）；設計為與既有 `@local/dsh-life-vault`（壽險工作台）並存，不覆寫它的檔案或設定。**安裝狀態**：尚未寫入 DSH web profile（`plugin_manager` 需要 danger-full-access 或核准；目前待核准）；核准後以 `install_bundle` 指向此 `plugin/` 目錄即可。
+- 本版本 bundle 為 **`@local/dsh-life-vault-apple-hig`**，Plugin Manager／側欄顯示名稱 **「壽險工作台-apple-hig」**（英文 `Life vault Apple HIG`）；設計為與既有 `@local/dsh-life-vault`（壽險工作台）並存，不覆寫它的檔案或設定。**安裝狀態**：已於 2026-12-26 07:05 以 `plugin_manager install_bundle` 安裝並啟用（`application: applied`；`list_plugins` row `include:dsh-life-vault-apple-hig` active；`list_bundles` installed）；profile 的 `package.json` 與 `node_modules/@local/dsh-life-vault-apple-hig` link 均指向此 worktree，與既有 `@local/dsh-life-vault` 及 `@local/dsh-life-vault-material-design` 並存。實際登入畫面渲染仍待驗證。
 - 獨立識別：Client factory `@local/dsh-life-vault-apple-hig`、route **`/api/life-vault-apple-hig`**、panel／sidebar key `life-vault-apple-hig`、locale namespace `lifeVaultAppleHig`。
 - 設定檔改為 `$DSH_HOME/life-vault-apple-hig.json`（可用 `DSH_LIFE_VAULT_APPLE_HIG_CONFIG` 覆寫）；未設定時唯讀 fallback 讀舊 `life-vault.json`、再 fallback 正式 Vault／`demo-vault/`。環境變數優先序：row `vaultPath` → `DSH_LIFE_VAULT_APPLE_HIG_PATH` → `DSH_LIFE_VAULT_PATH`。
 

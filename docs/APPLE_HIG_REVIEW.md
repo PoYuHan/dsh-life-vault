@@ -284,7 +284,7 @@
 - **月曆事件 chip／格內 +N**：刻意 \(tabIndex=-1\)，月曆以 roving 日期 header 為單一鍵盤入口，事件由當日行程操作；滑鼠／觸控仍可直接點。
 - **Tabs 的 tabpanel**：四頁共用單一 `lv-main-panel`（`aria-controls` 相同），頁面以 `hidden` 保持 mounted；`aria-labelledby` 隨 active tab 更新。這是為保留搜尋狀態的刻意簡化，與 APG 每 tab 一 panel 的嚴格形式不同。
 - **Increase Contrast 實測**：高對比 token 已定義（danger/success/warning/accent/control-border 加深），但未在系統高對比模式實測。
-- **DSH profile 安裝**：bundle 就緒但尚未安裝；`plugin_manager` 核准等待逾時／被拒（細節見第 9 節）。登入畫面的實際載入、slot 註冊、console 與 Network 驗證因此仍未執行。
+- **DSH profile 安裝**：已安裝並 active（`application: applied`；`list_plugins` row active、`list_bundles` installed；見第 9 節）。登入畫面的實際渲染、Client slot 載入、console 與 Network 仍**未目視驗證**（relay offline、Web 需登入）。
 
 ## 8. 重測步驟（有登入的 DSH UI 時）
 
@@ -315,16 +315,20 @@
 | 設定檔 | `life-vault.json`（legacy；新實例唯讀 fallback） | `life-vault-apple-hig.json` |
 | 原始碼 link | `/mnt/hdd/dsh-plugin/dsh-life-vault/plugin` | `/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin` |
 
-### 安裝嘗試與目前狀態（2026-12-26 00:20–00:36）
+### 安裝結果（2026-12-26 07:05，已安裝並啟用）
 
-- **bundle 就緒**：`/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin`，`package.json` = `@local/dsh-life-vault-apple-hig@0.7.0`，`cordis.patch.yml` insert row `dsh-life-vault-apple-hig`；`npm test` 30/30 + 7/7、`node --check` 通過。
-- **嘗試 1（root）**：`plugin_manager list_plugins` → 等待核准 90 秒後 run_code timeout（未回傳結果）。
-- **嘗試 2（root）**：`plugin_manager install_bundle target=/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin` → 等待核准 240 秒後 timeout（未執行、未寫入）。
-- **嘗試 3（subagent `bundle-installer`）**：`plugin_manager list_plugins` 被自動拒絕，回傳：「the user rejected escalating this plugin management operation to "danger-full-access"; it stays denied, so stop and explain instead of working around it」；依規則未繞過。
-- **嘗試 4（root 詢問）**：`ask_user_question` 詢問核准方式，等待 120 秒 timeout（無人回覆）。
-- **嘗試 5（root，round 2）**：2026-12-26 00:38 再呼叫 `plugin_manager install_bundle`，等待核准 180 秒後 timeout；profile 仍未被改動。
-- **嘗試 6（root，round 3）**：2026-12-26 00:44 再呼叫 `plugin_manager install_bundle`，等待核准 120 秒後 timeout；profile 仍未被改動。
-- **三個連續 goal rounds 的結論**：round 1、2、3 都出現同一阻擋條件（`plugin_manager` 的核准提示無人回應／子代理被自動拒絕），且唯讀 profile 檢查每次都確認新 bundle 未寫入、舊 `@local/dsh-life-vault` link 完好。依 goal 工具政策在連續 3 個 rounds 後把 goal 標為 blocked；bundle、HIG 交付與文件已就緒，解除阻擋只需核准安裝。
-- **唯讀 profile 證據（安裝前）**：`$DSH_PROFILE_DIR/package.json` 只有既有 `"@local/dsh-life-vault": "link:/mnt/hdd/dsh-plugin/dsh-life-vault/plugin"`，`dsh.profile.bundles` 無新 bundle；`node_modules/@local/` 只有 `dsh-life-vault`；profile 排除 node_modules 搜尋 `apple-hig` 為 0 筆；`cordis.patch.yml` mtime 仍為 2026-12-25 00:28。**profile 未被本次嘗試改動**。
-- **完成安裝所需**：具 `danger-full-access` 或可核准提示的 session（例如使用者在 DSH Full access，或於提示按允許）執行 `plugin_manager({ action: "install_bundle", target: "/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin" })`，視回傳必要時 `set_plugin({ target: "dsh-life-vault-apple-hig", enabled: true })`，再以 `list_plugins`／`list_bundles` 與唯讀 profile 檢查驗證；安裝後於登入的 DSH 頁面確認 sidebar 同時有「壽險工作台」與「壽險工作台-apple-hig」。
-- **狀態**：**尚未安裝**（不影響 HIG 程式／靜態交付判定；安裝與實機驗證為後續必要步驟）。
+使用者回覆「繼續」後，重新 resume goal 並執行安裝；`plugin_manager` 核准成功：
+
+```json
+{"stage":"enable","target":"@local/dsh-life-vault-apple-hig","enabled":true,"changed":true,"application":"applied","bundle":"@local/dsh-life-vault-apple-hig","version":"0.7.0","warnings":[]}
+```
+
+- **pnpm**：`+ @local/dsh-life-vault-apple-hig <- ../../../../../mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin`（156ms；只有 deprecation／peer dependency 警告，exit 0；log `operation-dHvti8/pnpm.log`）。
+- **Profile（唯讀檢查）**：`$DSH_PROFILE_DIR/package.json` dependencies 新增 `"@local/dsh-life-vault-apple-hig": "link:/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin"`，`dsh.profile.bundles` 新增 `@local/dsh-life-vault-apple-hig`；`node_modules/@local/dsh-life-vault-apple-hig` symlink 解析為 `/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin`；`cordis.patch.yml` 未被改寫（row 由 bundle 自己的 patch 提供）。
+- **`plugin_manager list_plugins`（offset 200）**：
+  - `include:dsh-life-vault-apple-hig`／`@local/dsh-life-vault-apple-hig`：`enabled: true`、`fiberPhase: active`、`patchId: dsh-life-vault-apple-hig`。
+  - 同時存在既有 `include:dsh-life-vault`（active）與並行工作流的 `include:dsh-life-vault-material-design`（active）；三者並存。
+- **`plugin_manager list_bundles`**：`@local/dsh-life-vault-apple-hig` 0.7.0、`source: link:/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin`、`enabled: true`、`installed: true`、rowId `dsh-life-vault-apple-hig`；`@local/dsh-life-vault` 0.7.0 與 `@local/dsh-life-vault-material-design` 0.8.0（由另一個工作流於 01:11 安裝）亦為 enabled／installed。共 34 個 bundles。
+- **live checkout**：`/mnt/hdd/dsh-plugin/dsh-life-vault` 仍為 `main@0905b4c`，status 乾淨；未觸碰 `dsh-life-vault-material-design`。
+- **受阻歷史（已解除）**：rounds 1–3 的 `plugin_manager` 請求因核准提示無人回應而 timeout（90／240／180／120 秒等；子代理 list 被自動拒絕），當時無法寫入 profile；goal 依政策標為 blocked。使用者 07:05 回覆「繼續」後 resume，核准成功，無需任何繞過。
+- **仍待登入實測**：browse relay 仍為 `paired-offline`；DSH Web `http://127.0.0.1:3080` 需登入。安裝與 row active 已確認，但 sidebar 實際渲染／icon／locale 顯示、Client slot 載入、console 無錯誤、Light/Dark 實拍、Network 打 `/api/life-vault-apple-hig` 仍**未目視驗證**；未加認證的 HTTP 探測對新 route、舊 route 與不存在路徑一律回 401，無法據此確認 route 註冊，僅由 Host `apply` row active 間接支持；請依第 8 節登入後確認。

@@ -4,7 +4,7 @@
 把 Obsidian 壽險行事曆 Vault 做成 DSH 外掛「壽險工作台-apple-hig」（套件 `@local/dsh-life-vault-apple-hig`）：在同一個畫面看案件、例行任務、月曆與當日行程，並直接讀寫 Vault 的 Markdown。資料格式與制度**以 Obsidian Vault 為準**；`demo-vault/` 只是同格式的示範資料，案件不必與正式 Vault 相同。
 
 ## 目前狀態（2026-12-26，v0.7.0 Apple HIG refit，已安裝）
-- Host + Client 外掛在本分支為 **`@local/dsh-life-vault-apple-hig`**（顯示名稱 **壽險工作台-apple-hig**），已準備以獨立 bundle 安裝在 DSH web profile；**目前尚未寫入 profile**（`plugin_manager` 需要 danger-full-access 或核准，待核准）；既有 `@local/dsh-life-vault`（壽險工作台）仍指向 live checkout，兩者將並存。本分支成品位於 isolated worktree `dsh-life-vault-apple-hig`；live checkout 的 `main` 未被改動。
+- Host + Client 外掛在本分支為 **`@local/dsh-life-vault-apple-hig`**（顯示名稱 **壽險工作台-apple-hig**），已於 2026-12-26 07:05 以獨立 bundle 安裝並啟用於 DSH web profile（`application: applied`；`list_plugins` active；`list_bundles` installed）；既有 `@local/dsh-life-vault` 與並行的 `@local/dsh-life-vault-material-design` 仍 active，三者並存。本分支成品位於 isolated worktree `dsh-life-vault-apple-hig`；live checkout 的 `main` 未被改動。
 - Host 預設讀取 `/mnt/hdd/壽險行事曆Vault`；不存在時回退到與 plugin 同層的 `demo-vault/`。`config.vaultPath`、`DSH_LIFE_VAULT_APPLE_HIG_PATH`（相容 `DSH_LIFE_VAULT_PATH`）可覆寫；設定存 `life-vault-apple-hig.json`，未設定時唯讀 fallback 舊 `life-vault.json`。
 - Client 以 DSH 原生 Slot 註冊左側「壽險工作台-apple-hig」與主面板；四個頁籤（行事曆／案件／代辦事項／客戶）、月曆＋當日行程 sheet、案件／客戶 sheet。介面依 Apple HIG Web/DSH 替代原則重構，詳見 [`APPLE_HIG_REVIEW.md`](APPLE_HIG_REVIEW.md)。
 - 本文件以下 v0.4.0–v0.7.0 段落保留為歷史迭代紀錄；現行 UI 與驗證以本節及 `APPLE_HIG_REVIEW.md` 為準。
@@ -87,7 +87,8 @@
 - 新增 `docs/APPLE_HIG_REVIEW.md`；測試 30（vault）＋7（client／HIG 靜態守則）；詳見該文件與 commit。
 - 獨立重審：基線 60.2%（2 Blocker）→ R1 83.3%（殘留對比 Blocker）→ R2 定向 89.7% → **R3 最終 90.1%**（101 PASS／25 PARTIAL／0 FAIL／12 N/A；0 Blocker；D8 PASS；依 skill 門檻屬「符合 Apple HIG（程式／靜態規格層面）」）。補 D3 逐畫面規格＋D4 尺寸矩陣後估計 90.5–90.9%（未再獨立計分）。R2 後再補 compact 事件邊框、coarse 30 分鐘碰撞、fine 21 分鐘、setup mark 對比、fieldset focus、toast 關閉焦點 fallback。
 - logic-reviewer 另抓到 RoutineDialog `repeatCount` 空白被驗成 <1（會讓所有未填次數的既有例行無法儲存）、Routine 搜尋結果誤 aria-hidden、串接 modal 焦點與 dirty-close 漏網；均已修正並補回歸守則。
-- 尚未實拍／VoiceOver／200%／觸控實測；browse relay offline、DSH Web 需登入。第二個 plugin 尚待核准安裝（見 `APPLE_HIG_REVIEW.md` §9）；live checkout 的 `main` 與 profile 未被更動。
+- 安裝：2026-12-26 07:05 `plugin_manager install_bundle target=/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin` → `application: applied`；`list_plugins` row `include:dsh-life-vault-apple-hig` 為 enabled／active；`list_bundles` installed／enabled；profile package.json 與 node_modules link 已核對；與 `@local/dsh-life-vault`、`@local/dsh-life-vault-material-design` 並存（詳見 `APPLE_HIG_REVIEW.md` §9）。
+- 尚未實拍／VoiceOver／200%／觸控實測；browse relay offline、DSH Web 需登入。未加認證的 HTTP 探測對 `/api/life-vault-apple-hig`、`/api/life-vault` 與不存在的路徑都回 401，因此無法以此證明 route；route 註冊僅由 Host `apply` active 推得。live checkout 的 `main` 未被改動。
 
 ## 歷史：v0.7.0（2026-12-25）
 - 月曆格代辦按鈕：>2 條時改為剩餘未完成數；與案件 chip 同尺寸的綠色底按鈕，顯示 +N 項代辦事項，完成時顯示 +0 並打勾，隨右側勾選即時更新。
