@@ -369,6 +369,47 @@ test('closeCase sets closed status, clears due, rewrites callout and appends a c
   } finally { clean(dir); }
 });
 
+test('completeCase completes the current activity without closing the case', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const before = store.snapshot();
+    const target = before.cases.find(item => item.id === '新投保-李小姐-癌症險');
+    const beforeHistory = target.history.length;
+    const result = await store.completeCase({ id: target.id });
+    const updated = result.cases.find(item => item.id === target.id);
+    assert.equal(updated.closed, false);
+    assert.equal(updated.status, target.status);
+    assert.equal(updated.next, '—');
+    assert.equal(updated.due, target.due);
+    assert.equal(updated.completed, true);
+    assert.equal(updated.history.length, beforeHistory + 1);
+    assert.equal(updated.history[0].date, '2026-12-22');
+    assert.equal(updated.history[0].title, '完成本次活動');
+    assert.ok(updated.history[0].bullets.includes('完成：' + target.next));
+    assert.ok(updated.history[0].bullets.includes('原定日期：' + target.due));
+
+    const markdown = fs.readFileSync(path.join(dir, '案件', target.id + '.md'), 'utf8');
+    assert.match(markdown, /下一步: "—"/);
+    assert.match(markdown, /^due: 2026-12-29$/m);
+    assert.match(markdown, /^completed: ".+"$/m);
+    assert.match(markdown, /> \[!success\] 本次活動已完成/);
+
+    await rejectsCode(store.completeCase({ id: target.id }), 'no-current-step');
+    await rejectsCode(store.completeCase({ id: '理賠-林太太-住院醫療' }), 'case-closed');
+
+    const nextResult = await store.updateCase({ id: target.id, next: '補件完成送審', due: '2026-12-30' });
+    const nextCase = nextResult.cases.find(item => item.id === target.id);
+    assert.equal(nextCase.next, '補件完成送審');
+    assert.equal(nextCase.due, '2026-12-30');
+    assert.equal(nextCase.completed, false);
+    const nextMarkdown = fs.readFileSync(path.join(dir, '案件', target.id + '.md'), 'utf8');
+    assert.doesNotMatch(nextMarkdown, /^completed:/m);
+    assert.match(nextMarkdown, /> \[!info\] 下一步/);
+    assert.doesNotMatch(nextMarkdown, /> \[!success\] 本次活動已完成/);
+  } finally { clean(dir); }
+});
+
 test('updateCase supports all-day and 24h start/end times on case events', async () => {
   const dir = makeCopy();
   try {

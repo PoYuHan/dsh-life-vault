@@ -328,6 +328,7 @@ function parseCase(name, text) {
     status,
     next,
     due,
+    completed: isDoneValue(attrs.completed),
     allDay,
     startTime: attribute(attrs, 'startTime'),
     endTime: attribute(attrs, 'endTime'),
@@ -783,11 +784,39 @@ function buildSnapshot(root, now, requestedMonth) {
 
 function replaceNextCallout(body, next, due) {
   const lines = body.split('\n');
-  const start = lines.findIndex(line => line.startsWith('> [!info] 下一步') || line.startsWith('> [!success] 已結案'));
+  const start = lines.findIndex(isActionCalloutStart);
   const block = [
     '> [!info] 下一步',
     '> **' + next + '**　·　到期日：' + due,
     '> 辦完後：改最上面的 \u0060下一步\u0060 和 \u0060due\u0060，再把新進度記在下面（最新放最上面）。',
+  ];
+  if (start >= 0) {
+    let end = start + 1;
+    while (end < lines.length && lines[end].startsWith('>')) end++;
+    lines.splice(start, end - start, ...block);
+    return lines.join('\n');
+  }
+  const h1 = lines.findIndex(line => line.startsWith('# '));
+  if (h1 >= 0) {
+    lines.splice(h1 + 1, 0, '', ...block);
+    return lines.join('\n');
+  }
+  return block.join('\n') + '\n\n' + body;
+}
+
+function isActionCalloutStart(line) {
+  return line.startsWith('> [!info] 下一步')
+    || line.startsWith('> [!success] 已結案')
+    || line.startsWith('> [!success] 本次活動已完成');
+}
+
+function replaceCompletedCallout(body, date) {
+  const lines = body.split('\n');
+  const start = lines.findIndex(isActionCalloutStart);
+  const block = [
+    '> [!success] 本次活動已完成',
+    '> ' + date + ' 完成本次下一步，尚未安排下一次時間點。',
+    '> 可從案件視窗選擇「輸入下一步」或「結案」。',
   ];
   if (start >= 0) {
     let end = start + 1;
@@ -818,7 +847,7 @@ function addHistoryRecord(body, date, title, bullets) {
 
 function replaceClosedCallout(body, date, note) {
   const lines = body.split('\n');
-  const start = lines.findIndex(line => line.startsWith('> [!info] 下一步') || line.startsWith('> [!success] 已結案'));
+  const start = lines.findIndex(isActionCalloutStart);
   const block = ["> [!success] 已結案", '> ' + date + ' 案件已結案。'];
   const noteLines = String(note || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   for (const line of noteLines) block.push('> ' + line);
@@ -1240,6 +1269,7 @@ export function createVaultStore(options = {}) {
     const time = normalizeTimeInput(body);
 
     let raw = setFrontmatterFields(text, { 下一步: next, due, allDay: time.allDay });
+    raw = removeFrontmatterField(raw, 'completed');
     if (time.allDay) {
       raw = removeFrontmatterField(raw, 'startTime');
       raw = removeFrontmatterField(raw, 'endTime');
@@ -1272,10 +1302,44 @@ export function createVaultStore(options = {}) {
 
     let raw = setFrontmatterFields(text, { 狀態: '已結案', 下一步: '—' });
     raw = removeFrontmatterField(raw, 'due');
+    raw = removeFrontmatterField(raw, 'completed');
     const updated = parseFrontmatter(raw);
     let newBody = replaceClosedCallout(updated.body, date, note);
     const noteLines = note.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean);
     newBody = addHistoryRecord(newBody, date, '結案', noteLines.length ? noteLines : ['案件結案']);
+    raw = raw.slice(0, raw.length - updated.body.length) + newBody;
+    fs.writeFileSync(file, raw, 'utf8');
+    return buildSnapshot(root, clock(), body.month);
+  }
+
+  function completeCaseSync(input) {
+    const body = input && typeof input === 'object' ? input : {};
+    const file = path.join(root, CASE_DIR, findCaseName(body.id));
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+    const original = parseFrontmatter(text);
+    if (original.attrs.狀態 === '已結案') {
+      throw new VaultError('case-closed', '這件案件已結案，無法再完成下一步。');
+    }
+    if (isDoneValue(original.attrs.completed)) {
+      throw new VaultError('no-current-step', '本次活動已完成，請輸入下一步或結案。');
+    }
+    const next = attribute(original.attrs, '下一步');
+    const dueValue = attribute(original.attrs, 'due');
+    const hasNext = Boolean(next && next !== '—');
+    const hasDue = isValidDate(dueValue);
+    if (!hasNext && !hasDue) {
+      throw new VaultError('no-current-step', '這件案件目前沒有待完成的下一步。');
+    }
+    const date = todayInTaipei(clock());
+    const bullets = [];
+    if (hasNext) bullets.push('完成：' + next);
+    if (hasDue) bullets.push('原定日期：' + dueValue);
+    if (!bullets.length) bullets.push('完成本次活動');
+
+    let raw = setFrontmatterFields(text, { 下一步: '—', completed: isoNowTaipei(clock()) });
+    const updated = parseFrontmatter(raw);
+    let newBody = replaceCompletedCallout(updated.body, date);
+    newBody = addHistoryRecord(newBody, date, '完成本次活動', bullets);
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
     return buildSnapshot(root, clock(), body.month);
@@ -1297,6 +1361,7 @@ export function createVaultStore(options = {}) {
     const next = '重新開啟案件';
 
     let raw = setFrontmatterFields(text, { 狀態: openStatus, 下一步: next, due: date });
+    raw = removeFrontmatterField(raw, 'completed');
     const updated = parseFrontmatter(raw);
     let newBody = replaceNextCallout(updated.body, next, date);
     const noteLines = note.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean);
@@ -1333,6 +1398,7 @@ export function createVaultStore(options = {}) {
     root,
     snapshot,
     updateCase: input => enqueue(() => updateCaseSync(input)),
+    completeCase: input => enqueue(() => completeCaseSync(input)),
     closeCase: input => enqueue(() => closeCaseSync(input)),
     reopenCase: input => enqueue(() => reopenCaseSync(input)),
     toggleTask: input => enqueue(() => toggleTaskSync(input)),

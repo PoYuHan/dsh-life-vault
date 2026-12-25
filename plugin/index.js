@@ -102,6 +102,11 @@ export function apply(ctx, config) {
             sendJson(res, 200, { ok: true, snapshot });
             return;
           }
+          if (body.action === 'completeCase') {
+            const snapshot = await store.completeCase(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
           if (body.action === 'closeCase') {
             const snapshot = await store.closeCase(body);
             sendJson(res, 200, { ok: true, snapshot });
