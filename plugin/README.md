@@ -5,9 +5,12 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main`
 ## 畫面（頂部頁籤：行事曆／案件／代辦事項／客戶）
 
 - **行事曆**：左側整月月曆，上方 ‹ › 切換上個月／下個月，非本月時有「本月」按鈕；案件 `due` 以 chip 顯示在日期格（有時間時帶開始時間）。每格最上方：當日代辦 1–2 條時顯示文字，超過 2 條時只顯示 `+N`（N 為當日代辦總數）。點任一日期開啟置中的 Google Calendar 風格「當日行程」：全天列、00:00–23:00 時間軸、重疊事件並排、點事件開案件或勾選代辦、可切前後一天與今天。右側固定顯示「今日代辦事項」。摘要列顯示進行中案件、逾期、今日代辦、最近期限。
-- **案件**：卡片先照 `案件總覽.base` 狀態看板的 `groupOrder` 排序，同狀態再依 `due`，已結案最後；可新增案件。點卡片開側欄：最上方是「完成／輸入下一步／結案」操作列，下面為基本資料、客戶資訊（可跳客戶）與完整進度紀錄。
-- **完成本次活動**：按「完成」只結案這一次的下一步：寫入「完成本次活動」紀錄、把 `下一步` 設為 `—`、寫入 `completed` 時間戳，案件維持進行中且事件仍留在原本日期（行事曆與當日清單顯示為已完成）；之後可再按「輸入下一步」安排下一次，或按「結案」。
-- **下一次時間點**：按「輸入下一步」才展開表單；表單可勾選「全天」或選 24 小時制、15 分鐘的開始／結束時間，儲存後同步案件筆記與行事曆。
+- **案件**：卡片先照 `案件總覽.base` 狀態看板的 `groupOrder` 排序，同狀態再依 `due`，已結案最後；可新增案件。點卡片或行事曆事件開側欄：最上方是「新增下一步／結案」操作列，接著是合併呈現的「進度紀錄」：本次行程容器排在最上面，顯示行程主題、日期時間與本次進度備忘。
+- **新增案件**：表單只需選擇客戶、輸入標題、下一步、這次行程的敘述與日期／時間；案件類型、險種與狀態不強制填寫，之後由業務自行補齊。既有案件仍沿用原本標題與類型／險種顯示。
+- **修改**：滑鼠移到任何行程或歷史進度紀錄都會顯示「修改」；點擊後直接在該筆紀錄內展開編輯欄位（不另開視窗），儲存只更新該筆並原地覆寫，不新增紀錄。
+- **完成／設為未完成**：行程與歷史進度紀錄都有完成開關；未完成顯示「完成」（會先出現確認列），已完成顯示「設為未完成」。時間軸圓點藍色亮燈代表已完成、灰色代表未完成；按「設為未完成」可切回未完成。
+- **新增下一步**：按上方「新增下一步」展開空白表單，為同一個案件再新增一筆預計事項或進度；儲存後新增一個行程，原本的活動與已完成行程都保留。
+- **進度紀錄收合**：非行程的歷史紀錄超過 5 筆時預設只顯示前 5 筆，下方有箭頭可展開全部或收合。
 - **結案**：進行中案件側欄有「結案」按鈕，確認區可填結案說明；送出後狀態改「已結案」、下一步改「—」、移除 `due`，並把下一步 callout 改成 `> [!success] 已結案`、在進度紀錄最上方加入 `### YYYY-MM-DD｜結案`。
 - **重新開啟**：已結案案件側欄有「重新開啟案件」按鈕，再次確認後狀態設為第一個未結案狀態、下一步「重新開啟案件」、`due` 為今天，callout 改回 `> [!info] 下一步` 並新增重新開啟紀錄。
 - **客戶**：卡片顯示姓名、狀態、電話／Email、關聯案件數與最近期限；可新增／編輯客戶，改名時同步更新關聯案件的 `客戶` 欄位。客戶側欄列出關聯案件，點擊開啟案件。
@@ -36,14 +39,16 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main`
   - task 至少有 `id, kind: 'routine' | 'daily', title, time, done`，例行另帶 `routineId, routineFile`，有 override 時帶 `overrideFile`。id 是 server 端 opaque 參照（例如 `r|2026-12-23|晨會`、`d|2026-12-23|0`）。
 - `POST`（`content-type: application/json`；可帶 `month` 指定回傳 snapshot 的月份）
   - `{ action: 'toggleTask', id, done }` → 例行任務寫入／刪除 Full Calendar override 並維護主筆記 `skipDates`；每日 checkbox 寫回每日 Markdown。
-  - `{ action: 'updateCase', id, next, due, note? }` → 寫回案件。`next` 不可空、最長 160 字；`due` 必須是有效 `YYYY-MM-DD`；`note` 最長 2000 字。已結案案件回 `case-closed`。
-  - `{ action: 'completeCase', id }` → 完成本次活動：`下一步` 改 `—`、保留 `due` 並寫入 `completed`、改寫 callout 並新增「完成本次活動」紀錄；案件維持進行中，可再 `updateCase` 或 `closeCase`。沒有待完成下一步或本次已完成回 `no-current-step`，已結案回 `case-closed`。
+  - `{ action: 'updateCase', id, eventId?, next, due, note?, allDay?, startTime?, endTime? }` → 修改指定行程（未帶 `eventId` 時為最早未完成行程，沒有未完成時為最近完成行程）。`next` 不可空、最長 160 字；`due` 必須是有效 `YYYY-MM-DD`；`note` 最長 2000 字。若有 `<!-- lv-event:id -->` 連結的進度紀錄會原地覆寫，不新增紀錄。已結案案件回 `case-closed`。
+  - `{ action: 'addCaseEvent', id, next, due, note?, allDay?, startTime?, endTime? }` → 在案件 `events` 新增另一筆行程，原本行程不變；已結案回 `case-closed`。
+  - `{ action: 'completeCase', id, eventId? }` → 完成指定（或最早未完成）行程：在 `events` 標記 `completed` 與 `completedAt`，保留日期、改寫 callout 並新增「完成本次活動」紀錄；案件維持進行中。沒有待完成行程或該行程已完成回 `no-current-step`，已結案回 `case-closed`。
+  - `{ action: 'uncompleteCase', id, eventId? }` → 把已完成的指定（或最近完成）行程切回未完成，並移除該次完成紀錄；未完成回 `not-completed`，已結案回 `case-closed`。
   - `{ action: 'closeCase', id, note? }` → 結案：`狀態` 改 `已結案`、`下一步` 改 `—`、移除 `due`、改寫 callout 並新增結案紀錄。已結案案件回 `case-closed`。
   - `{ action: 'reopenCase', id, note? }` → 重新開啟已結案案件：狀態改為第一個未結案狀態、下一步「重新開啟案件」、`due` 為今天，改寫 callout 並新增紀錄。不是已結案回 `case-not-closed`。
   - `updateCase`／`createCase` 可帶 `allDay`、`startTime`、`endTime`；非全天時時間須為 24 小時制 `HH:MM` 且結束晚於開始。
   - `{ action: 'createCustomer', name, phone?, email?, status?, notes? }` → 建立 `客戶/<姓名>.md`；同名回 `customer-exists`。
   - `{ action: 'updateCustomer', id, name?, phone?, email?, status?, notes? }` → 更新 `客戶/<姓名>.md`；改名會重新命名檔案並同步所有關聯案件的 `客戶` 欄位。
-  - `{ action: 'createCase', customer, type, category, status?, next, due }` → 建立 `案件/<類型>-<客戶>-<險種>.md`；客戶必須存在，回傳新 snapshot。
+  - `{ action: 'createCase', customer, title?, next, due, note?, allDay?, startTime?, endTime?, type?, category?, status? }` → 建立案件；有 `title` 時直接使用自訂標題並可省略 `type`/`category`，沒有 `title` 時沿用舊的 `客戶｜類型（險種）` 格式。`note` 會存成第一個行程的備註；客戶必須存在，回傳新 snapshot。
   - `{ action: 'createRoutine', title, category?, allDay?, startTime?, endTime?, fcrDaily?, daysOfWeek?, repeatInterval?, startRecur?, endRecur? }` → 建立 `例行/<名稱>.md` 重複任務主筆記。
   - `{ action: 'updateRoutine', id, ...同上欄位 }` → 更新 `例行/` 主筆記；保留原檔名（override 的 `recurringEventId` 不會斷）。
   - 成功皆回 `{ ok: true, snapshot }`（寫入後重新讀取）；失敗回 `{ ok: false, error: { code, message } }`。
@@ -52,7 +57,7 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main`
 
 ## 資料格式（以 Obsidian Vault 為準）
 
-- **案件**：`案件/*.md` frontmatter：`title`, `類型`, `客戶`, `狀態`, `下一步`, `due`。`due` 為空時視為無日期；`狀態: 已結案` 為唯讀。更新時保留 Vault callout 文案，有本次進度時在 `## 進度紀錄` 最上方新增 `### YYYY-MM-DD｜更新下一步`。
+- **案件**：`案件/*.md` frontmatter：`title`, `類型`, `客戶`, `狀態`, `下一步`, `due`，以及 `events`（JSON 陣列保存同案件的多筆行程、備註與各自完成狀態；`下一步`／`due` 會同步最早的未完成行程，若都已完成則同步最近完成行程）。`狀態: 已結案` 為唯讀。新增行程會在 `## 進度紀錄` 新增帶 `<!-- lv-event:id -->` 連結的 `### YYYY-MM-DD｜新增下一步` 紀錄；修改行程時原地更新該紀錄。
 - **客戶**：`客戶/<姓名>.md` frontmatter：`title`, `姓名`, `電話`, `Email`, `狀態`（預設 `活躍`），`tags: [客戶]`；備註在 `## 備註`，`## 關聯案件` 嵌入 `![[客戶案件.base#客戶案件]]`。案件以 `客戶` 姓名對應客戶筆記的 `姓名`（或 `title`／檔名）。
 - **例行主筆記**：`例行/*.md` 中 `type: recurring`（`isTask: true` 才當任務），另有 `分類`（代辦事項頁分組用，沒有時為「未分類」），支援 `fcrDaily`、`daysOfWeek`（M=一、T=二、W=三、R=四、F=五、S=六、U=日）、`repeatInterval`、`startRecur`、`endRecur`、`skipDates`、基本 `dayOfMonth`/`month` 與簡單 `rrule`。`startTime` 決定排序。
 - **例行完成狀態**：不用私有 `state.json`。完成某日會在 `例行/` 建立或更新 `YYYY-MM-DD <title>.md` 單日 override（`recurringEventId` 指向主筆記、`completed` 為 ISO 時間），並把日期加入主筆記 `skipDates`；取消時若 override 時間未被修改就刪除 override 並移除 `skipDates`，否則只把 `completed` 設為 `false`。

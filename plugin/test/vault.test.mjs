@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { createVaultStore, parseFrontmatter, todayInTaipei } from '../lib/vault.js';
+import { createVaultStore, initializeVault, parseFrontmatter, todayInTaipei } from '../lib/vault.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const demoVault = path.resolve(here, '..', '..', 'demo-vault');
@@ -32,6 +32,24 @@ async function rejectsCode(promise, code) {
 test('today uses the Asia/Taipei calendar date', () => {
   assert.equal(todayInTaipei(new Date('2026-12-22T15:59:00.000Z')), '2026-12-22');
   assert.equal(todayInTaipei(new Date('2026-12-22T16:01:00.000Z')), '2026-12-23');
+});
+
+test('initializeVault creates a blank Obsidian vault and rejects non-empty folders', () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-life-vault-new-'));
+  const root = path.join(parent, '壽險行事曆Vault');
+  try {
+    assert.equal(initializeVault(root), path.resolve(root));
+    for (const sub of ['.obsidian', '案件', '客戶', '例行', '每日', '範本']) {
+      assert.ok(fs.statSync(path.join(root, sub)).isDirectory(), sub + ' folder created');
+    }
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, '.obsidian', 'app.json'), 'utf8')).constructor, Object);
+    const snapshot = createVaultStore({ root, clock: () => FIXED_NOW }).snapshot();
+    assert.equal(snapshot.cases.length, 0);
+    assert.equal(snapshot.customers.length, 0);
+    assert.equal(snapshot.routines.length, 0);
+    assert.equal(snapshot.todayDay.tasks.length, 0);
+    assert.throws(() => initializeVault(root), /不是空的/);
+  } finally { fs.rmSync(parent, { recursive: true, force: true }); }
 });
 
 test('snapshot is month-based and follows the vault format', () => {
@@ -74,7 +92,7 @@ test('snapshot can load previous and next months while todayDay stays today', ()
   assert.equal(store.snapshot({ month: 'bad-month' }).month, '2026-12');
 });
 
-test('updateCase rewrites the next step, due date, vault callout and prepends a progress record', async () => {
+test('updateCase edits the selected event without adding a history record', async () => {
   const dir = makeCopy();
   try {
     const store = makeStore(dir);
@@ -90,20 +108,82 @@ test('updateCase rewrites the next step, due date, vault callout and prepends a 
     const updated = result.cases.find(item => item.id === beforeCase.id);
     assert.equal(updated.next, '送出 X 光片補件');
     assert.equal(updated.due, '2026-12-24');
-    assert.equal(updated.history.length, beforeHistory + 1);
-    assert.equal(updated.history[0].date, '2026-12-22');
-    assert.equal(updated.history[0].title, '更新下一步');
-    assert.deepEqual(updated.history[0].bullets, [
-      '已收齊光碟，下午送理賠部',
-      '請追蹤收件編號',
-      '下一步：送出 X 光片補件（2026-12-24）',
-    ]);
+    assert.equal(updated.history.length, beforeHistory);
+    assert.equal(updated.history[0].title, beforeCase.history[0].title);
+    assert.equal(updated.events[0].note, '已收齊光碟，下午送理賠部\n請追蹤收件編號');
     const markdown = fs.readFileSync(path.join(dir, '案件', '理賠-王先生-意外骨折.md'), 'utf8');
     assert.match(markdown, /下一步: "送出 X 光片補件"/);
     assert.match(markdown, /due: 2026-12-24\n/);
     assert.match(markdown, /> \*\*送出 X 光片補件\*\*　·　到期日：2026-12-24/);
     assert.match(markdown, /辦完後：改最上面的 \`下一步\` 和 \`due\`，再把新進度記在下面（最新放最上面）。/);
-    assert.ok(markdown.indexOf('### 2026-12-22｜更新下一步') < markdown.indexOf('### 2026-12-19｜保險公司通知缺件'));
+    assert.doesNotMatch(markdown, /更新下一步/);
+  } finally { clean(dir); }
+});
+
+test('history records can be edited inline and toggled complete/incomplete', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const target = store.snapshot().cases.find(item => item.id === '新投保-李小姐-癌症險');
+    const record = target.history.find(item => item.date === '2026-12-22' && item.title === '收到核保照會');
+    assert.ok(record);
+    assert.ok(record.id);
+    assert.equal(record.completed, true);
+
+    const toggled = await store.toggleHistoryRecord({ id: target.id, recordId: record.id, done: false });
+    const toggledRecord = toggled.cases.find(item => item.id === target.id).history.find(item => item.id === record.id);
+    assert.equal(toggledRecord.completed, false);
+
+    const edited = await store.updateHistoryRecord({
+      id: target.id, recordId: record.id, date: '2026-12-23', title: '補件照會已回覆', note: '已補家族病史\n等待核保回覆',
+      allDay: false, startTime: '13:15', endTime: '14:45',
+    });
+    const editedRecord = edited.cases.find(item => item.id === target.id).history.find(item => item.id === record.id);
+    assert.equal(editedRecord.date, '2026-12-23');
+    assert.equal(editedRecord.title, '補件照會已回覆');
+    assert.deepEqual(editedRecord.bullets, ['已補家族病史', '等待核保回覆']);
+    assert.equal(editedRecord.completed, false);
+    assert.equal(editedRecord.allDay, false);
+    assert.equal(editedRecord.startTime, '13:15');
+    assert.equal(editedRecord.endTime, '14:45');
+    const markdown = fs.readFileSync(path.join(dir, '案件', target.id + '.md'), 'utf8');
+    assert.match(markdown, /### 2026-12-23｜補件照會已回覆/);
+    assert.match(markdown, /<!-- lv-record:hist-[a-z0-9]+ done:false allDay:false startTime:13:15 endTime:14:45 -->/);
+    assert.doesNotMatch(markdown, /收到核保照會/);
+  } finally { clean(dir); }
+});
+
+test('editing an added event overwrites its linked progress record in place', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const target = store.snapshot().cases.find(item => item.id === '新投保-李小姐-癌症險');
+    const added = await store.addCaseEvent({ id: target.id, next: '安排補件', due: '2026-12-30', note: '第一次確認要補件' });
+    const addedCase = added.cases.find(item => item.id === target.id);
+    const event = addedCase.events.find(item => item.next === '安排補件');
+    assert.ok(event);
+    assert.equal(event.note, '第一次確認要補件');
+    const linked = addedCase.history.find(record => record.eventId === event.id);
+    assert.ok(linked);
+    assert.equal(linked.title, '新增下一步');
+    assert.deepEqual(linked.bullets, ['第一次確認要補件', '下一步：安排補件（2026-12-30）']);
+    const historyCount = addedCase.history.length;
+    let markdown = fs.readFileSync(path.join(dir, '案件', target.id + '.md'), 'utf8');
+    assert.equal((markdown.match(/<!-- lv-event:/g) || []).length, 1);
+
+    const edited = await store.updateCase({
+      id: target.id, eventId: event.id, next: '安排補件完成', due: '2026-12-31', note: '改為 12/31 前補件',
+    });
+    const editedCase = edited.cases.find(item => item.id === target.id);
+    assert.equal(editedCase.history.length, historyCount);
+    const editedRecord = editedCase.history.find(record => record.eventId === event.id);
+    assert.equal(editedRecord.date, linked.date);
+    assert.equal(editedRecord.title, '新增下一步');
+    assert.deepEqual(editedRecord.bullets, ['改為 12/31 前補件', '下一步：安排補件完成（2026-12-31）']);
+    assert.equal(editedCase.events.find(item => item.id === event.id).note, '改為 12/31 前補件');
+    markdown = fs.readFileSync(path.join(dir, '案件', target.id + '.md'), 'utf8');
+    assert.equal((markdown.match(/<!-- lv-event:/g) || []).length, 1);
+    assert.doesNotMatch(markdown, /第一次確認要補件/);
   } finally { clean(dir); }
 });
 
@@ -398,15 +478,56 @@ test('completeCase completes the current activity without closing the case', asy
     await rejectsCode(store.completeCase({ id: target.id }), 'no-current-step');
     await rejectsCode(store.completeCase({ id: '理賠-林太太-住院醫療' }), 'case-closed');
 
-    const nextResult = await store.updateCase({ id: target.id, next: '補件完成送審', due: '2026-12-30' });
+    const nextResult = await store.addCaseEvent({ id: target.id, next: '補件完成送審', due: '2026-12-30' });
     const nextCase = nextResult.cases.find(item => item.id === target.id);
     assert.equal(nextCase.next, '補件完成送審');
     assert.equal(nextCase.due, '2026-12-30');
     assert.equal(nextCase.completed, false);
+    assert.equal(nextCase.events.length, 2);
+    const completedEvent = nextCase.events.find(event => event.completed);
+    assert.ok(completedEvent);
+    assert.equal(completedEvent.due, '2026-12-29');
+    assert.equal(completedEvent.next, target.next);
     const nextMarkdown = fs.readFileSync(path.join(dir, '案件', target.id + '.md'), 'utf8');
     assert.doesNotMatch(nextMarkdown, /^completed:/m);
     assert.match(nextMarkdown, /> \[!info\] 下一步/);
     assert.doesNotMatch(nextMarkdown, /> \[!success\] 本次活動已完成/);
+
+    const edited = await store.updateCase({ id: target.id, eventId: completedEvent.id, next: '調整完成的紀錄', due: '2026-12-29' });
+    const editedCase = edited.cases.find(item => item.id === target.id);
+    const editedEvent = editedCase.events.find(event => event.id === completedEvent.id);
+    assert.equal(editedEvent.next, '調整完成的紀錄');
+    assert.equal(editedEvent.completed, true);
+    assert.equal(editedCase.events.find(event => event.next === '補件完成送審').completed, false);
+  } finally { clean(dir); }
+});
+
+test('uncompleteCase reverts an event and removes its completion record', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const before = store.snapshot();
+    const target = before.cases.find(item => item.id === '新投保-李小姐-癌症險');
+    const beforeHistory = target.history.length;
+    const completed = await store.completeCase({ id: target.id });
+    const completedCase = completed.cases.find(item => item.id === target.id);
+    const completedEvent = completedCase.events.find(event => event.completed);
+    assert.ok(completedEvent);
+    assert.equal(completedCase.history.length, beforeHistory + 1);
+    assert.equal(completedCase.history[0].eventId, completedEvent.id + ':complete');
+
+    const result = await store.uncompleteCase({ id: target.id, eventId: completedEvent.id });
+    const reverted = result.cases.find(item => item.id === target.id);
+    const revertedEvent = reverted.events.find(event => event.id === completedEvent.id);
+    assert.equal(revertedEvent.completed, false);
+    assert.equal(revertedEvent.completedAt, '');
+    assert.equal(reverted.completed, false);
+    assert.equal(reverted.next, target.next);
+    assert.equal(reverted.due, target.due);
+    assert.equal(reverted.history.length, beforeHistory);
+    const markdown = fs.readFileSync(path.join(dir, '案件', target.id + '.md'), 'utf8');
+    assert.doesNotMatch(markdown, /完成本次活動/);
+    await rejectsCode(store.uncompleteCase({ id: target.id, eventId: completedEvent.id }), 'not-completed');
   } finally { clean(dir); }
 });
 
@@ -439,6 +560,28 @@ test('updateCase supports all-day and 24h start/end times on case events', async
 
     await rejectsCode(store.updateCase({ id, next: 'x', due: '2026-12-23', allDay: false, startTime: '10:00', endTime: '09:00' }), 'time-order');
     await rejectsCode(store.updateCase({ id, next: 'x', due: '2026-12-23', allDay: false, startTime: '9:00', endTime: '10:00' }), 'time-invalid');
+  } finally { clean(dir); }
+});
+
+test('createCase accepts a custom title and activity note without type/category/status', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const result = await store.createCase({
+      customer: '陳小姐', title: '陳小姐｜癌症險規劃', next: '準備建議書',
+      note: '先確認預算\n再約時間', due: '2026-12-30',
+    });
+    const created = result.cases.find(item => item.title === '陳小姐｜癌症險規劃');
+    assert.ok(created);
+    assert.equal(created.customer, '陳小姐');
+    assert.equal(created.next, '準備建議書');
+    assert.equal(created.due, '2026-12-30');
+    assert.equal(created.type, '');
+    assert.equal(created.events.length, 1);
+    assert.equal(created.events[0].note, '先確認預算\n再約時間');
+    const markdown = fs.readFileSync(path.join(dir, '案件', created.file), 'utf8');
+    assert.match(markdown, /title: "陳小姐｜癌症險規劃"/);
+    await rejectsCode(store.createCase({ customer: '陳小姐', next: '準備', due: '2026-12-30' }), 'type-required');
   } finally { clean(dir); }
 });
 
@@ -484,6 +627,62 @@ test('reopenCase restores an open status, today due date, callout and history', 
     assert.match(markdown, /> \[!info\] 下一步/);
     assert.match(markdown, /> \*\*重新開啟案件\*\*　·　到期日：2026-12-22/);
     await rejectsCode(store.reopenCase({ id }), 'case-not-closed');
+  } finally { clean(dir); }
+});
+
+test('routine repeat checkbox supports non-repeating items and repeat counts', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const singleResult = await store.createRoutine({
+      title: '單次提醒', category: '聯絡', allDay: false, startTime: '09:00', endTime: '09:30', repeat: false,
+    });
+    const single = singleResult.routines.find(routine => routine.title === '單次提醒');
+    assert.ok(single);
+    assert.equal(single.repeat, false);
+    assert.ok(singleResult.days.find(day => day.date === '2026-12-22').tasks.some(task => task.title === '單次提醒'));
+    assert.equal(singleResult.days.find(day => day.date === '2026-12-23').tasks.some(task => task.title === '單次提醒'), false);
+
+    const countedResult = await store.createRoutine({
+      title: '重複兩次', category: '聯絡', allDay: true,
+      repeat: true, fcrDaily: true, repeatInterval: 1, repeatCount: 2, startRecur: '2026-12-21',
+    });
+    const counted = countedResult.routines.find(routine => routine.title === '重複兩次');
+    assert.ok(counted);
+    assert.equal(counted.repeat, true);
+    assert.equal(counted.repeatCount, 2);
+    assert.ok(countedResult.days.find(day => day.date === '2026-12-21').tasks.some(task => task.title === '重複兩次'));
+    assert.ok(countedResult.days.find(day => day.date === '2026-12-22').tasks.some(task => task.title === '重複兩次'));
+    assert.equal(countedResult.days.find(day => day.date === '2026-12-23').tasks.some(task => task.title === '重複兩次'), false);
+  } finally { clean(dir); }
+});
+
+test('routine monthly and yearly repeat modes follow the start date', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const monthly = await store.createRoutine({
+      title: '每月提醒', category: '聯絡', allDay: false, startTime: '10:00', endTime: '10:30',
+      repeat: true, repeatMode: 'monthly', repeatInterval: 1, startRecur: '2026-12-15',
+    });
+    const monthlyRoutine = monthly.routines.find(routine => routine.title === '每月提醒');
+    assert.equal(monthlyRoutine.repeatMode, 'monthly');
+    assert.equal(monthlyRoutine.dayOfMonth, 15);
+    assert.ok(monthly.days.find(day => day.date === '2026-12-15').tasks.some(task => task.title === '每月提醒'));
+    assert.equal(monthly.days.find(day => day.date === '2026-12-16').tasks.some(task => task.title === '每月提醒'), false);
+    const january = await store.snapshot({ month: '2027-01' });
+    assert.ok(january.days.find(day => day.date === '2027-01-15').tasks.some(task => task.title === '每月提醒'));
+
+    const yearly = await store.createRoutine({
+      title: '每年提醒', category: '聯絡', allDay: false, startTime: '11:00', endTime: '11:30',
+      repeat: true, repeatMode: 'yearly', repeatInterval: 1, startRecur: '2026-12-15',
+    });
+    const yearlyRoutine = yearly.routines.find(routine => routine.title === '每年提醒');
+    assert.equal(yearlyRoutine.repeatMode, 'yearly');
+    assert.equal(yearlyRoutine.month, 12);
+    const nextYear = await store.snapshot({ month: '2027-12' });
+    assert.ok(nextYear.days.find(day => day.date === '2027-12-15').tasks.some(task => task.title === '每年提醒'));
+    assert.equal(nextYear.days.find(day => day.date === '2027-12-16').tasks.some(task => task.title === '每年提醒'), false);
   } finally { clean(dir); }
 });
 

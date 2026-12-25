@@ -166,7 +166,9 @@ export function parseFrontmatter(text) {
         attrs[key] = '';
       }
     } else if (rawValue.startsWith('[') && rawValue.endsWith(']')) {
-      attrs[key] = splitInlineList(rawValue.slice(1, -1));
+      let parsed = null;
+      try { parsed = JSON.parse(rawValue); } catch {}
+      attrs[key] = Array.isArray(parsed) ? parsed : splitInlineList(rawValue.slice(1, -1));
     } else {
       attrs[key] = parseScalar(rawValue);
     }
@@ -196,6 +198,7 @@ function formatFrontmatterLine(key, value) {
     return 'skipDates: [' + list.map(item => JSON.stringify(String(item))).join(', ') + ']';
   }
   if (Array.isArray(value)) {
+    if (value.some(item => item && typeof item === 'object')) return key + ': ' + JSON.stringify(value);
     return key + ': [' + value.map(item => typeof item === 'string' && /^[A-Za-z0-9_]+$/.test(item) ? item : JSON.stringify(String(item))).join(', ') + ']';
   }
   if (key === 'completed') {
@@ -274,21 +277,24 @@ function readBasicDetails(body) {
   return details;
 }
 
-function readHistory(body) {
-  const lines = body.split('\n');
+function hashString(value) {
+  let hash = 5381;
+  const text = String(value);
+  for (let i = 0; i < text.length; i++) hash = ((hash << 5) + hash) ^ text.charCodeAt(i);
+  return (hash >>> 0).toString(36);
+}
+
+function parseHistoryBlocks(body) {
+  const lines = String(body).split('\n');
   const range = sectionRange(lines, '進度紀錄');
   if (!range) return [];
-  const records = [];
+  const blocks = [];
   let current = null;
-  const flush = () => {
-    if (current) records.push(current);
-    current = null;
-  };
   for (let i = range.start + 1; i < range.end; i++) {
     const line = lines[i];
     const heading = /^###\s+(.+?)\s*$/.exec(line);
     if (heading) {
-      flush();
+      if (current) { current.end = i; blocks.push(current); }
       const segments = heading[1].split(/\s*[｜|]\s*/);
       let date = '';
       let title = heading[1].trim();
@@ -296,16 +302,212 @@ function readHistory(body) {
         date = segments.shift();
         title = segments.join('｜') || '進度紀錄';
       }
-      current = { date, title, bullets: [] };
+      current = { start: i, end: range.end, date, title, bullets: [], eventId: '', id: '', completed: true, allDay: true, startTime: '', endTime: '' };
       continue;
     }
     if (!current) continue;
+    const trimmed = line.trim();
+    const eventMarker = /^<!--\s*lv-event:(.+?)\s*-->$/.exec(trimmed);
+    if (eventMarker) { current.eventId = eventMarker[1].trim(); continue; }
+    const recordMarker = /^<!--\s*lv-record:([^\s]+)(.*?)\s*-->$/.exec(trimmed);
+    if (recordMarker) {
+      current.id = recordMarker[1];
+      const props = recordMarker[2] || '';
+      const done = /\bdone:(true|false)\b/.exec(props);
+      if (done) current.completed = done[1] === 'true';
+      const allDay = /\ballDay:(true|false)\b/.exec(props);
+      if (allDay) current.allDay = allDay[1] === 'true';
+      const startTime = /\bstartTime:([0-9:]+)\b/.exec(props);
+      if (startTime) current.startTime = startTime[1];
+      const endTime = /\bendTime:([0-9:]+)\b/.exec(props);
+      if (endTime) current.endTime = endTime[1];
+      continue;
+    }
+    if (/^<!--.*-->$/.test(trimmed)) continue;
     const bullet = /^[ \t]*[-*][ \t]+(.+)$/.exec(line);
     if (bullet) current.bullets.push(bullet[1].trim());
-    else if (line.trim() && !line.trim().startsWith('>')) current.bullets.push(line.trim());
+    else if (trimmed && !trimmed.startsWith('>')) current.bullets.push(trimmed);
   }
-  flush();
-  return records;
+  if (current) { current.end = range.end; blocks.push(current); }
+  for (const block of blocks) {
+    if (!block.id) block.id = 'hist-' + hashString(block.date + '|' + block.title + '|' + block.bullets.join('|'));
+  }
+  return blocks;
+}
+
+function historyBlockLines(block) {
+  const lines = ['### ' + block.date + '｜' + block.title];
+  if (block.eventId) lines.push('<!-- lv-event:' + block.eventId + ' -->');
+  const timeProps = block.allDay === false
+    ? ' allDay:false startTime:' + (block.startTime || '') + ' endTime:' + (block.endTime || '')
+    : ' allDay:true';
+  lines.push('<!-- lv-record:' + block.id + ' done:' + (block.completed ? 'true' : 'false') + timeProps + ' -->');
+  for (const bullet of block.bullets) lines.push('- ' + bullet);
+  lines.push('');
+  return lines;
+}
+
+function updateHistoryRecordInBody(body, recordId, changes) {
+  const blocks = parseHistoryBlocks(body);
+  const block = blocks.find(item => item.id === recordId);
+  if (!block) return null;
+  const lines = String(body).split('\n');
+  const nextBlock = {
+    id: block.id,
+    date: changes.date !== undefined ? changes.date : block.date,
+    title: changes.title !== undefined ? changes.title : block.title,
+    bullets: changes.bullets !== undefined ? changes.bullets : block.bullets,
+    completed: changes.completed !== undefined ? Boolean(changes.completed) : block.completed,
+    allDay: changes.allDay !== undefined ? Boolean(changes.allDay) : block.allDay,
+    startTime: changes.startTime !== undefined ? changes.startTime : block.startTime,
+    endTime: changes.endTime !== undefined ? changes.endTime : block.endTime,
+    eventId: block.eventId,
+  };
+  lines.splice(block.start, block.end - block.start, ...historyBlockLines(nextBlock));
+  return lines.join('\n');
+}
+
+function readHistory(body) {
+  return parseHistoryBlocks(body).map(block => ({
+    id: block.id,
+    date: block.date,
+    title: block.title,
+    bullets: block.bullets,
+    completed: block.completed,
+    allDay: block.allDay,
+    startTime: block.startTime,
+    endTime: block.endTime,
+    eventId: block.eventId,
+  }));
+}
+
+function newEventId() {
+  return 'ev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+}
+
+function normalizeCaseEvent(raw, fallbackId) {
+  if (!raw || typeof raw !== 'object') return null;
+  const next = typeof raw.next === 'string' ? raw.next.trim() : '';
+  const due = isValidDate(raw.due) ? raw.due : null;
+  if (!next && !due) return null;
+  const allDayRaw = raw.allDay;
+  const allDay = allDayRaw === undefined || allDayRaw === '' ? true : isTrue(allDayRaw);
+  const completedRaw = raw.completed;
+  const completed = completedRaw === true || isDoneValue(completedRaw);
+  let completedAt = typeof raw.completedAt === 'string' ? raw.completedAt.trim() : '';
+  if (!completedAt && typeof completedRaw === 'string' && completedRaw !== 'true' && completedRaw !== 'false') {
+    completedAt = completedRaw.trim();
+  }
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id : (fallbackId || newEventId()),
+    next,
+    due,
+    allDay,
+    startTime: typeof raw.startTime === 'string' ? raw.startTime.trim() : '',
+    endTime: typeof raw.endTime === 'string' ? raw.endTime.trim() : '',
+    completed,
+    completedAt: completed ? completedAt : '',
+    note: typeof raw.note === 'string' ? raw.note : '',
+    createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : '',
+  };
+}
+
+function parseCaseEvents(attrs) {
+  let rawEvents = attrs.events;
+  if (typeof rawEvents === 'string' && rawEvents.trim()) {
+    try {
+      const parsed = JSON.parse(rawEvents);
+      rawEvents = Array.isArray(parsed) ? parsed : null;
+    } catch { rawEvents = null; }
+  }
+  if (Array.isArray(rawEvents)) {
+    const events = rawEvents.map((raw, index) => normalizeCaseEvent(raw, 'ev-' + index)).filter(Boolean);
+    if (events.length) return events;
+  }
+  const nextRaw = attribute(attrs, '下一步');
+  const dueRaw = attribute(attrs, 'due');
+  const nextValue = nextRaw === '—' ? '' : nextRaw;
+  const due = isValidDate(dueRaw) ? dueRaw : null;
+  const completed = isDoneValue(attrs.completed);
+  if (!nextValue && !due) return [];
+  const completedRaw = attrs.completed;
+  const completedAt = typeof completedRaw === 'string' && completedRaw !== 'true' && completedRaw !== 'false' ? completedRaw : '';
+  return [{
+    id: 'legacy',
+    next: nextValue,
+    due,
+    allDay: attrs.allDay === undefined || attrs.allDay === '' ? true : isTrue(attrs.allDay),
+    startTime: attribute(attrs, 'startTime'),
+    endTime: attribute(attrs, 'endTime'),
+    completed,
+    completedAt: completed ? completedAt : '',
+    note: '',
+    createdAt: '',
+  }];
+}
+
+function sortActiveEvents(events) {
+  return events.filter(event => !event.completed).sort((a, b) =>
+    (a.due || '9999-99-99').localeCompare(b.due || '9999-99-99')
+    || (a.createdAt || '').localeCompare(b.createdAt || '')
+    || a.id.localeCompare(b.id));
+}
+
+function latestCompletedEvent(events) {
+  return events.filter(event => event.completed).sort((a, b) =>
+    (b.completedAt || '').localeCompare(a.completedAt || '')
+    || (b.due || '0000-00-00').localeCompare(a.due || '0000-00-00')
+    || b.id.localeCompare(a.id))[0] || null;
+}
+
+function primaryCaseEvent(events) {
+  return sortActiveEvents(events)[0] || latestCompletedEvent(events) || null;
+}
+
+function serializeCaseEvents(events) {
+  return events.map(event => ({
+    id: event.id,
+    next: event.next || '',
+    due: event.due || '',
+    allDay: event.allDay !== false,
+    startTime: event.allDay === false ? (event.startTime || '') : '',
+    endTime: event.allDay === false ? (event.endTime || '') : '',
+    completed: Boolean(event.completed),
+    completedAt: event.completed ? (event.completedAt || '') : '',
+    note: typeof event.note === 'string' ? event.note : '',
+    createdAt: event.createdAt || '',
+  }));
+}
+
+function syncLegacyEventFields(raw, events) {
+  let out = events.length
+    ? setFrontmatterFields(raw, { events: serializeCaseEvents(events) })
+    : removeFrontmatterField(raw, 'events');
+  const primary = primaryCaseEvent(events);
+  if (!primary) {
+    out = setFrontmatterFields(out, { 下一步: '—' });
+    out = removeFrontmatterField(out, 'due');
+    out = removeFrontmatterField(out, 'completed');
+    out = removeFrontmatterField(out, 'allDay');
+    out = removeFrontmatterField(out, 'startTime');
+    out = removeFrontmatterField(out, 'endTime');
+    return out;
+  }
+  out = setFrontmatterFields(out, {
+    下一步: primary.completed ? '—' : (primary.next || '—'),
+    allDay: primary.allDay !== false,
+  });
+  if (primary.due) out = setFrontmatterFields(out, { due: primary.due });
+  else out = removeFrontmatterField(out, 'due');
+  if (primary.allDay === false) {
+    out = setFrontmatterFields(out, { startTime: primary.startTime || '', endTime: primary.endTime || '' });
+  } else {
+    out = removeFrontmatterField(out, 'startTime');
+    out = removeFrontmatterField(out, 'endTime');
+  }
+  if (primary.completed) out = setFrontmatterFields(out, { completed: primary.completedAt || true });
+  else out = removeFrontmatterField(out, 'completed');
+  return out;
 }
 
 function parseCase(name, text) {
@@ -313,12 +515,12 @@ function parseCase(name, text) {
   const attrs = doc.attrs;
   const id = name.slice(0, -3);
   const textValue = key => typeof attrs[key] === 'string' ? attrs[key] : '';
-  const dueValue = textValue('due').trim();
-  const due = isValidDate(dueValue) ? dueValue : null;
+  const events = parseCaseEvents(attrs);
+  const primary = primaryCaseEvent(events);
+  const due = primary && primary.due ? primary.due : null;
   const status = textValue('狀態').trim();
-  const next = textValue('下一步').trim();
-  const allDayRaw = attrs.allDay;
-  const allDay = allDayRaw === undefined || allDayRaw === '' ? true : isTrue(allDayRaw);
+  const next = primary ? (primary.completed ? '—' : primary.next) : textValue('下一步').trim();
+  const allDay = primary ? primary.allDay !== false : (attrs.allDay === undefined || attrs.allDay === '' ? true : isTrue(attrs.allDay));
   return {
     id,
     file: name,
@@ -328,10 +530,11 @@ function parseCase(name, text) {
     status,
     next,
     due,
-    completed: isDoneValue(attrs.completed),
+    completed: primary ? Boolean(primary.completed) : isDoneValue(attrs.completed),
     allDay,
-    startTime: attribute(attrs, 'startTime'),
-    endTime: attribute(attrs, 'endTime'),
+    startTime: primary ? (primary.startTime || '') : attribute(attrs, 'startTime'),
+    endTime: primary ? (primary.endTime || '') : attribute(attrs, 'endTime'),
+    events,
     closed: status === '已結案',
     details: readBasicDetails(doc.body),
     history: readHistory(doc.body),
@@ -463,6 +666,30 @@ function listFiles(directory, suffix) {
     .map(entry => entry.name).sort((a, b) => a.localeCompare(b, 'zh-Hant'));
 }
 
+export function initializeVault(root) {
+  if (typeof root !== 'string' || !root.trim()) {
+    throw new VaultError('bad-request', '請選擇 Vault 的資料夾路徑。');
+  }
+  const dir = path.resolve(root.trim());
+  if (fs.existsSync(dir)) {
+    if (!fs.statSync(dir).isDirectory()) {
+      throw new VaultError('path-invalid', '選擇的路徑不是資料夾。');
+    }
+    const entries = fs.readdirSync(dir).filter(name => name !== '.DS_Store' && name !== 'Thumbs.db');
+    if (entries.length > 0) {
+      throw new VaultError('folder-not-empty', '這個資料夾不是空的，請選擇新的或空的資料夾來建立 Vault。');
+    }
+  } else {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  for (const sub of [CASE_DIR, DAILY_DIR, ROUTINE_DIR, CUSTOMER_DIR, '範本', '.obsidian']) {
+    fs.mkdirSync(path.join(dir, sub), { recursive: true });
+  }
+  const appJson = path.join(dir, '.obsidian', 'app.json');
+  if (!fs.existsSync(appJson)) fs.writeFileSync(appJson, '{}\n', 'utf8');
+  return dir;
+}
+
 function readDaily(root) {
   const dailyDirectory = path.join(root, DAILY_DIR);
   const out = [];
@@ -513,6 +740,19 @@ function readRoutines(root) {
     const type = declaredType === 'recurring' || declaredType === 'rrule' ? declaredType : 'single';
     if (type === 'recurring' || type === 'rrule') {
       const repeatInterval = Number(attrs.repeatInterval);
+      const repeatRaw = attrs.repeat;
+      const repeat = repeatRaw === undefined || repeatRaw === '' ? true : isTrue(repeatRaw);
+      const repeatCountRaw = Number(attrs.repeatCount);
+      const repeatCount = Number.isInteger(repeatCountRaw) && repeatCountRaw >= 1 ? repeatCountRaw : 0;
+      const dayOfMonth = attrs.dayOfMonth !== undefined && attrs.dayOfMonth !== '' ? Number(attrs.dayOfMonth) : null;
+      const month = attrs.month !== undefined && attrs.month !== '' ? Number(attrs.month) : null;
+      const daysOfWeek = Array.isArray(attrs.daysOfWeek) ? attrs.daysOfWeek.map(value => String(value).trim()) : [];
+      let repeatMode = attribute(attrs, 'repeatMode');
+      if (!['daily', 'weekday', 'weekly', 'monthly', 'yearly'].includes(repeatMode)) {
+        if (dayOfMonth) repeatMode = month ? 'yearly' : 'monthly';
+        else if (daysOfWeek.length) repeatMode = ['M', 'T', 'W', 'R', 'F'].every(code => daysOfWeek.includes(code)) && daysOfWeek.length === 5 ? 'weekday' : 'weekly';
+        else repeatMode = 'daily';
+      }
       masters.push({
         id,
         file: name,
@@ -529,9 +769,12 @@ function readRoutines(root) {
         rrule: attribute(attrs, 'rrule'),
         fcrDaily: isTrue(attrs.fcrDaily),
         repeatInterval: Number.isFinite(repeatInterval) && repeatInterval >= 1 ? Math.floor(repeatInterval) : 1,
-        daysOfWeek: Array.isArray(attrs.daysOfWeek) ? attrs.daysOfWeek.map(value => String(value).trim()) : [],
-        dayOfMonth: attrs.dayOfMonth !== undefined && attrs.dayOfMonth !== '' ? Number(attrs.dayOfMonth) : null,
-        month: attrs.month !== undefined && attrs.month !== '' ? Number(attrs.month) : null,
+        repeat,
+        repeatCount,
+        repeatMode,
+        daysOfWeek,
+        dayOfMonth,
+        month,
         skipDates: Array.isArray(attrs.skipDates) ? attrs.skipDates.map(String).filter(isValidDate) : [],
         isTask: isTrue(attrs.isTask),
       });
@@ -612,14 +855,9 @@ function rruleApplies(master, date) {
   return false;
 }
 
-function appliesOnDate(master, date) {
-  if (!isValidDate(date)) return false;
-  if (master.type === 'rrule') return rruleApplies(master, date);
-  if (master.type !== 'recurring') return false;
+function matchesRecurrencePattern(master, date) {
   const start = isValidDate(master.startRecur) ? master.startRecur : '1970-01-01';
   if (date < start) return false;
-  if (isValidDate(master.endRecur) && date > master.endRecur) return false;
-  if (master.skipDates.includes(date)) return false;
   const interval = Math.max(1, master.repeatInterval || 1);
   if (master.fcrDaily) {
     return diffDays(start, date) % interval === 0;
@@ -654,6 +892,34 @@ function appliesOnDate(master, date) {
     return true;
   }
   return false;
+}
+
+function recurrenceOccurrenceCount(master, date) {
+  const start = isValidDate(master.startRecur) ? master.startRecur : '1970-01-01';
+  if (date < start) return 0;
+  let count = 0;
+  let cursor = start;
+  let guard = 0;
+  while (cursor <= date && guard < 36600) {
+    if (matchesRecurrencePattern(master, cursor)) count++;
+    cursor = addDays(cursor, 1);
+    guard++;
+  }
+  return count;
+}
+
+function appliesOnDate(master, date) {
+  if (!isValidDate(date)) return false;
+  if (master.type === 'rrule') return rruleApplies(master, date);
+  if (master.type !== 'recurring') return false;
+  const start = isValidDate(master.startRecur) ? master.startRecur : '1970-01-01';
+  if (!master.repeat) return date === start && !master.skipDates.includes(date);
+  if (date < start) return false;
+  if (isValidDate(master.endRecur) && date > master.endRecur) return false;
+  if (master.skipDates.includes(date)) return false;
+  if (!matchesRecurrencePattern(master, date)) return false;
+  if (master.repeatCount > 0 && recurrenceOccurrenceCount(master, date) > master.repeatCount) return false;
+  return true;
 }
 
 function compareTasks(a, b) {
@@ -771,7 +1037,12 @@ function buildSnapshot(root, now, requestedMonth) {
       type: master.type,
       fcrDaily: master.fcrDaily,
       repeatInterval: master.repeatInterval,
+      repeat: master.repeat,
+      repeatCount: master.repeatCount,
+      repeatMode: master.repeatMode,
       daysOfWeek: master.daysOfWeek,
+      dayOfMonth: master.dayOfMonth,
+      month: master.month,
       startRecur: master.startRecur,
       endRecur: master.endRecur,
       skipDates: master.skipDates,
@@ -832,9 +1103,11 @@ function replaceCompletedCallout(body, date) {
   return block.join('\n') + '\n\n' + body;
 }
 
-function addHistoryRecord(body, date, title, bullets) {
+function addHistoryRecord(body, date, title, bullets, eventId = '') {
   const lines = body.split('\n');
-  const block = ['### ' + date + '｜' + title, ...bullets.map(bullet => '- ' + bullet), ''];
+  const block = ['### ' + date + '｜' + title];
+  if (eventId) block.push('<!-- lv-event:' + eventId + ' -->');
+  block.push(...bullets.map(bullet => '- ' + bullet), '');
   const heading = lines.findIndex(line => line.trim() === '## 進度紀錄');
   if (heading < 0) {
     return body.replace(/\s+$/, '') + '\n\n## 進度紀錄\n\n' + block.join('\n').replace(/\n+$/, '') + '\n';
@@ -842,6 +1115,39 @@ function addHistoryRecord(body, date, title, bullets) {
   let insertAt = heading + 1;
   while (insertAt < lines.length && lines[insertAt].trim() === '') insertAt++;
   lines.splice(insertAt, 0, ...block);
+  return lines.join('\n');
+}
+
+function updateEventHistoryRecord(body, eventId, bullets) {
+  const lines = body.split('\n');
+  const markerAt = lines.findIndex(line => {
+    const match = /^<!--\s*lv-event:(.+?)\s*-->$/.exec(line.trim());
+    return match && match[1].trim() === eventId;
+  });
+  if (markerAt < 0) return null;
+  let headingAt = markerAt - 1;
+  while (headingAt >= 0 && !/^###\s+/.test(lines[headingAt])) headingAt--;
+  if (headingAt < 0) return null;
+  let end = markerAt + 1;
+  while (end < lines.length && !/^#{2,3}\s+/.test(lines[end])) end++;
+  const block = [lines[headingAt], lines[markerAt], ...bullets.map(bullet => '- ' + bullet), ''];
+  lines.splice(headingAt, end - headingAt, ...block);
+  return lines.join('\n');
+}
+
+function removeHistoryRecordByMarker(body, markerValue) {
+  const lines = body.split('\n');
+  const markerAt = lines.findIndex(line => {
+    const match = /^<!--\s*lv-event:(.+?)\s*-->$/.exec(line.trim());
+    return match && match[1].trim() === markerValue;
+  });
+  if (markerAt < 0) return body;
+  let headingAt = markerAt - 1;
+  while (headingAt >= 0 && !/^###\s+/.test(lines[headingAt])) headingAt--;
+  if (headingAt < 0) return body;
+  let end = markerAt + 1;
+  while (end < lines.length && !/^#{2,3}\s+/.test(lines[end])) end++;
+  lines.splice(headingAt, end - headingAt);
   return lines.join('\n');
 }
 
@@ -1055,45 +1361,54 @@ function updateCustomerSync(root, input) {
 function createCaseSync(root, input, now) {
   const body = input && typeof input === 'object' ? input : {};
   const customerName = typeof body.customer === 'string' ? body.customer.trim() : '';
+  const customTitle = typeof body.title === 'string' ? body.title.trim().replace(/\s+/g, ' ') : '';
   const type = typeof body.type === 'string' ? body.type.trim().replace(/\s+/g, ' ') : '';
   const category = typeof body.category === 'string' ? body.category.trim().replace(/\s+/g, ' ') : '';
   const status = typeof body.status === 'string' && body.status.trim() ? body.status.trim() : '洽談中';
   const next = typeof body.next === 'string' ? body.next.trim().replace(/\s+/g, ' ') : '';
   const due = typeof body.due === 'string' ? body.due.trim() : '';
+  const note = typeof body.note === 'string' ? body.note.trim() : '';
   const time = normalizeTimeInput(body);
   if (!customerName) throw new VaultError('bad-request', '請選擇客戶。');
-  if (!type) throw new VaultError('type-required', '請填寫案件類型。');
-  if (!category) throw new VaultError('category-required', '請填寫險種或方案。');
+  if (!customTitle) {
+    if (!type) throw new VaultError('type-required', '請填寫案件類型。');
+    if (!category) throw new VaultError('category-required', '請填寫險種或方案。');
+  }
   if (!next) throw new VaultError('next-required', '請填寫下一步要做什麼。');
   if (!isValidDate(due)) throw new VaultError('due-invalid', '請選擇有效的日期（YYYY-MM-DD）。');
+  if (customTitle.length > 160) throw new VaultError('title-too-long', '案件標題最多 160 個字。');
   if (type.length > 30) throw new VaultError('type-too-long', '案件類型最多 30 個字。');
   if (category.length > 60) throw new VaultError('category-too-long', '險種或方案最多 60 個字。');
   if (status.length > 30) throw new VaultError('status-too-long', '狀態最多 30 個字。');
   if (next.length > 160) throw new VaultError('next-too-long', '下一步最多 160 個字。');
+  if (note.length > 2000) throw new VaultError('note-too-long', '行程敘述最多 2000 個字。');
   const customer = readCustomers(root).find(item => item.name === customerName);
   if (!customer) throw new VaultError('customer-not-found', '找不到對應的客戶資料。');
   const directory = path.join(root, CASE_DIR);
   fs.mkdirSync(directory, { recursive: true });
-  const base = safeFileStem(type + '-' + customerName + '-' + category, type + '-' + customerName);
+  const title = customTitle || (customerName + '｜' + type + '（' + category + '）');
+  const base = (type || category)
+    ? safeFileStem(type + '-' + customerName + '-' + category, type + '-' + customerName)
+    : safeFileStem(title, customerName);
   let fileName = base + '.md';
   let suffix = 2;
   while (fs.existsSync(path.join(directory, fileName))) {
     fileName = base + '-' + suffix + '.md';
     suffix++;
   }
-  const title = customerName + '｜' + type + '（' + category + '）';
   const today = todayInTaipei(now);
+  const event = {
+    id: newEventId(), next, due, allDay: time.allDay,
+    startTime: time.allDay ? '' : time.startTime,
+    endTime: time.allDay ? '' : time.endTime,
+    completed: false, completedAt: '', note, createdAt: isoNowTaipei(now),
+  };
   const lines = [
     '---',
     'title: ' + JSON.stringify(title),
     '類型: ' + JSON.stringify(type),
     '客戶: ' + JSON.stringify(customerName),
     '狀態: ' + JSON.stringify(status),
-    '下一步: ' + JSON.stringify(next),
-    'due: ' + due,
-    ...(time.allDay
-      ? ['allDay: true']
-      : ['allDay: false', 'startTime: ' + JSON.stringify(time.startTime), 'endTime: ' + JSON.stringify(time.endTime)]),
     'tags:',
     '  - 案件',
     '---',
@@ -1102,10 +1417,10 @@ function createCaseSync(root, input, now) {
     '',
     '> [!info] 下一步',
     '> **' + next + '**　·　到期日：' + due,
-    '> 辦完後：改最上面的 \u0060下一步\u0060 和 \u0060due\u0060，再把新進度記在下面（最新放最上面）。',
+    '> 辦完後：改最上面的 `下一步` 和 `due`，再把新進度記在下面（最新放最上面）。',
     '',
     '## 基本資料',
-    '- 險種：' + category,
+    ...(category ? ['- 險種：' + category] : []),
     '- 保單號：',
     '- 聯絡方式：' + (customer.phone || ''),
     '',
@@ -1115,7 +1430,9 @@ function createCaseSync(root, input, now) {
     '- 建立案件',
     '',
   ];
-  fs.writeFileSync(path.join(directory, fileName), lines.join('\n'), 'utf8');
+  let raw = lines.join('\n');
+  raw = syncLegacyEventFields(raw, [event]);
+  fs.writeFileSync(path.join(directory, fileName), raw, 'utf8');
 }
 
 function routineInput(root, body, existing, now) {
@@ -1136,25 +1453,57 @@ function routineInput(root, body, existing, now) {
     }
     if (endTime <= startTime) throw new VaultError('time-order', '結束時間必須晚於開始時間。');
   }
-  const fcrDaily = body.fcrDaily === undefined ? (existing ? existing.fcrDaily : true) : Boolean(body.fcrDaily);
-  let daysOfWeek = Array.isArray(body.daysOfWeek)
-    ? body.daysOfWeek.map(code => String(code).trim()).filter(code => WEEKDAY_CODES[code] !== undefined)
-    : (existing ? existing.daysOfWeek.slice() : []);
-  if (fcrDaily) daysOfWeek = [];
-  else if (!daysOfWeek.length) throw new VaultError('days-required', '請選擇每週重複的星期。');
-  const intervalRaw = body.repeatInterval === undefined ? (existing ? existing.repeatInterval : 1) : Number(body.repeatInterval);
+  const repeat = body.repeat === undefined ? (existing ? existing.repeat !== false : true) : Boolean(body.repeat);
+  const startRecurRaw = body.startRecur === undefined ? (existing && existing.startRecur ? existing.startRecur : todayInTaipei(now)) : String(body.startRecur).trim();
+  if (!isValidDate(startRecurRaw)) throw new VaultError('start-invalid', '請選擇有效的開始日期（YYYY-MM-DD）。');
+  const modes = ['daily', 'weekday', 'weekly', 'monthly', 'yearly'];
+  let repeatMode = typeof body.repeatMode === 'string' && modes.includes(body.repeatMode) ? body.repeatMode : '';
+  if (!repeatMode) {
+    if (body.dayOfMonth !== undefined || body.month !== undefined) repeatMode = body.month ? 'yearly' : 'monthly';
+    else if (body.fcrDaily !== undefined) repeatMode = body.fcrDaily ? 'daily' : 'weekly';
+    else if (existing && modes.includes(existing.repeatMode)) repeatMode = existing.repeatMode;
+    else repeatMode = 'daily';
+  }
+  let fcrDaily = true;
+  let daysOfWeek = [];
+  let dayOfMonth = null;
+  let month = null;
+  if (repeat) {
+    if (repeatMode === 'daily') {
+      fcrDaily = true;
+    } else if (repeatMode === 'weekday') {
+      fcrDaily = false;
+      daysOfWeek = ['M', 'T', 'W', 'R', 'F'];
+    } else if (repeatMode === 'weekly') {
+      fcrDaily = false;
+      daysOfWeek = Array.isArray(body.daysOfWeek)
+        ? body.daysOfWeek.map(code => String(code).trim()).filter(code => WEEKDAY_CODES[code] !== undefined)
+        : (existing ? existing.daysOfWeek.slice() : []);
+      if (!daysOfWeek.length) throw new VaultError('days-required', '請選擇每週重複的星期。');
+    } else {
+      fcrDaily = false;
+      const startParts = startRecurRaw.split('-').map(Number);
+      dayOfMonth = startParts[2];
+      if (repeatMode === 'yearly') month = startParts[1];
+    }
+  }
+  const intervalRaw = !repeat ? 1 : (body.repeatInterval === undefined ? (existing ? existing.repeatInterval : 1) : Number(body.repeatInterval));
   if (!Number.isInteger(intervalRaw) || intervalRaw < 1 || intervalRaw > 365) {
     throw new VaultError('interval-invalid', '重複間隔必須是 1 到 365 的整數。');
   }
-  const startRecurRaw = body.startRecur === undefined ? (existing && existing.startRecur ? existing.startRecur : todayInTaipei(now)) : String(body.startRecur).trim();
-  if (!isValidDate(startRecurRaw)) throw new VaultError('start-invalid', '請選擇有效的開始日期（YYYY-MM-DD）。');
+  const countInput = body.repeatCount === undefined ? (existing ? existing.repeatCount : 0) : body.repeatCount;
+  const countRaw = countInput === '' || countInput === null || countInput === false ? 0 : Number(countInput);
+  if (!Number.isInteger(countRaw) || countRaw < 0 || countRaw > 999) {
+    throw new VaultError('repeat-count-invalid', '重複次數必須是 1 到 999 的整數（留空表示不限）。');
+  }
   const endRecurRaw = body.endRecur === undefined ? (existing ? existing.endRecur : '') : String(body.endRecur || '').trim();
   if (endRecurRaw && (!isValidDate(endRecurRaw) || endRecurRaw < startRecurRaw)) {
     throw new VaultError('end-invalid', '結束日期必須有效且不早於開始日期。');
   }
   return {
     title, category, allDay, startTime, endTime,
-    fcrDaily, daysOfWeek, repeatInterval: intervalRaw,
+    repeat, repeatMode: repeat ? repeatMode : 'daily', fcrDaily, daysOfWeek, dayOfMonth, month,
+    repeatInterval: intervalRaw, repeatCount: repeat ? countRaw : 1,
     startRecur: startRecurRaw, endRecur: endRecurRaw,
   };
 }
@@ -1175,9 +1524,17 @@ function createRoutineSync(root, body, now) {
     lines.push('startTime: ' + JSON.stringify(data.startTime));
     lines.push('endTime: ' + JSON.stringify(data.endTime));
   }
-  if (data.fcrDaily) lines.push('fcrDaily: true');
-  else lines.push('daysOfWeek: [' + data.daysOfWeek.join(', ') + ']');
-  lines.push('repeatInterval: ' + data.repeatInterval);
+  lines.push('repeat: ' + (data.repeat ? 'true' : 'false'));
+  if (data.repeat) {
+    lines.push('repeatMode: ' + data.repeatMode);
+    if (data.repeatMode === 'daily') lines.push('fcrDaily: true');
+    else if (data.repeatMode === 'monthly' || data.repeatMode === 'yearly') {
+      lines.push('dayOfMonth: ' + data.dayOfMonth);
+      if (data.month) lines.push('month: ' + data.month);
+    } else lines.push('daysOfWeek: [' + data.daysOfWeek.join(', ') + ']');
+    lines.push('repeatInterval: ' + data.repeatInterval);
+    if (data.repeatCount > 0) lines.push('repeatCount: ' + data.repeatCount);
+  }
   lines.push('startRecur: ' + data.startRecur);
   if (data.endRecur) lines.push('endRecur: ' + data.endRecur);
   lines.push('---', '', '# ' + data.title, '');
@@ -1198,19 +1555,42 @@ function updateRoutineSync(root, body, now) {
   const data = routineInput(root, body, existing, now);
   let raw = setFrontmatterFields(text, {
     title: data.title, 分類: data.category, allDay: data.allDay,
-    repeatInterval: data.repeatInterval, startRecur: data.startRecur,
+    repeat: data.repeat, startRecur: data.startRecur,
   });
   if (!data.allDay) raw = setFrontmatterFields(raw, { startTime: data.startTime, endTime: data.endTime });
   else {
     raw = removeFrontmatterField(raw, 'startTime');
     raw = removeFrontmatterField(raw, 'endTime');
   }
-  if (data.fcrDaily) {
-    raw = setFrontmatterFields(raw, { fcrDaily: true });
-    raw = removeFrontmatterField(raw, 'daysOfWeek');
-  } else {
+  if (!data.repeat) {
+    raw = removeFrontmatterField(raw, 'repeatMode');
     raw = removeFrontmatterField(raw, 'fcrDaily');
-    raw = setFrontmatterFields(raw, { daysOfWeek: data.daysOfWeek });
+    raw = removeFrontmatterField(raw, 'daysOfWeek');
+    raw = removeFrontmatterField(raw, 'dayOfMonth');
+    raw = removeFrontmatterField(raw, 'month');
+    raw = removeFrontmatterField(raw, 'repeatInterval');
+    raw = removeFrontmatterField(raw, 'repeatCount');
+  } else {
+    raw = setFrontmatterFields(raw, { repeatMode: data.repeatMode, repeatInterval: data.repeatInterval });
+    if (data.repeatCount > 0) raw = setFrontmatterFields(raw, { repeatCount: data.repeatCount });
+    else raw = removeFrontmatterField(raw, 'repeatCount');
+    if (data.repeatMode === 'daily') {
+      raw = setFrontmatterFields(raw, { fcrDaily: true });
+      raw = removeFrontmatterField(raw, 'daysOfWeek');
+      raw = removeFrontmatterField(raw, 'dayOfMonth');
+      raw = removeFrontmatterField(raw, 'month');
+    } else if (data.repeatMode === 'monthly' || data.repeatMode === 'yearly') {
+      raw = removeFrontmatterField(raw, 'fcrDaily');
+      raw = removeFrontmatterField(raw, 'daysOfWeek');
+      raw = setFrontmatterFields(raw, { dayOfMonth: data.dayOfMonth });
+      if (data.month) raw = setFrontmatterFields(raw, { month: data.month });
+      else raw = removeFrontmatterField(raw, 'month');
+    } else {
+      raw = removeFrontmatterField(raw, 'fcrDaily');
+      raw = removeFrontmatterField(raw, 'dayOfMonth');
+      raw = removeFrontmatterField(raw, 'month');
+      raw = setFrontmatterFields(raw, { daysOfWeek: data.daysOfWeek });
+    }
   }
   if (data.endRecur) raw = setFrontmatterFields(raw, { endRecur: data.endRecur });
   else raw = removeFrontmatterField(raw, 'endRecur');
@@ -1251,14 +1631,7 @@ export function createVaultStore(options = {}) {
     return name;
   }
 
-  function updateCaseSync(input) {
-    const body = input && typeof input === 'object' ? input : {};
-    const file = path.join(root, CASE_DIR, findCaseName(body.id));
-    const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
-    const original = parseFrontmatter(text);
-    if (original.attrs.狀態 === '已結案') {
-      throw new VaultError('case-closed', '這件案件已結案，不能再設定下一步。');
-    }
+  function parseEventInput(body) {
     const next = typeof body.next === 'string' ? body.next.trim().replace(/\s+/g, ' ') : '';
     const due = typeof body.due === 'string' ? body.due.trim() : '';
     const note = typeof body.note === 'string' ? body.note.trim() : '';
@@ -1267,22 +1640,85 @@ export function createVaultStore(options = {}) {
     if (!isValidDate(due)) throw new VaultError('due-invalid', '請選擇有效的日期（YYYY-MM-DD）。');
     if (note.length > 2000) throw new VaultError('note-too-long', '進度紀錄最多 2000 個字。');
     const time = normalizeTimeInput(body);
+    return { next, due, note, time };
+  }
 
-    let raw = setFrontmatterFields(text, { 下一步: next, due, allDay: time.allDay });
-    raw = removeFrontmatterField(raw, 'completed');
-    if (time.allDay) {
-      raw = removeFrontmatterField(raw, 'startTime');
-      raw = removeFrontmatterField(raw, 'endTime');
+  function updateCaseSync(input) {
+    const body = input && typeof input === 'object' ? input : {};
+    const file = path.join(root, CASE_DIR, findCaseName(body.id));
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+    const original = parseFrontmatter(text);
+    if (original.attrs.狀態 === '已結案') {
+      throw new VaultError('case-closed', '這件案件已結案，不能再設定下一步。');
+    }
+    const { next, due, note, time } = parseEventInput(body);
+    const events = parseCaseEvents(original.attrs);
+    const requestedId = typeof body.eventId === 'string' ? body.eventId : '';
+    let target = requestedId
+      ? events.find(event => event.id === requestedId)
+      : (sortActiveEvents(events)[0] || primaryCaseEvent(events));
+    if (!target && requestedId) {
+      throw new VaultError('event-not-found', '找不到這次活動，請重新整理後再試。');
+    }
+    if (!target) {
+      target = {
+        id: newEventId(), next, due, allDay: time.allDay,
+        startTime: time.allDay ? '' : time.startTime,
+        endTime: time.allDay ? '' : time.endTime,
+        completed: false, completedAt: '', note, createdAt: isoNowTaipei(clock()),
+      };
+      events.push(target);
     } else {
-      raw = setFrontmatterFields(raw, { startTime: time.startTime, endTime: time.endTime });
+      target.next = next;
+      target.due = due;
+      target.allDay = time.allDay;
+      target.startTime = time.allDay ? '' : time.startTime;
+      target.endTime = time.allDay ? '' : time.endTime;
+      target.note = note;
     }
+
+    let raw = syncLegacyEventFields(text, events);
     const updated = parseFrontmatter(raw);
-    let newBody = replaceNextCallout(updated.body, next, due);
-    if (note) {
-      const noteLines = note.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean);
-      newBody = addHistoryRecord(newBody, todayInTaipei(clock()), '更新下一步',
-        [...noteLines, '下一步：' + next + '（' + due + '）']);
+    const date = todayInTaipei(clock());
+    const primary = primaryCaseEvent(events);
+    let newBody = primary && !primary.completed
+      ? replaceNextCallout(updated.body, primary.next, primary.due)
+      : replaceCompletedCallout(updated.body, target.completedAt ? target.completedAt.slice(0, 10) : date);
+    const noteLines = note.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean);
+    const historyBody = updateEventHistoryRecord(newBody, target.id, [...noteLines, '下一步：' + next + '（' + due + '）']);
+    if (historyBody !== null) newBody = historyBody;
+    raw = raw.slice(0, raw.length - updated.body.length) + newBody;
+    fs.writeFileSync(file, raw, 'utf8');
+    return buildSnapshot(root, clock(), body.month);
+  }
+
+  function addCaseEventSync(input) {
+    const body = input && typeof input === 'object' ? input : {};
+    const file = path.join(root, CASE_DIR, findCaseName(body.id));
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+    const original = parseFrontmatter(text);
+    if (original.attrs.狀態 === '已結案') {
+      throw new VaultError('case-closed', '這件案件已結案，不能再新增下一步。');
     }
+    const { next, due, note, time } = parseEventInput(body);
+    const events = parseCaseEvents(original.attrs);
+    const event = {
+      id: newEventId(), next, due, allDay: time.allDay,
+      startTime: time.allDay ? '' : time.startTime,
+      endTime: time.allDay ? '' : time.endTime,
+      completed: false, completedAt: '', note, createdAt: isoNowTaipei(clock()),
+    };
+    events.push(event);
+    let raw = syncLegacyEventFields(text, events);
+    const updated = parseFrontmatter(raw);
+    const date = todayInTaipei(clock());
+    const primary = primaryCaseEvent(events);
+    let newBody = primary && !primary.completed
+      ? replaceNextCallout(updated.body, primary.next, primary.due)
+      : updated.body;
+    const noteLines = note.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean);
+    newBody = addHistoryRecord(newBody, date, '新增下一步',
+      [...noteLines, '下一步：' + next + '（' + due + '）'], event.id);
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
     return buildSnapshot(root, clock(), body.month);
@@ -1299,10 +1735,18 @@ export function createVaultStore(options = {}) {
     const note = typeof body.note === 'string' ? body.note.trim() : '';
     if (note.length > 2000) throw new VaultError('note-too-long', '結案說明最多 2000 個字。');
     const date = todayInTaipei(clock());
+    const events = parseCaseEvents(original.attrs);
+    const completedEvents = events.filter(event => event.completed);
 
     let raw = setFrontmatterFields(text, { 狀態: '已結案', 下一步: '—' });
     raw = removeFrontmatterField(raw, 'due');
     raw = removeFrontmatterField(raw, 'completed');
+    raw = removeFrontmatterField(raw, 'allDay');
+    raw = removeFrontmatterField(raw, 'startTime');
+    raw = removeFrontmatterField(raw, 'endTime');
+    raw = completedEvents.length
+      ? setFrontmatterFields(raw, { events: serializeCaseEvents(completedEvents) })
+      : removeFrontmatterField(raw, 'events');
     const updated = parseFrontmatter(raw);
     let newBody = replaceClosedCallout(updated.body, date, note);
     const noteLines = note.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean);
@@ -1320,26 +1764,68 @@ export function createVaultStore(options = {}) {
     if (original.attrs.狀態 === '已結案') {
       throw new VaultError('case-closed', '這件案件已結案，無法再完成下一步。');
     }
-    if (isDoneValue(original.attrs.completed)) {
+    const events = parseCaseEvents(original.attrs);
+    const requestedId = typeof body.eventId === 'string' ? body.eventId : '';
+    const target = requestedId
+      ? events.find(event => event.id === requestedId)
+      : sortActiveEvents(events)[0];
+    if (!target) {
+      throw new VaultError('no-current-step', '這件案件目前沒有待完成的下一步。');
+    }
+    if (target.completed) {
       throw new VaultError('no-current-step', '本次活動已完成，請輸入下一步或結案。');
     }
-    const next = attribute(original.attrs, '下一步');
-    const dueValue = attribute(original.attrs, 'due');
-    const hasNext = Boolean(next && next !== '—');
-    const hasDue = isValidDate(dueValue);
+    const hasNext = Boolean(target.next && target.next !== '—');
+    const hasDue = isValidDate(target.due);
     if (!hasNext && !hasDue) {
       throw new VaultError('no-current-step', '這件案件目前沒有待完成的下一步。');
     }
     const date = todayInTaipei(clock());
     const bullets = [];
-    if (hasNext) bullets.push('完成：' + next);
-    if (hasDue) bullets.push('原定日期：' + dueValue);
+    if (hasNext) bullets.push('完成：' + target.next);
+    if (hasDue) bullets.push('原定日期：' + target.due);
     if (!bullets.length) bullets.push('完成本次活動');
+    target.completed = true;
+    target.completedAt = isoNowTaipei(clock());
 
-    let raw = setFrontmatterFields(text, { 下一步: '—', completed: isoNowTaipei(clock()) });
+    let raw = syncLegacyEventFields(text, events);
     const updated = parseFrontmatter(raw);
-    let newBody = replaceCompletedCallout(updated.body, date);
-    newBody = addHistoryRecord(newBody, date, '完成本次活動', bullets);
+    const primary = primaryCaseEvent(events);
+    let newBody = primary && !primary.completed
+      ? replaceNextCallout(updated.body, primary.next, primary.due)
+      : replaceCompletedCallout(updated.body, date);
+    newBody = addHistoryRecord(newBody, date, '完成本次活動', bullets, target.id + ':complete');
+    raw = raw.slice(0, raw.length - updated.body.length) + newBody;
+    fs.writeFileSync(file, raw, 'utf8');
+    return buildSnapshot(root, clock(), body.month);
+  }
+
+  function uncompleteCaseSync(input) {
+    const body = input && typeof input === 'object' ? input : {};
+    const file = path.join(root, CASE_DIR, findCaseName(body.id));
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+    const original = parseFrontmatter(text);
+    if (original.attrs.狀態 === '已結案') {
+      throw new VaultError('case-closed', '這件案件已結案，無法切換完成狀態。');
+    }
+    const events = parseCaseEvents(original.attrs);
+    const requestedId = typeof body.eventId === 'string' ? body.eventId : '';
+    const target = requestedId
+      ? events.find(event => event.id === requestedId)
+      : events.filter(event => event.completed).sort((a, b) =>
+          (b.completedAt || '').localeCompare(a.completedAt || '') || b.id.localeCompare(a.id))[0];
+    if (!target) throw new VaultError('event-not-found', '找不到這次行程。');
+    if (!target.completed) throw new VaultError('not-completed', '這次行程尚未完成。');
+    target.completed = false;
+    target.completedAt = '';
+
+    let raw = syncLegacyEventFields(text, events);
+    const updated = parseFrontmatter(raw);
+    const primary = primaryCaseEvent(events);
+    let newBody = primary && !primary.completed
+      ? replaceNextCallout(updated.body, primary.next, primary.due)
+      : replaceCompletedCallout(updated.body, todayInTaipei(clock()));
+    newBody = removeHistoryRecordByMarker(newBody, target.id + ':complete');
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
     return buildSnapshot(root, clock(), body.month);
@@ -1359,15 +1845,72 @@ export function createVaultStore(options = {}) {
     const statusOrder = readStatusOrder(root);
     const openStatus = statusOrder.find(status => status && status !== '已結案') || '洽談中';
     const next = '重新開啟案件';
-
-    let raw = setFrontmatterFields(text, { 狀態: openStatus, 下一步: next, due: date });
-    raw = removeFrontmatterField(raw, 'completed');
+    const events = parseCaseEvents(original.attrs);
+    events.push({
+      id: newEventId(), next, due: date, allDay: true,
+      startTime: '', endTime: '', completed: false, completedAt: '', createdAt: isoNowTaipei(clock()),
+    });
+    let raw = setFrontmatterFields(text, { 狀態: openStatus });
+    raw = syncLegacyEventFields(raw, events);
     const updated = parseFrontmatter(raw);
     let newBody = replaceNextCallout(updated.body, next, date);
     const noteLines = note.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean);
     newBody = addHistoryRecord(newBody, date, '重新開啟', noteLines.length ? noteLines : ['重新開啟案件']);
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
+    return buildSnapshot(root, clock(), body.month);
+  }
+
+  function updateHistoryRecordSync(input) {
+    const body = input && typeof input === 'object' ? input : {};
+    const file = path.join(root, CASE_DIR, findCaseName(body.id));
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+    const original = parseFrontmatter(text);
+    if (original.attrs.狀態 === '已結案') {
+      throw new VaultError('case-closed', '這件案件已結案，不能再修改進度紀錄。');
+    }
+    const recordId = typeof body.recordId === 'string' ? body.recordId.trim() : '';
+    if (!recordId) throw new VaultError('bad-request', '缺少進度紀錄編號。');
+    const date = typeof body.date === 'string' ? body.date.trim() : '';
+    const title = typeof body.title === 'string' ? body.title.trim().replace(/\s+/g, ' ') : '';
+    const note = typeof body.note === 'string' ? body.note.trim() : '';
+    if (!isValidDate(date)) throw new VaultError('date-invalid', '請選擇有效的日期（YYYY-MM-DD）。');
+    if (!title) throw new VaultError('title-required', '請填寫主題。');
+    if (title.length > 160) throw new VaultError('title-too-long', '主題最多 160 個字。');
+    if (note.length > 4000) throw new VaultError('note-too-long', '備忘內容最多 4000 個字。');
+    const existing = parseHistoryBlocks(text).find(block => block.id === recordId);
+    if (!existing) throw new VaultError('record-not-found', '找不到這筆進度紀錄。');
+    const time = normalizeTimeInput({
+      allDay: body.allDay === undefined ? existing.allDay !== false : body.allDay,
+      startTime: body.startTime === undefined ? existing.startTime : body.startTime,
+      endTime: body.endTime === undefined ? existing.endTime : body.endTime,
+    });
+    const bullets = note.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean);
+    const updated = updateHistoryRecordInBody(text, recordId, {
+      date, title, bullets,
+      allDay: time.allDay,
+      startTime: time.allDay ? '' : time.startTime,
+      endTime: time.allDay ? '' : time.endTime,
+    });
+    if (updated === null) throw new VaultError('record-not-found', '找不到這筆進度紀錄。');
+    fs.writeFileSync(file, updated, 'utf8');
+    return buildSnapshot(root, clock(), body.month);
+  }
+
+  function toggleHistoryRecordSync(input) {
+    const body = input && typeof input === 'object' ? input : {};
+    const file = path.join(root, CASE_DIR, findCaseName(body.id));
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+    const original = parseFrontmatter(text);
+    if (original.attrs.狀態 === '已結案') {
+      throw new VaultError('case-closed', '這件案件已結案，不能切換進度紀錄狀態。');
+    }
+    const recordId = typeof body.recordId === 'string' ? body.recordId.trim() : '';
+    if (!recordId) throw new VaultError('bad-request', '缺少進度紀錄編號。');
+    if (typeof body.done !== 'boolean') throw new VaultError('bad-request', '需要 done 狀態。');
+    const updated = updateHistoryRecordInBody(text, recordId, { completed: body.done });
+    if (updated === null) throw new VaultError('record-not-found', '找不到這筆進度紀錄。');
+    fs.writeFileSync(file, updated, 'utf8');
     return buildSnapshot(root, clock(), body.month);
   }
 
@@ -1398,7 +1941,11 @@ export function createVaultStore(options = {}) {
     root,
     snapshot,
     updateCase: input => enqueue(() => updateCaseSync(input)),
+    addCaseEvent: input => enqueue(() => addCaseEventSync(input)),
     completeCase: input => enqueue(() => completeCaseSync(input)),
+    uncompleteCase: input => enqueue(() => uncompleteCaseSync(input)),
+    updateHistoryRecord: input => enqueue(() => updateHistoryRecordSync(input)),
+    toggleHistoryRecord: input => enqueue(() => toggleHistoryRecordSync(input)),
     closeCase: input => enqueue(() => closeCaseSync(input)),
     reopenCase: input => enqueue(() => reopenCaseSync(input)),
     toggleTask: input => enqueue(() => toggleTaskSync(input)),

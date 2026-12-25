@@ -7,17 +7,61 @@
  * case notes and Full Calendar routine task instances in place.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createVaultStore, VaultError } from './lib/vault.js';
+import { createVaultStore, VaultError, initializeVault } from './lib/vault.js';
 
 const ROUTE = '/api/life-vault';
 const DEMO_VAULT = fileURLToPath(new URL('../demo-vault', import.meta.url));
 const REAL_VAULT = '/mnt/hdd/壽險行事曆Vault';
+const CONFIG_FILE = process.env.DSH_LIFE_VAULT_CONFIG
+  || path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'life-vault.json');
 
-/** Prefer the live Obsidian vault on this machine; demo-vault is the repo fallback. */
-function defaultVaultPath() {
-  return fs.existsSync(REAL_VAULT) ? REAL_VAULT : DEMO_VAULT;
+function isDirectory(target) {
+  try { return fs.statSync(target).isDirectory(); } catch { return false; }
+}
+
+function readSavedVaultPath() {
+  try {
+    const data = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+    return data && typeof data.vaultPath === 'string' ? data.vaultPath.trim() : '';
+  } catch { return ''; }
+}
+
+function saveVaultPath(vaultPath) {
+  fs.mkdirSync(path.dirname(CONFIG_FILE), { recursive: true });
+  fs.writeFileSync(CONFIG_FILE, JSON.stringify({ vaultPath }, null, 2) + '\n', 'utf8');
+}
+
+function seedVaultTemplates(root) {
+  for (const name of ['案件總覽.base', '客戶案件.base']) {
+    const source = path.join(DEMO_VAULT, name);
+    const destination = path.join(root, name);
+    try {
+      if (fs.existsSync(source) && !fs.existsSync(destination)) fs.copyFileSync(source, destination);
+    } catch {}
+  }
+}
+
+function pickFolderDialog() {
+  return new Promise(resolve => {
+    if (process.platform !== 'win32') {
+      resolve({ ok: false, reason: 'picker-unavailable', message: '目前僅支援 Windows 原生資料夾選擇，請直接輸入資料夾路徑。' });
+      return;
+    }
+    const script = "Add-Type -AssemblyName System.Windows.Forms; $dialog = New-Object System.Windows.Forms.FolderBrowserDialog; $dialog.Description = '選擇要建立壽險 Vault 的資料夾'; $dialog.ShowNewFolderButton = $true; if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.SelectedPath) }";
+    execFile('powershell.exe', ['-NoProfile', '-STA', '-Command', script], {
+      windowsHide: true, timeout: 180000, maxBuffer: 1024 * 1024,
+    }, (error, stdout) => {
+      if (error) {
+        resolve({ ok: false, reason: 'picker-failed', message: '無法開啟資料夾選擇視窗，請直接輸入資料夾路徑。' });
+        return;
+      }
+      resolve({ ok: true, path: String(stdout || '').trim() });
+    });
+  });
 }
 
 /** DSH starts this plugin only when its webserver is available. */
@@ -59,10 +103,16 @@ async function readJsonBody(req, maximum = 32768) {
  * @param config Optional row config: { vaultPath?: string }.
  */
 export function apply(ctx, config) {
-  const vaultPath = (config && typeof config.vaultPath === 'string' && config.vaultPath.trim())
+  const configuredPath = (config && typeof config.vaultPath === 'string' && config.vaultPath.trim())
     ? config.vaultPath.trim()
-    : (process.env.DSH_LIFE_VAULT_PATH || defaultVaultPath());
-  const store = createVaultStore({ root: path.resolve(vaultPath) });
+    : (process.env.DSH_LIFE_VAULT_PATH ? process.env.DSH_LIFE_VAULT_PATH.trim() : '');
+  let vaultPath = configuredPath;
+  if (!vaultPath) {
+    const saved = readSavedVaultPath();
+    if (saved && isDirectory(saved)) vaultPath = saved;
+  }
+  if (!vaultPath && isDirectory(REAL_VAULT)) vaultPath = REAL_VAULT;
+  let store = vaultPath ? createVaultStore({ root: path.resolve(vaultPath) }) : null;
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
@@ -76,6 +126,14 @@ export function apply(ctx, config) {
       try {
         if (req.method === 'GET') {
           const url = new URL(req.url || ROUTE, 'http://localhost');
+          if (url.searchParams.get('setup') === '1') {
+            sendJson(res, 200, { ok: true, configured: Boolean(store), vaultPath: store ? vaultPath : null });
+            return;
+          }
+          if (!store) {
+            failure(res, 409, 'vault-not-configured', '尚未設定 Obsidian Vault。');
+            return;
+          }
           const month = url.searchParams.get('month') || undefined;
           sendJson(res, 200, { ok: true, snapshot: store.snapshot({ month }) });
           return;
@@ -97,13 +155,65 @@ export function apply(ctx, config) {
             failure(res, 400, 'bad-request', '請求格式不正確。');
             return;
           }
+          if (body.action === 'pickFolder') {
+            const picked = await pickFolderDialog();
+            if (!picked.ok) {
+              failure(res, 400, picked.reason || 'picker-failed', picked.message);
+              return;
+            }
+            sendJson(res, 200, { ok: true, path: picked.path || '' });
+            return;
+          }
+          if (body.action === 'setupVault') {
+            if (store) {
+              failure(res, 409, 'vault-already-configured', '已經設定過 Obsidian Vault。');
+              return;
+            }
+            const requested = typeof body.path === 'string' ? body.path.trim() : '';
+            if (!requested) {
+              failure(res, 400, 'path-required', '請選擇要建立 Vault 的資料夾路徑。');
+              return;
+            }
+            const resolved = path.isAbsolute(requested) ? path.resolve(requested) : path.resolve(os.homedir(), requested);
+            const initialized = initializeVault(resolved);
+            seedVaultTemplates(initialized);
+            saveVaultPath(initialized);
+            vaultPath = initialized;
+            store = createVaultStore({ root: initialized });
+            sendJson(res, 200, { ok: true, vaultPath: initialized, snapshot: store.snapshot() });
+            return;
+          }
+          if (!store) {
+            failure(res, 409, 'vault-not-configured', '尚未設定 Obsidian Vault。');
+            return;
+          }
           if (body.action === 'updateCase') {
             const snapshot = await store.updateCase(body);
             sendJson(res, 200, { ok: true, snapshot });
             return;
           }
+          if (body.action === 'addCaseEvent') {
+            const snapshot = await store.addCaseEvent(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
           if (body.action === 'completeCase') {
             const snapshot = await store.completeCase(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'uncompleteCase') {
+            const snapshot = await store.uncompleteCase(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'updateHistoryRecord') {
+            const snapshot = await store.updateHistoryRecord(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'toggleHistoryRecord') {
+            const snapshot = await store.toggleHistoryRecord(body);
             sendJson(res, 200, { ok: true, snapshot });
             return;
           }
