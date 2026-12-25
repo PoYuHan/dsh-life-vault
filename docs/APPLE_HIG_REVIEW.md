@@ -1,0 +1,254 @@
+# Apple HIG 評審與 Refit 報告：壽險工作台
+
+- **日期**：2026-12-25（Asia/Taipei）
+- **對象**：`@local/dsh-life-vault` 0.7.0 的 DSH Web 外掛（`plugin/client.js`、`plugin/test/`、README 與 DEV_NOTES）
+- **分支／工作區**：`dsh-life-vault-apple-hig`，isolated worktree `/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig`；live checkout 的 `main` 未被改動。本次**沒有**安裝第二個 plugin 到 DSH profile。
+- **評審方法**：Apple HIG skill（`apple-hig`）的 Plugin Refit 三步驟（基線評審 → 修正 → 重審），採 Agent Teams：`hig-auditor` 做基線、`hig-reauditor` 做獨立重審、`logic-reviewer` 做程式碼邏輯審查、`dsh-runtime` 調查實際 DSH 載入環境。
+- **平台定位**：DSH Web 面板（React + 行內 CSS），**不是** Apple 原生 App。SF Symbols、Liquid Glass API、Dynamic Type、VoiceOver、haptics 等原生能力以 Web/DSH 等價方案替代；本文所有 Apple 用語都是設計目標，不宣稱官方相容或認證。
+
+## 1. 假設與範圍
+
+- 以現行 HIG（Liquid Glass 世代、iOS 26 基準）與其 Web/非 Apple fallback 原則評估；DSH 桌面與窄版 Web 皆需可用。
+- 不新增第三方字體、圖示庫或 UI 套件；沿用 DSH 的 React、`--dsw-alias-*` token 與 `--dsw-font-family`。不打包 SF Pro／SF Symbols。
+- 保留原本功能與資料格式：月曆、當日行程、案件完成／結案／重開、客戶、例行代辦、Obsidian Markdown 寫回與 Host API。此次不改後端資料格式。
+- 範圍外：RTL、多語系（僅 zh/en）、完整 Base 查詢、`repeatOn`／`rrule COUNT`、刪除案件／客戶、編輯每日自由筆記。
+
+## 2. 平台策略與替代方案
+
+| Apple 原生能力 | 本外掛的 Web/DSH 做法 | 是否宣稱官方 |
+| --- | --- | --- |
+| SF Pro／SF Compact、Dynamic Type、text styles | 繼承 DSH `--dsw-font-family`（Apple 平台由 `-apple-system` 解析為系統字體；非 Apple 用系統／PingFang／Noto 等 fallback）；以 `rem` 與 7 級 text-style token 建立層級；輸入 ≥16px；支援瀏覽器 200% 縮放 | 否；host 系統堆疊與近似 ramp |
+| 語意色彩（label、systemBackground、systemBlue…） | 全部透過 DSH `--dsw-alias-*` 語意 token；本地 `--lv-*` 只做 `color-mix` 語意推導（文字色加深、tinted 狀態色）；無 literal hex/rgb/hsl；light/dark 由 host 切換 | 否；DSH token 近似值 |
+| Liquid Glass | **不**在內容層使用玻璃；卡片、列表、表單皆用不透明表面＋hairline border。只有 modal overlay 用 scrim＋backdrop-filter，並提供純色 fallback（Reduce Transparency／不支援時） | 否；沒有假裝透鏡折射 |
+| SF Symbols | 沿用並補齊自製 inline SVG（24 格、1.7–1.8 圓端 stroke），統一樣式；不使用 emoji／文字符號代替圖示；裝飾 icon 一律 `aria-hidden` | 否；自製替代 |
+| 系統元件（tab bar、sheet、search、text field、switch、popover…） | 語意 HTML＋自訂 CSS：tabs 用 `tablist/tab/tabpanel`；sheet 用 `role="dialog" aria-modal`；搜尋用 `role="search"`＋`type="search"`；表單用原生 input/select/checkbox/datalist；確認用 inline `role="alert"` 區塊而非 alert 彈窗 | 否；以 HIG 行為與可及性為準 |
+| 觸控目標、safe area | `--lv-touch: 44px`；主要按鈕、icon button、tabs、事件 chip、列表列、搜尋清除、toast close 等 ≥44px；fixed 元素加 `env(safe-area-inset-*)` 與 `dvh` | Web 等效 |
+| Reduce Motion／Transparency／Contrast | CSS media：停用／縮短動畫、關閉 backdrop blur、提高文字與邊框對比；JS 的 WAAPI FLIP 與平滑捲動也檢查 `prefers-reduced-motion` | Web 等效；無 Bold Text 系統設定等效 |
+
+## 3. 基線評審（修正前）
+
+由 `hig-auditor` 針對原 0.7.0（live checkout v0.7.0，262 KB 版本）靜態審查；視覺實拍因登入／relay 不可用而未執行（見第 7 節）。
+
+| 區域 | PASS | PARTIAL | FAIL | N/A | 合規率 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| P 設計原則 | 4 | 4 | 0 | 0 | 75% |
+| T Typography | 3 | 5 | 4 | 0 | 46% |
+| C Color | 3 | 5 | 1 | 3 | 61% |
+| M Materials | 2 | 3 | 0 | 3 | 70% |
+| L Layout | 3 | 7 | 3 | 1 | 50% |
+| N Navigation/Patterns | 8 | 7 | 1 | 0 | 72% |
+| K Components | 4 | 7 | 4 | 3 | 50% |
+| I Interaction/Motion | 5 | 6 | 1 | 0 | 67% |
+| A Accessibility | 1 | 8 | 3 | 2 | 42% |
+| W Writing | 5 | 3 | 0 | 0 | 81% |
+| F Fallback | 3 | 3 | 0 | 2 | 75% |
+| D Deliverable | 0 | 2 | 0 | 6 | 50% |
+| **合計** | **41** | **60** | **17** | **20** | **60.2%** |
+
+**結論（修正前）**：不符合，2 個 Blocker、多個 Major。主要問題：
+
+### Blocker
+
+- **B1 Light 對比不足**：小字大量使用 `label-tertiary`（light 約 3.71:1）；success／warn 直接當文字（2.28／2.79:1）；tinted 卡片上的紅字降到 3.9:1 以下；active tab 白字藍底 4.23:1；輸入框與 checkbox 邊界低於 3:1。
+- **B2 觸控目標普遍 <44px**：搜尋清除 24px、history actions 28px、nav/close 34px、日格 `+N` 約 19px、event chip 約 23px、weekday option 約 24px、day FAB 38px 等。
+
+### Major（節錄）
+
+- **M1/M2 字體**：149 個固定 px 字級、21 種尺寸、最小 9.5px；沒有 text-style ramp；未使用 `rem`，200% 放大易破版。
+- **M3 Material FAB + Google Calendar 模式**：日檢視右下 3 個浮動 FAB 遮內容，與 Apple 模式不符；`package.json` 仍寫 Google-style。
+- **M4 Tabs 不完整**：只有 `tablist/tab/aria-selected`，沒有 tabpanel、`aria-controls`、方向鍵與 roving tabindex；頁籤沒有 icon；切頁會丟搜尋狀態。
+- **M5 模態堆疊**：DayDialog 未關閉就疊 CasePicker／CaseDialog／NewCase／Routine，多個 `aria-modal` 同時存在；背景未 inert，wheel 可滾動背後頁面。
+- **M6 未儲存資料**：所有關閉途徑直接丟棄表單；RoutineDialog payload 固定 `allDay:false`，編輯全天例行會被靜默改成 09:00–09:30；`endRecur` 無 UI。
+- **M7 焦點生命週期**：`useDialogLifecycle` 依賴 inline `onClose`，DayDialog 每次 re-render 都重跑 cleanup／focus；月曆 42 顆按鈕造成 40+ tab stops。
+- **M8 自訂分類選單**：`role=listbox/option` 只有 onClick，鍵盤無法操作。
+- **M9 無 pressed 狀態**：CSS 0 個 `:active`，卻有 42 個 `:hover`。
+- **M10 表單可及性**：NewCase／Routine／Customer 未標 required／aria-invalid／aria-describedby；輸入 13px 易觸發 iOS zoom；phone 無 `type=tel`。
+- **M11 錯誤 toast**：唯一錯誤提示 4.2 秒自動消失、無 Retry、close 約 21px。
+- **M12 Safe area／dvh**：全檔 0 個 `env(safe-area-inset-*)`。
+- **M13 手機月曆**：固定 7 欄 `min-width:620px`＋水平捲動，無 compact 替代。
+- **M14 系統偏好**：WAAPI FLIP 不尊重 Reduce Motion；無 `prefers-contrast: more`／`prefers-reduced-transparency`。
+- **m1–m6**：搜尋缺 role／live count／Esc；通用 close aria-label 誤用「關閉案件視窗」；硬編碼中文 fallback；amber 濫用；40+ dead CSS；README／DEV_NOTES 與實作不一致（15 vs 5 分鐘、allDay、endRecur、搜尋）。
+
+## 4. 修正內容（Refit）
+
+### 4.1 設計 token 與視覺
+
+- 新 CSS 以 `--lv-*` 建立語意層：`--lv-text / -2 / -3`、`--lv-accent-text`、`--lv-danger-text`、`--lv-success-text`、`--lv-warning-text`，文字色以 `color-mix(state, label-primary)` 加深；`--lv-control-border` 48% label-primary 提供 ≥3:1 控制邊界。
+- 移除裝飾性 radial gradient；頁面為單一 `--dsw-alias-bg-base`；卡片用 `--dsw-alias-card-fill`＋hairline border；表單／分組用 `--dsw-alias-bg-module-platform`；狀態 tint 只用於小面積。
+- 黑色／白色 `button-primary-fill` 作唯一 prominent 樣式；secondary 用 raised fill＋3:1 border；danger 用 danger-soft＋danger-text；每個互動元素補 `:active`；hover 只在 `@media (hover: hover)`。
+- 字級 token（rem）：Large Title 2.125、Title 2 1.375、Title 3 1.25、Headline 1.0625、Body 0.9375、Callout 0.875、Footnote 0.8125、Caption 0.75、Input 1；字重收斂到 400/500/600/700；最小字級 12px；input 16px。
+- 圓角 8/12/16/20、間距 4/8/12/16/20/24/32/40；移除 5/7/9/11/13/14/18/22/26 等零散節奏。
+
+### 4.2 版面與元件
+
+- **Header**：Large Title、calm subtitle、日期 chip、44px refresh；移除 eyebrow 裝飾點。
+- **頁籤**：`tablist/tab/tabpanel`＋`aria-controls`＋roving tabindex＋左右／Home／End；icon＋label；active 用 accent-soft＋3px indicator＋accent-text；頁面保持 mounted，切頁保留搜尋狀態。
+- **摘要卡**：4 欄 → 2 欄 → 1 欄；移除左側裝飾條與漸層；金額／日期 tabular-nums；語意 icon 著色。
+- **月曆**：7 欄 `minmax(0,1fr)`，無水平捲動；roving date header（方向鍵／Home/End）＋aria-label 含今天與事件狀態；事件 chip 44px（compact 為 16px 圖示，整格可點）；大於 2 筆案件顯示 `+N`；legend 改 icon/形狀輔助。
+- **窄版月曆（≤720px）**：精簡為日期＋事件記號，無水平捲動；今天以實心圓＋日期呈現（不只顏色）；點日期開當日行程。
+- **當日行程**：移除 3 個 Material FAB；改 sheet toolbar（新增案件／新增行程／新增代辦）；全天 chip、事件、nav、關閉皆 44px；sheet 桌面居中、手機底部；背景 inert＋scroll lock。
+- **案件／客戶／代辦**：卡片、空狀態、搜尋、sheet 表單；搜尋 `role=search`＋`type=search`＋44px clear＋Esc＋live result count；分類改原生 datalist。
+- **Setup**：簡化視覺、safe area、focus trap、必填與錯誤關聯。
+
+### 4.3 狀態、資料安全與可及性
+
+- **單一模態**：DayDialog 在 NewCase／NewRoutine／Picker／Case／Customer 開啟時不渲染；背景 `.lv-shell` 以 `inert`＋`aria-hidden` 隔離；modal 內 wheel／touchmove 不滾背景；`useDialogLifecycle` 以 `onCloseRef` 穩定 callback、Escape、Tab trap、focus 還原（等 modal 關閉後才還原）與搜尋 Esc 例外。
+- **Dirty-close**：`useDirtyClose`＋`DiscardConfirm`；NewCase／Customer／Routine／Case 表單與 close-note、inline history edit 都追蹤；X／Esc／背景／取消／Back 均先確認；「繼續編輯」把焦點放回表單。
+- **表單**：必填標記＋`aria-required`；逐欄 `aria-invalid`／`aria-describedby`；error 出現時 focus 第一個錯誤欄位；phone `type=tel`、email `type=email`、autocomplete；錯誤訊息用 `role=alert`；成功提示 `lv-form-saved`。
+- **代辦**：`allDay` 與 `endRecur` 進 UI 與 payload；編輯既有全天 routine 保留 `allDay:true`；分類用 input+datalist（可選／可輸入）；Routine 表單保留 dirty 檢查。
+- **Toast**：錯誤不自動消失，提供 Retry＋44px close；成功 4.2 秒；role=alert/status。
+- **Keyboard／SR**：focus-visible 3px accent；所有 icon-only 按鈕有 aria-label；當日／月曆 grid roving；tabs 方向鍵；dialog label／description；checkbox role／aria-checked；完成狀態加打勾圖示＋sr-only 文字；事件 aria-label 含時間、案件、狀態。
+- **系統偏好**：`prefers-reduced-motion`（CSS＋WAAPI＋smooth scroll）、`prefers-reduced-transparency`、`prefers-contrast: more`、backdrop-filter fallback、safe area、`dvh`。
+- **i18n**：通用 `dialog.close`、`notice.caseMissing`、`error.unknown`、`todos.uncategorized` 等補齊；英文半形分隔；`.lv-page`／狀態頁加 `lang`；未實作 RTL（列入限制）。
+
+### 4.4 文件、測試與清理
+
+- 清理舊 `CASE_UI_CSS` 與 dead CSS；新 CSS 以可讀 template literal 集中於 `plugin/client.js` 的 `CSS` 常數。
+- `package.json` 描述移除 Google-style；`npm test` 加入 `node --check`。
+- 測試新增 7 項 client／HIG 守則（含 light/dark WCAG 對比計算）與 1 項 all-day routine 保留測試（vault 30 項、client 7 項）。
+- README／DEV_NOTES 對齊：5 分鐘步進、`allDay`／`endRecur`、搜尋、sheet、測試數與驗證限制；`plugin/README` 與根 README 都連結本報告。
+
+### 4.5 邏輯審查追加修正（logic-reviewer）
+
+- **Critical**：RoutineDialog 重複次數留空（不限次數）原本被驗證成 <1 而必失敗；改為空白視為 0 放行，僅非空值驗 1–999。既有 demo/正式例行全部未填 repeatCount，原 bug 會讓任何例行編輯都存不回去。
+- **Major**：Routine 搜尋結果誤用 `extraClass` 判斷 leaving，導致可見結果也被 `aria-hidden`／不可 Tab；改為只判斷 `lv-search-leaving`。
+- **Major**：modal 切換焦點還原改為模組級 `dialogFocusReturn` 記錄真正觸發元素，關閉最後一個 modal 後還原，否則 fallback 到 `#lv-main-panel`；Tab trap 排除 `tabindex=-1`／`aria-hidden` 元素。
+- **Major**：補完 dirty-close 漏網：Case「結案」discard 同時收合 history 編輯；完成其他事件不再清掉正在編輯的草稿 dirty；NewCase「前往客戶頁」走 guard；DiscardConfirm 期間忽略新的 request（Esc 不覆寫 pending action）；「繼續編輯」記住原焦點。
+- **Minor**：Setup picker 開啟時背景 panel inert；成功重試後清舊 error toast；英文標點；Case edit→edit 焦點；`showDay` 在 monthBusy 時不再開空白日；dirty 的星期集合改排序比較。
+- 保留（已記錄）：error toast 在 modal overlay 外（R2 已納入 Tab trap；SR 仍待實測）、retry 捕獲當下 task.done、英文排序仍用 zh-Hant collation、月曆事件 chip 以日期格為單一鍵盤入口（事件可從當日行程操作）。
+
+## 5. 重審結果（獨立 HIG Re-audit）
+
+## 5. 重審結果（獨立 HIG Re-audit）
+
+### 5.1 第一次獨立重審（2026-12-26 00:02 版；R1）
+
+由 `hig-reauditor` 以最新 `plugin/client.js`（約 3698 行）重新逐區審查；138 項有效（N/A 不計）。對比為 DSH 0.3.0-rc.4 light/dark token 推導值，非瀏覽器 computed style；UI 實拍仍不可用（見第 7 節）。
+
+| 區域 | PASS | PARTIAL | FAIL | N/A | 合規率 | 基線 → 重審 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| P 設計原則 | 6 | 2 | 0 | 0 | 87.5% | 75% → 87.5% |
+| T Typography | 7 | 3 | 1 | 1 | 77.3% | 46% → 77.3% |
+| C Color | 5 | 3 | 1 | 3 | 72.2% | 61% → 72.2% |
+| M Materials | 5 | 1 | 0 | 2 | 91.7% | 70% → 91.7% |
+| L Layout | 9 | 5 | 0 | 0 | 82.1% | 50% → 82.1% |
+| N Navigation/Patterns | 12 | 4 | 0 | 0 | 87.5% | 72% → 87.5% |
+| K Components | 12 | 4 | 0 | 2 | 87.5% | 50% → 87.5% |
+| I Interaction/Motion | 11 | 1 | 0 | 0 | 95.8% | 67% → 95.8% |
+| A Accessibility | 3 | 8 | 1 | 2 | 58.3% | 42% → 58.3% |
+| W Writing | 6 | 1 | 0 | 1 | 92.9% | 81% → 92.9% |
+| F Fallback | 7 | 0 | 0 | 1 | 100% | 75% → 100% |
+| D Deliverable | 4 | 4 | 0 | 0 | 75.0% | 50% → 75.0% |
+| **合計** | **87** | **36** | **3** | **12** | **83.3%** | **60.2% → 83.3%** |
+
+- **合規率**：`(87 + 0.5×36) / (87 + 36 + 3) = 105/126 = 83.3%`。3 個 FAIL 同源：C5／T11／A2 的殘留對比。
+- **結論（R1）**：落在 75–89%「大致符合」帶，但仍有 1 個廣義 Blocker 未閉合，嚴格來說**尚未達可交付**，需先修 Top 1–5。
+- **B2 觸控目標**：已解（code 層）：`--lv-touch: 44px`；tab 48、按鈕／輸入／搜尋清除／導覽／關閉／chip／列／checkbox 外層 label ≥44；`.lv-day-event` 28→44px（coarse）；compact 月曆事件 icon 為裝飾，可點區為 44px day-head。無 live touch 實測。
+- **B1 Light 對比**：主症狀全數改善（tertiary 5.07/4.86、success-text 5.45、warning-text 6.00、active tab accent-text on accent-soft 4.79；原 3.71／2.28／2.79／4.23），但 R1 指出殘留並列 Blocker：
+  1. **Compact 月曆今日日期**：白字 on accent，light 4.23、dark 2.33；需改深淺皆合的底／前景。
+  2. **Dark 表單錯誤文字**：danger-text 85% 在 `--lv-muted` 上 4.30；需調整 mix。
+  3. **非文字邊界**：可點卡片／日格／事件／chip 邊界使用低對比 `--lv-border`（約 1.2–1.4:1）；High Contrast 也未覆蓋 danger/success/warning-text 與 today chip。
+- **R1 其餘 Top 問題**：
+  - 日檢視逾期／任務型別只靠顏色，aria-label 缺逾期。
+  - 表單錯誤關聯：RoutineDialog 時間欄未傳 invalid/describedBy；inline 歷史表單無 aria-invalid／describedby／error id／focus；非 inline 的 history 錯誤不顯示。
+  - 短時間事件（<30 分鐘）固定高度 22px、內容需約 40px，被裁切。
+  - Modal 開啟時 error toast 位於 focus trap 外，Retry／Close 鍵盤不可達。
+  - 串接 dialog／viewCalendar 的 focus restore 仍弱（R1 讀到的是 `dialogFocusReturn` 前版本；見 5.2）。
+  - 從特定日期 DayDialog 新增案件／例行，預設日期仍為今天。
+  - Bottom sheet drag handle 無手勢；Setup picker 背景 inert 與 dirty 疑慮（R1 讀到前版本）。
+  - 30 個未用 locale key、2 個未用 token、文件佔位。
+- **未退步**：功能面無退步；allDay/endRecur、dirty-close、單一模態、搜尋保存、tabs 鍵盤、44px、safe area、reduce motion 均為淨改善，無 Material FAB／Google 風格殘留於 UI、無 literal hex。新問題為 compact today 對比、dark danger 對比、sheet handle、跨 dialog focus。
+
+### 5.2 重審後追加修正（R2，最終交付版）
+
+針對 R1 的 Top 1–5 與 logic-reviewer 的 Minor，R2 已套用：
+
+1. **對比 Blocker 閉合**：
+   - Compact today chip：`background: var(--lv-accent-text); color: var(--dsw-alias-label-primary-foreground)` → light 5.78、dark 9.62。
+   - `--lv-danger-text` 85% → **70%** error + 30% label → light 7.48／6.92、dark 7.68／5.10（on muted）；danger-soft 6.10／5.98。
+   - 可點卡片／日格／事件／chip／stat-action 邊界改 `--lv-control-border`（48%，light 3.28–3.32、dark 3.98–4.80）；overdue/today case 邊界用 danger/warning-text；選中邊界 accent-border 提高至 55% accent + label。
+   - `prefers-contrast: more` 覆蓋 danger（60%）／success（45%）／warning（38%）／accent-text（65%）與 control-border（label-primary）。
+   - 自動對比測試新增：danger on muted、today chip foreground、control border on muted；仍以 DSH 0.3.0-rc.4 參考色票計算（theme 更新需同步）。
+2. **日檢視非顏色狀態**：chip/event 加 alert（逾期）／checklist（task 未完成）／check（完成）圖示；aria-label/title 前置「逾期」「已完成」；task 型別有固定圖示；title icon 依狀態著色。
+3. **表單錯誤關聯**：RoutineDialog TimeSelect 加 `invalid`／`describedBy`（error id `lv-routine-error`）；inline 歷史表單新增 `historyErrorField`、aria-invalid/aria-describedby、`lv-history-error` id、錯誤 focus、欄位變更清除；非 inline 的 toggle 錯誤也會在歷史區顯示 `role=alert`；inline 取消改走 dirty guard（避免直接丟失編輯）。
+4. **短事件可讀**：<30 分鐘事件改單行標題（時間仍在 aria-label/title），高度下限 30px；碰撞以 20 分鐘視覺區間計算，相鄰短事件改並排而非重疊；`pointer: coarse` 維持 44px。
+5. **Modal error toast 鍵盤可達**：focus trap 節點加入 `.lv-toast` 內按鈕；Tab 可從 dialog 最後控制項到 Retry／Close，Shift+Tab 回到 dialog 清單；toast 仍為 live region、不自動消失。
+6. **其他**：`dialogFocusReturn` 跨 modal 保存觸發元素並檢查可見性（getClientRects）；viewCalendar 關閉後 focus 到目標日期 header；DayDialog 新增案件／例行與 picker→Case add 的預設日期改為 `returnDayDate`；移除無手勢的 drag handle；移除 30 個未用 locale key（311 個 key 全被使用）；保留 Setup picker 已輸入路徑（close 不清 input）。
+7. **logic-reviewer 修正**：見 4.5（repeatCount 空白放行、Routine 搜尋 aria-hidden、串接焦點、dirty-close 漏網、Setup inert、i18n 標點、showDay 空白日、星期排序、saved 狀態等）。
+
+### 5.3 最終狀態
+
+### 5.3 最終定向複查（R2；2026-12-26 00:12 版）
+
+`hig-reauditor` 對 R2 再做 targeted 複查（`client.js` 3736 行；其後本文件 §5 補齊與最後 5 項 Minor 修正尚未包含在該次計分內）：
+
+- **原 3 個 FAIL（C5／T11／A2）→ PASS；B1 已閉合；B2 前次已解；目前 0 Blocker。**
+- 對比複算：danger-text on muted light 6.93／dark 5.10；danger on bg 7.50／7.69、card 7.18／6.78；compact today chip 5.79／9.63（原 4.23／2.33）；control border 3.33／4.81（bg）、3.30／4.61（card）、3.28／4.00（muted）；高對比模式已覆蓋 danger/success/warning/accent/control-border。
+- 其餘已確認：日檢視逾期／task 圖示與 aria-label 前綴；Routine TimeSelect invalid/describedBy；inline history 的 `historyErrorField`／aria／error id／focus／dirty cancel；短事件單行＋30px＋20 分鐘碰撞；toast 納入 Tab trap；drag handle 移除；預設日期用 `returnDayDate`；`viewCalendar` 聚焦目標日；locale 311 keys／0 unused。
+- **R2 定向計分（文件佔位仍在時）**：100 PASS／26 PARTIAL／0 FAIL／12 N/A → `(100 + 13) / 126 = 89.7%`，較 R1 的 83.3% 再升 6.4 點；0 Blocker，屬「大致符合」帶，距 90% 門檻約 0.3 點。
+- **R2 指出的 2 個回歸風險與最後修正（已套用）**：
+  1. compact 月曆事件 icon 因基礎邊框多 1px 框 → compact 規則補 `border: 0`。
+  2. coarse pointer 下短事件仍可能重疊 → 碰撞視覺長度在 `(pointer: coarse)` 改 30 分鐘（約 44px），與 `min-height: 44px` 一致。
+- **最後一輪 Minor（已套用）**：`.lv-setup-mark` 改 `accent-text` 底＋`label-primary-foreground`（light 5.78／dark 9.62）；每週星期 `fieldset` 加 `tabIndex:-1` 讓錯誤 focus 生效；success toast 被自動關閉且焦點在 toast 時，cleanup 把焦點交回開啟中的 dialog 或 `#lv-main-panel`；對應 source 回歸斷言已補（仍為 client 7 項測試）。
+- **交付判斷**：程式與靜態規格層面 **0 Blocker**；R2 獨立計分 89.7%，補上本文件第 5 節（D 區之一項由 PARTIAL 轉 PASS）以同公式估計約 **90.1%**——此為估計、非再次獨立計分。仍不宣稱「已完整驗證」：實際畫面、VoiceOver/NVDA、200% 縮放、真實 dark theme 與觸控裝置未測（見第 7 節）；這些是後續認證的必要步驟，不是已知功能阻斷。
+- **R2 仍列 Minor（保留／記錄）**：① 串接 modal 的焦點還原已用 `dialogFocusReturn` 保存跨 modal 觸發元素；由「不可聚焦的日格空白區」開啟時仍會 fallback 到 `#lv-main-panel`，而非日格；② Setup picker 仍無 dirty guard，但關閉 picker 不會清除已輸入路徑（`folderPath` 保留），非資料遺失；③ 成功 toast 4.2 秒自動關閉（已補焦點 fallback；未因 hover/focus 暫停）；④ 錯誤訊息仍置於表單底部（已有 aria 關聯與 focus）；⑤ 載入仍是 spinner；tabs 共用單一 tabpanel；⑥ 測試未覆蓋實機視覺與 SR；⑦ 對比測試以 DSH 0.3.0-rc.4 色票硬編碼，主題改版需同步。
+
+
+## 6. 色彩與對比推導（DSH 0.3.0-rc.4 token 參考值）
+
+以 `design-platform.css` 的 light/dark token 值計算 WCAG 2.x 對比；tinted 背景以 `color-mix` 疊在 `card-fill` 上估算。實際 DSH 主題若被覆寫，仍應以 computed style 重測。
+
+| 文字 role | Light（bg / card / muted） | Dark（bg / card / muted） | tinted 上的最差組合 |
+| --- | --- | --- | --- |
+| primary | 18.90 / 18.10 / 17.46 | 17.45 / 15.38 / 11.57 | — |
+| secondary | 5.80 / 5.56 / 5.36 | 12.11 / 10.67 / 8.03 | 4.73 / 8.17（danger-soft 10%） |
+| tertiary | 5.07 / 4.86 / 4.69 | 11.04 / 9.73 / 7.32 | 不用於 tinted 背景 |
+| accent-text | 5.78 / 5.53 / 5.34 | 9.29 / 8.19 / 6.16 | 4.79 / 6.63（accent-soft 12%） |
+| danger-text（70%） | 7.48 / 7.17 / 6.92 | 7.68 / 6.77 / 5.10 | 6.10 / 5.98（danger-soft 10%） |
+| success-text | 5.45 / 5.22 / 5.04 | 10.85 / 9.57 / 7.20 | 4.74 / 7.78（success-soft 12%） |
+| warning-text | 6.00 / 5.75 / 5.54 | 11.90 / 10.49 / 7.89 | 5.18 / 8.03（warning-soft 14%） |
+| compact today chip（accent-text 底／primary-foreground 字） | 5.78 | 9.62 | — |
+| control border（48% label-primary） | 3.32 / 3.31 / 3.28 | 4.80 / 4.60 / 3.98 | — |
+| control border（High Contrast：label-primary） | 18.90 / 18.10 / 17.46 | 17.45 / 15.38 / 11.57 | — |
+
+注意：上述為以 DSH 0.3.0-rc.4 參考色票推導的 sRGB `color-mix` 值，不是瀏覽器 computed style 或自動視覺回歸結果；`muted` 為 light `rgb(245,246,247)`／dark `rgb(53,54,56)`。dark 的 toast 表面固定為深色，因此 toast icon 改用 `toast-label` 混色，而非依賴 light 主題文字色。`client.test.mjs` 的 WCAG 測試覆蓋 bg/card/muted、tinted soft、compact today chip 與 control border；`prefers-contrast: more` 另以更高比例 label-primary 加深 danger/success/warning/accent 與 control border。完整重測步驟見第 8 節。
+
+## 7. 驗證紀錄與限制
+
+### 已執行
+
+- `node --check`：`plugin/index.js`、`plugin/client.js`、`plugin/lib/vault.js` 通過（`npm test` 內建）。
+- `node test/vault.test.mjs`：30/30 pass；含 editing all-day routine 保留 `allDay`／`endRecur`。
+- `node test/client.test.mjs`：7/7 pass；註冊、locale key parity、無 literal color、HIG token 守則、tabs／dialog／inert／dirty-close、routine 欄位、錯誤持久化、light/dark WCAG 對比。
+- 靜態 token 檢查：所有 `var(--*)` 在 DSH theme CSS 或本檔有定義（missing = 0）。
+- 靜態 class 對照：CSS class 與 markup class 互相覆蓋（動態 class 例外已人工確認）。
+- Host store 唯讀快照參考（由 runtime 調查）：正式 Vault 有 4 案件、6 例行、35 日格；未寫入正式 Vault。
+- 對比推導：見第 6 節。
+
+### 未完成／無法執行
+
+- **實際畫面實拍**：browse relay 為 `paired-offline`；DSH Web `http://127.0.0.1:3080` 對未登入請求回 401。依 DSH verification 規則，未搜尋 token、未繞過登入、未用假頁面或替代伺服器冒充。因此沒有 light/dark 實拍、console 驗證或截圖。
+- **VoiceOver／NVDA 實測**：無瀏覽器與登入環境；目前只完成靜態 ARIA／鍵盤設計檢查。
+- **200% 縮放／最大 host 字級／觸控裝置**：未實測；以 rem、flex-wrap、44px、compact 月曆與 safe area 設計因應，需依第 8 節人工確認。
+- **RTL**：未支援；目前僅 zh/en。
+- **Loading skeleton／deep link**：保留 spinner；DSH panel 不變更 URL，無 deep link。
+- **日檢視短事件**：<30 分鐘事件改單行標題（時間保留在 aria-label/title），高度下限 30px；碰撞以視覺 20 分鐘區間計算，相鄰短事件並排。`pointer: coarse` 維持 44px；實際字級與重疊仍需在裝置上確認。
+- **Modal 開啟時的 error toast**：toast 仍渲染在 dialog overlay 外（live region 不被 aria-modal 隱藏），已納入 Tab trap，鍵盤可達 Retry／Close；部分 SR 在 aria-modal 下對背景虛擬游標的限制仍需實測。
+- **月曆事件 chip／格內 +N**：刻意 \(tabIndex=-1\)，月曆以 roving 日期 header 為單一鍵盤入口，事件由當日行程操作；滑鼠／觸控仍可直接點。
+- **Tabs 的 tabpanel**：四頁共用單一 `lv-main-panel`（`aria-controls` 相同），頁面以 `hidden` 保持 mounted；`aria-labelledby` 隨 active tab 更新。這是為保留搜尋狀態的刻意簡化，與 APG 每 tab 一 panel 的嚴格形式不同。
+- **Increase Contrast 實測**：高對比 token 已定義（danger/success/warning/accent/control-border 加深），但未在系統高對比模式實測。
+
+## 8. 重測步驟（有登入的 DSH UI 時）
+
+1. **實際載入**：登入後開啟 `http://127.0.0.1:3080`，確認 sidebar「壽險工作台」→ 主面板 `.lv-page`；console 無 slot／React 錯誤。若與其他 branch 並行測試，使用獨立安裝名稱（例如 `壽險工作台-apple-hig`），不要共用 profile 的 `@local/dsh-life-vault`。
+2. **視覺**：light／dark 各截圖；量測文字、控制項邊界、tinted chip 的 computed color／對比；確認無裝飾漸層、無內容層玻璃、無 FAB。
+3. **寬度**：375、768、1280 與 200% browser zoom；確認月曆無水平捲動、tabs 可捲動、sheet 不裁切、safe area 不遮擋。
+4. **鍵盤**：Tab 到 tabs → 左右／Home/End → 進月曆 → 方向鍵換日 → Enter 開日 → 新增案件 → dirty 關閉確認 → Esc 關閉 → 焦點回觸發元素；搜尋 Esc 清除不關 sheet。
+5. **SR**：tabs／tabpanel、dialog 名稱與關閉、checkbox、表單錯誤、toast、搜尋結果 count、日曆事件狀態。
+6. **資料**：編輯既有全天 routine → 檢查 Markdown 仍為 `allDay: true`、無新增 `startTime`；結案／重開；dirty discard；error toast 不自動消失＋Retry。
+7. **系統偏好**：Reduce Motion（含搜尋 FLIP）、Reduce Transparency、Increase Contrast、dark；確認無殘留動畫或不可讀文字。
+8. **回歸**：`cd plugin && npm test`；更新本文件第 5 節重審結果。
+
+## 9. 隔離與測試安裝備註
+
+本次工作以 isolated worktree 進行（`/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig`）；live checkout `/mnt/hdd/dsh-plugin/dsh-life-vault` 已切回 `main`，profile 的 `@local/dsh-life-vault` symlink 不受本次改動影響。**沒有**在 DSH profile 安裝第二個「壽險工作台」。若後續要在同一 DSH 內並行測試，建議以不同套件／顯示名稱安裝，例如 **壽險工作台-apple-hig**，避免與既有「壽險工作台」或其他 branch 的測試實例互相覆蓋。

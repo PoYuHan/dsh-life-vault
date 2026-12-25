@@ -1,20 +1,22 @@
 # 壽險工作台 · @local/dsh-life-vault
 
-DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main` 面板，讀寫本機 Obsidian 壽險 Vault；預設路徑 `/mnt/hdd/壽險行事曆Vault`，找不到時使用同層 `demo-vault/`。版本 **0.7.0**。`demo-vault/` 內皆為假資料。
+DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main` 面板，讀寫本機 Obsidian 壽險 Vault；預設路徑 `/mnt/hdd/壽險行事曆Vault`，找不到時使用同層 `demo-vault/`。版本 **0.7.0（Apple HIG UI refit）**。`demo-vault/` 內皆為假資料。
+
+> 介面依 Apple Human Interface Guidelines 的 Web/DSH 替代原則重構：系統字體堆疊、語意色彩、text style 字級、44px 觸控目標、sheet 模態、鍵盤與螢幕閱讀器語意、Reduce Motion／Reduce Transparency／Increase Contrast。此為 Web 外掛近似實作，不是 Apple 原生 App，也不宣稱官方相容。完整審查見 [`../docs/APPLE_HIG_REVIEW.md`](../docs/APPLE_HIG_REVIEW.md)。
 
 ## 畫面（頂部頁籤：行事曆／案件／代辦事項／客戶）
 
-- **行事曆**：左側整月月曆，上方 ‹ › 切換上個月／下個月，非本月時有「本月」按鈕；案件 `due` 以 chip 顯示在日期格（有時間時帶開始時間）。每格最上方：當日代辦 1–2 條時顯示文字，超過 2 條時只顯示 `+N`（N 為當日代辦總數）。點任一日期開啟置中的 Google Calendar 風格「當日行程」：全天列、00:00–23:00 時間軸、重疊事件並排、點事件開案件或勾選代辦、可切前後一天與今天。右側固定顯示「今日代辦事項」。摘要列顯示進行中案件、逾期、今日代辦、最近期限。
-- **案件**：卡片先照 `案件總覽.base` 狀態看板的 `groupOrder` 排序，同狀態再依 `due`，已結案最後；可新增案件。點卡片或行事曆事件開側欄：最上方是「新增下一步／結案」操作列，接著是合併呈現的「進度紀錄」：本次行程容器排在最上面，顯示行程主題、日期時間與本次進度備忘。
+- **行事曆**：左側整月月曆，上方 ‹ › 切換上個月／下個月，非本月時有「本月」按鈕；案件 `due` 以 chip 顯示在日期格（有時間時帶開始時間）。每格最上方：當日代辦 1–2 條時顯示文字，超過 2 條時只顯示 `+N`（N 為當日代辦總數）。點任一日期開啟置中 sheet 的「當日行程」：全天列、00:00–23:00 時間軸、重疊事件並排、點事件開案件或勾選代辦、可切前後一天與今天；新增動作改為 sheet 上方的 toolbar 按鈕（不再使用浮動 FAB）。右側固定顯示「今日代辦事項」。摘要列顯示進行中案件、逾期、今日代辦、最近期限。窄版（≤720px）月曆改為精簡月曆格，消除水平捲動。
+- **案件**：卡片先照 `案件總覽.base` 狀態看板的 `groupOrder` 排序，同狀態再依 `due`，已結案最後；可新增案件。點卡片或行事曆事件開置中 sheet（手機為底部 sheet）：最上方是「新增下一步／結案」操作列，接著是合併呈現的「進度紀錄」：本次行程容器排在最上面，顯示行程主題、日期時間與本次進度備忘。
 - **新增案件**：表單只需選擇客戶、輸入標題、下一步、這次行程的敘述與日期／時間；案件類型、險種與狀態不強制填寫，之後由業務自行補齊。既有案件仍沿用原本標題與類型／險種顯示。
-- **修改**：滑鼠移到任何行程或歷史進度紀錄都會顯示「修改」；點擊後直接在該筆紀錄內展開編輯欄位（不另開視窗），儲存只更新該筆並原地覆寫，不新增紀錄。
-- **完成／設為未完成**：行程與歷史進度紀錄都有完成開關；未完成顯示「完成」（會先出現確認列），已完成顯示「設為未完成」。時間軸圓點藍色亮燈代表已完成、灰色代表未完成；按「設為未完成」可切回未完成。
+- **修改**：「修改」按鈕常駐顯示（不再只在 hover 出現，觸控與鍵盤都找得到）；點擊後直接在該筆紀錄內展開編輯欄位（不另開視窗），儲存只更新該筆並原地覆寫，不新增紀錄。
+- **完成／設為未完成**：行程與歷史進度紀錄都有完成開關；未完成顯示「完成」（會先出現確認列），已完成顯示「設為未完成」。已完成項目以打勾圖示＋綠色時間軸圓點表示，未完成為灰色；按「設為未完成」可切回未完成。
 - **新增下一步**：按上方「新增下一步」展開空白表單，為同一個案件再新增一筆預計事項或進度；儲存後新增一個行程，原本的活動與已完成行程都保留。
 - **進度紀錄收合**：非行程的歷史紀錄超過 5 筆時預設只顯示前 5 筆，下方有箭頭可展開全部或收合。
-- **結案**：進行中案件側欄有「結案」按鈕，確認區可填結案說明；送出後狀態改「已結案」、下一步改「—」、移除 `due`，並把下一步 callout 改成 `> [!success] 已結案`、在進度紀錄最上方加入 `### YYYY-MM-DD｜結案`。
-- **重新開啟**：已結案案件側欄有「重新開啟案件」按鈕，再次確認後狀態設為第一個未結案狀態、下一步「重新開啟案件」、`due` 為今天，callout 改回 `> [!info] 下一步` 並新增重新開啟紀錄。
-- **客戶**：卡片顯示姓名、狀態、電話／Email、關聯案件數與最近期限；可新增／編輯客戶，改名時同步更新關聯案件的 `客戶` 欄位。客戶側欄列出關聯案件，點擊開啟案件。
-- **代辦事項**：讀取 `例行/*.md` 主筆記，依 `分類` frontmatter 分組；卡片顯示時間、日期區間與重複方式。可按「＋」新增或點卡片編輯名稱、分類、全天／時間、重複方式（每天或每週指定星期）、重複間隔、開始／結束日期；儲存直接改寫 `例行/` 主筆記。
+- **結案**：進行中案件 sheet 有「結案」按鈕，確認區可填結案說明；送出後狀態改「已結案」、下一步改「—」、移除 `due`，並把下一步 callout 改成 `> [!success] 已結案`、在進度紀錄最上方加入 `### YYYY-MM-DD｜結案`。
+- **重新開啟**：已結案案件 sheet 有「重新開啟案件」按鈕，再次確認後狀態設為第一個未結案狀態、下一步「重新開啟案件」、`due` 為今天，callout 改回 `> [!info] 下一步` 並新增重新開啟紀錄。
+- **客戶**：卡片顯示姓名、狀態、電話／Email、關聯案件數與最近期限；可新增／編輯客戶，改名時同步更新關聯案件的 `客戶` 欄位。客戶 sheet 列出關聯案件，點擊開啟案件。
+- **代辦事項**：讀取 `例行/*.md` 主筆記，依 `分類` frontmatter 分組；卡片顯示時間、日期區間與重複方式。可按「＋」新增或點卡片編輯名稱、分類（原生 datalist，可選既有分類或輸入新分類）、全天／時間、重複方式（每天或每週指定星期）、重複間隔、開始／結束日期；儲存直接改寫 `例行/` 主筆記。編輯既有全天項目時保留 `allDay: true`。
 
 ## 檔案
 
@@ -22,9 +24,9 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main`
 | --- | --- |
 | `index.js` | Host 入口；`inject = ['webServer']`，註冊 `/api/life-vault` 並處理 GET（可帶 `?month=YYYY-MM`）／POST；路徑解析：config `vaultPath` → `DSH_LIFE_VAULT_PATH` → 正式 Vault → demo-vault。 |
 | `lib/vault.js` | 純 Node、無第三方依賴的 Vault store：frontmatter 子集解析、月曆 snapshot、案件／客戶／例行／每日筆記讀取與寫回。 |
-| `client.js` | 瀏覽器模組：`window.__ModuleLoader__.load` 中註冊 locale、main 與 sidebar 入口；樣式以 `--dsw-alias-*` token 寫在同一個字串內，無外部套件。 |
-| `test/vault.test.mjs` | 14 項 store 測試（temp copy，不改 repo 資料）。 |
-| `test/client.test.mjs` | 2 項 bundle 煙霧測試：註冊、locale 鍵一致、CSS 不含 literal color。 |
+| `client.js` | 瀏覽器模組：`window.__ModuleLoader__.load` 中註冊 locale、main 與 sidebar 入口；樣式以 `--dsw-alias-*` token 與本地 `--lv-*` 語意 token 寫在同一個字串內，無外部套件。 |
+| `test/vault.test.mjs` | 30 項 store 測試（temp copy，不改 repo 資料），含全天例行編輯保留 `allDay`／`endRecur`。 |
+| `test/client.test.mjs` | 7 項 bundle／HIG 靜態守則：註冊、locale 鍵一致、無 literal color、type／touch／對比 token 推導與 WCAG 對比計算、tab／dialog／dirty-close／inert、allDay／endRecur、錯誤持久化與 retry。 |
 | `locale/*.json` | Plugin Manager metadata（zh/en）；介面字串在 client.js 的字典中。 |
 
 ## Host API
@@ -66,18 +68,21 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main`
 
 ## 已知限制
 
-- 無刪除案件／客戶、狀態編輯、搜尋與 agent tool；UI 沒有自動檔案監看，改完 Obsidian 後按「重新整理」。
+- 無刪除案件／客戶、狀態編輯、agent tool；UI 沒有自動檔案監看，改完 Obsidian 後按「重新整理」。
+- HIG refit 未在已登入的 DSH 畫面實拍；browse relay offline 且 DSH Web 需登入，因此視覺、VoiceOver/NVDA、200% 縮放與觸控裝置仍需手動驗證。詳見 [`../docs/APPLE_HIG_REVIEW.md`](../docs/APPLE_HIG_REVIEW.md)。
 - 只支援目前 Vault 用到的 flat YAML 子集，非完整 YAML parser；`.base` 只解析 `groupOrder`。
 - `repeatOn` 巢狀設定與 `rrule` 的 `COUNT` 未支援。
-- 本次尚未在已登入的 DSH 畫面目視確認新版 UI；Host API 與 store 測試已通過。
+- 本次以 `node --check`、30 項 Vault store 測試、7 項 client／HIG 靜態守則與 Host API 唯讀驗證為主；尚未在已登入的 DSH 畫面目視確認新版 UI。
 
 ## 測試
 
 從 `plugin/` 目錄：
 
 ```bash
+npm test
+# 或
 node test/vault.test.mjs
 node test/client.test.mjs
 ```
 
-測試使用 `demo-vault/` 的暫存複本，不修改正式 Vault。
+`npm test` 也會先執行 `node --check`。測試使用 `demo-vault/` 的暫存複本，不修改正式 Vault。

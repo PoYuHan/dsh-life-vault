@@ -3,7 +3,7 @@
   "version": "0.7.0",
   "private": true,
   "type": "module",
-  "description": "DSH workbench for an Obsidian life-insurance vault: month calendar with Google-style day view, case pages with close/reopen and event times, categorized to-do management, customer pages, and Full Calendar routine task completion.",
+  "description": "DSH workbench for an Obsidian life-insurance vault: Apple HIG-informed month calendar and day agenda, case pages with close/reopen and event times, categorized to-do management, customer pages, and Full Calendar routine task completion.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -23,7 +23,7 @@
     "dsh": "^0.3.0-rc.4"
   },
   "scripts": {
-    "test": "node test/vault.test.mjs && node test/client.test.mjs"
+    "test": "node --check index.js && node --check client.js && node --check lib/vault.js && node test/vault.test.mjs && node test/client.test.mjs"
   },
   "dsh": {
     "bundle": {

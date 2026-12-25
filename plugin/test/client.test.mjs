@@ -16,10 +16,21 @@ function loadClient() {
   };
   vm.runInNewContext(fs.readFileSync(clientFile, 'utf8'), sandbox, { filename: clientFile });
   const reactStub = {
-    createElement() { return null; }, useCallback(fn) { return fn; }, useEffect() {}, useRef() { return { current: null }; }, useState(value) { return [value, () => {}]; },
+    createElement() { return null; }, useCallback(fn) { return fn; }, useEffect() {}, useLayoutEffect() {}, useRef() { return { current: null }; }, useState(value) { return [value, () => {}]; },
   };
   const plugin = definition.factory(name => { if (name === 'react') return reactStub; throw new Error('unexpected require ' + name); });
   return { definition, plugin };
+}
+
+function readSource() {
+  return fs.readFileSync(clientFile, 'utf8');
+}
+
+function readCss() {
+  const source = readSource();
+  const match = source.match(/const CSS = `([\s\S]*?)`;/);
+  assert.ok(match, 'embedded CSS template should exist');
+  return match[1];
 }
 
 test('client bundle registers the main panel and sidebar entry with both locales', () => {
@@ -63,17 +74,150 @@ test('client bundle registers the main panel and sidebar entry with both locales
 });
 
 test('client styles use DSH theme tokens and no literal colors', () => {
-  const code = fs.readFileSync(clientFile, 'utf8');
+  const source = readSource();
   const tokens = new Set();
-  for (const match of code.matchAll(/var\((--dsw-[a-z0-9-]+)\)/g)) tokens.add(match[1]);
-  assert.ok([...tokens].length > 10);
-  assert.equal(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(code), false);
-  assert.match(code, /--dsw-alias-bg-base/);
-  assert.match(code, /--dsw-alias-label-primary/);
-  assert.match(code, /grid-template-columns: repeat\(7, minmax\(118px, 1fr\)\)/);
-  assert.match(code, /overflow-x: auto/);
-  assert.match(code, /snapshot\.statusOrder/);
-  assert.match(code, /role: 'tablist'/);
-  assert.match(code, /lv-month-layout/);
-  assert.match(code, /createCustomer/);
+  for (const match of source.matchAll(/var\((--dsw-[a-z0-9-]+)\)/g)) tokens.add(match[1]);
+  assert.ok(tokens.size > 10);
+  assert.equal(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(source), false);
+  assert.match(source, /--dsw-alias-bg-base/);
+  assert.match(source, /--dsw-alias-label-primary/);
+  assert.match(source, /snapshot\.statusOrder/);
+  assert.match(source, /role: 'tablist'/);
+  assert.match(source, /lv-month-layout/);
+  assert.match(source, /createCustomer/);
+  const css = readCss();
+  assert.match(css, /grid-template-columns: repeat\(7, minmax\(0, 1fr\)\)/);
+  assert.doesNotMatch(css, /min-width: 620px|grid-template-columns: repeat\(7, minmax\(118px, 1fr\)\)/);
+});
+
+test('HIG tokens keep text readable, touch targets 44px and typography on a ramp', () => {
+  const css = readCss();
+  assert.match(css, /--lv-touch: 44px/);
+  assert.match(css, /min-height: var\(--lv-touch\)/);
+  assert.match(css, /--lv-font-body: 0\.9375rem/);
+  assert.match(css, /--lv-font-caption: 0\.75rem/);
+  assert.match(css, /--lv-font-input: 1rem/);
+  assert.match(css, /font-weight: var\(--lv-weight-semibold\)/);
+  assert.doesNotMatch(css, /font-weight:\s*(?:550|650)/);
+  assert.doesNotMatch(css, /font-size:\s*(?:[0-9]|1[01])px/);
+  assert.doesNotMatch(css, /color:\s*var\(--dsw-alias-state-(?:success|warn|error|business)-primary\)/);
+  assert.match(css, /--lv-success-text: color-mix/);
+  assert.match(css, /--lv-danger-text: color-mix/);
+  assert.match(css, /--lv-accent-text: color-mix/);
+  assert.match(css, /--lv-warning-text: color-mix/);
+  assert.match(css, /--lv-danger-text: color-mix\(in srgb, var\(--dsw-alias-state-error-primary\) 70%/);
+  assert.match(css, /@media \(prefers-contrast: more\)/);
+  assert.match(css, /--lv-control-border: var\(--dsw-alias-label-primary\)/);
+  assert.match(css, /\.lv-case \{[^}]*border: 1px solid var\(--lv-control-border\)/);
+  assert.match(css, /is-today \.lv-day-date \{ background: var\(--lv-accent-text\); color: var\(--dsw-alias-label-primary-foreground\)/);
+  assert.match(css, /--lv-setup-mark|\.lv-setup-mark \{[^}]*background: var\(--lv-accent-text\)/);
+  assert.match(css, /\.lv-month \.lv-event \{[^}]*border: 0/);
+  assert.doesNotMatch(css, /lv-dialog::before/);
+  assert.match(css, /@media \(prefers-reduced-transparency: reduce\)/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(css, /@media \(hover: hover\)/);
+  assert.match(css, /:active/);
+  assert.match(css, /env\(safe-area-inset/);
+  assert.doesNotMatch(css, /lv-day-fab|opacity: 0; pointer-events: none/);
+});
+
+test('navigation, dialogs and forms implement HIG interaction and accessibility', () => {
+  const source = readSource();
+  assert.match(source, /role: 'tabpanel'/);
+  assert.match(source, /'aria-controls': 'lv-main-panel'/);
+  assert.match(source, /ArrowLeft/);
+  assert.match(source, /aria-selected/);
+  assert.match(source, /data-autofocus/);
+  assert.match(source, /function useDirtyClose/);
+  assert.match(source, /function DiscardConfirm/);
+  assert.match(source, /guard\.request\(onClose\)/);
+  assert.match(source, /'aria-modal': 'true'/);
+  assert.match(source, /setAttribute\('inert'/);
+  assert.match(source, /dayDialogDate && !newCaseOpen && !newRoutineOpen && !casePickerOpen/);
+  assert.match(source, /onCloseRef/);
+  assert.match(source, /prefersReducedMotion/);
+  assert.match(source, /role: 'search'/);
+  assert.match(source, /type: 'search'/);
+  assert.match(source, /aria-describedby/);
+  assert.match(source, /aria-invalid/);
+  assert.match(source, /type: 'tel'/);
+  assert.match(source, /autoComplete: 'tel'/);
+  assert.match(source, /data-autofocus': 'true'/);
+  assert.match(source, /countText !== ''/);
+  assert.match(source, /extraClass\.indexOf\('lv-search-leaving'\) !== -1/);
+  assert.match(source, /dialogFocusReturn/);
+  assert.match(source, /confirmingRef/);
+  assert.match(source, /not\(\[tabindex="-1"\]\)/);
+  assert.match(source, /const visualEnd = /);
+  assert.match(source, /coarsePointer \? 30 : 20/);
+  assert.match(source, /tabIndex: -1, 'aria-invalid': invalid\('days'\)/);
+  assert.match(source, /node\.contains\(document\.activeElement\)/);
+  assert.match(source, /short \? null : h\('span', \{ className: 'lv-day-event-time'/);
+  assert.match(source, /const toast = document\.querySelector\('\.lv-toast'\)/);
+  assert.match(source, /historyErrorId/);
+  assert.match(source, /today: returnDayDate \|\| snapshot\.today/);
+  assert.match(source, /iconName = event\.done \? 'check'/);
+});
+
+test('routine editor preserves allDay and endRecur with native controls', () => {
+  const source = readSource();
+  assert.match(source, /allDay, startTime: allDay \? '' : startTime/);
+  assert.match(source, /endRecur/);
+  assert.match(source, /todos\.endDateLabel/);
+  assert.match(source, /h\('datalist'/);
+  assert.match(source, /todos\.uncategorized/);
+  assert.doesNotMatch(source, /role: 'listbox'/);
+});
+
+test('error feedback persists and can be retried', () => {
+  const source = readSource();
+  assert.match(source, /if \(!notice \|\| notice\.kind === 'error'\) return undefined/);
+  assert.match(source, /notice\.retry/);
+  assert.match(source, /retry: \(\) => loadMonth\(target\)/);
+  assert.match(source, /retry: refresh/);
+  assert.match(source, /retry: \(\) => toggleTask\(task\)/);
+  assert.match(source, /lv-toast-retry/);
+});
+
+// Reference palette from DSH 0.3.0-rc.4 design-platform.css. This guards the
+// contrast math used by the --lv-* color-mix tokens; re-check if DSH tokens change.
+test('derived text tokens meet WCAG contrast in light and dark', () => {
+  const lum = rgb => {
+    const a = rgb.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
+  };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  const mix = (a, b, p) => a.map((v, i) => Math.round(v * p + b[i] * (1 - p)));
+  const over = (fg, alpha, bg) => mix(fg, bg, alpha);
+  const modes = {
+    light: { bg: [255, 255, 255], card: [250, 250, 250], muted: [245, 246, 247], fg: [255, 255, 255], label: [15, 17, 21], secondary: [97, 102, 107], tertiary: [129, 133, 140], accent: [65, 118, 230], error: [236, 19, 19], success: [34, 197, 94], warn: [245, 158, 11] },
+    dark: { bg: [21, 21, 23], card: [33, 33, 35], muted: [53, 54, 56], fg: [15, 17, 21], label: [249, 250, 251], secondary: [207, 211, 214], tertiary: [173, 178, 184], accent: [122, 170, 255], error: [242, 90, 90], success: [34, 197, 94], warn: [245, 158, 11] },
+  };
+  for (const [mode, t] of Object.entries(modes)) {
+    const text3 = mix(t.secondary, t.tertiary, 0.72);
+    const accentText = mix(t.accent, t.label, 0.80);
+    const dangerText = mix(t.error, t.label, 0.70);
+    const successText = mix(t.success, t.label, 0.58);
+    const warningText = mix(t.warn, t.label, 0.52);
+    const controlBorder = over(t.label, 0.48, t.bg);
+    const accentSoft = over(t.accent, 0.12, t.card);
+    const dangerSoft = over(t.error, 0.10, t.card);
+    const successSoft = over(t.success, 0.12, t.card);
+    const warningSoft = over(t.warn, 0.14, t.card);
+    for (const [name, color] of Object.entries({ accentText, dangerText, successText, warningText })) {
+      assert.ok(ratio(color, t.bg) >= 4.5, mode + ' ' + name + ' on bg: ' + ratio(color, t.bg).toFixed(2));
+      assert.ok(ratio(color, t.card) >= 4.5, mode + ' ' + name + ' on card: ' + ratio(color, t.card).toFixed(2));
+    }
+    assert.ok(ratio(accentText, accentSoft) >= 4.5, mode + ' accentText on accent-soft: ' + ratio(accentText, accentSoft).toFixed(2));
+    assert.ok(ratio(dangerText, dangerSoft) >= 4.5, mode + ' dangerText on danger-soft: ' + ratio(dangerText, dangerSoft).toFixed(2));
+    assert.ok(ratio(dangerText, t.muted) >= 4.5, mode + ' dangerText on muted: ' + ratio(dangerText, t.muted).toFixed(2));
+    assert.ok(ratio(t.fg, accentText) >= 4.5, mode + ' today chip foreground on accent-text: ' + ratio(t.fg, accentText).toFixed(2));
+    assert.ok(ratio(successText, successSoft) >= 4.5, mode + ' successText on success-soft: ' + ratio(successText, successSoft).toFixed(2));
+    assert.ok(ratio(warningText, warningSoft) >= 4.5, mode + ' warningText on warning-soft: ' + ratio(warningText, warningSoft).toFixed(2));
+    assert.ok(ratio(text3, t.bg) >= 4.5, mode + ' tertiary text on bg: ' + ratio(text3, t.bg).toFixed(2));
+    assert.ok(ratio(text3, t.card) >= 4.5, mode + ' tertiary text on card: ' + ratio(text3, t.card).toFixed(2));
+    assert.ok(ratio(controlBorder, t.bg) >= 3, mode + ' control border on bg: ' + ratio(controlBorder, t.bg).toFixed(2));
+    assert.ok(ratio(controlBorder, t.card) >= 3, mode + ' control border on card: ' + ratio(controlBorder, t.card).toFixed(2));
+    assert.ok(ratio(controlBorder, t.muted) >= 3, mode + ' control border on muted: ' + ratio(controlBorder, t.muted).toFixed(2));
+  }
 });

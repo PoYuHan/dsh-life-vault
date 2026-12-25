@@ -1,12 +1,13 @@
 # 開發筆記
 
 ## 專案目標
-把 Obsidian 壽險行事曆 Vault 做成 DSH 外掛「壽險工作台」：在同一個畫面看案件、例行任務與兩週行事曆，並直接讀寫 Vault 的 Markdown。資料格式與制度**以 Obsidian Vault 為準**；`demo-vault/` 只是同格式的示範資料，案件不必與正式 Vault 相同。
+把 Obsidian 壽險行事曆 Vault 做成 DSH 外掛「壽險工作台」：在同一個畫面看案件、例行任務、月曆與當日行程，並直接讀寫 Vault 的 Markdown。資料格式與制度**以 Obsidian Vault 為準**；`demo-vault/` 只是同格式的示範資料，案件不必與正式 Vault 相同。
 
-## 目前狀態（2026-12-24，v0.4.0）
-- Host + Client 外掛已存在並 link 在 DSH web profile（`@local/dsh-life-vault`）。
+## 目前狀態（2026-12-25，v0.7.0 Apple HIG refit）
+- Host + Client 外掛已存在並 link 在 DSH web profile（`@local/dsh-life-vault`）。本分支成品位於 isolated worktree `dsh-life-vault-apple-hig`；live checkout 的 `main` 未被改動。
 - Host 預設讀取 `/mnt/hdd/壽險行事曆Vault`；不存在時回退到與 plugin 同層的 `demo-vault/`。`config.vaultPath`、`DSH_LIFE_VAULT_PATH` 可覆寫。
-- Client 以 DSH 原生 Slot 註冊左側「壽險工作台」與主面板，沿用既有介面與主題 token；案件卡先照 Base 的狀態順序，再照 `due`。
+- Client 以 DSH 原生 Slot 註冊左側「壽險工作台」與主面板；四個頁籤（行事曆／案件／代辦事項／客戶）、月曆＋當日行程 sheet、案件／客戶 sheet。介面依 Apple HIG Web/DSH 替代原則重構，詳見 [`APPLE_HIG_REVIEW.md`](APPLE_HIG_REVIEW.md)。
+- 本文件以下 v0.4.0–v0.7.0 段落保留為歷史迭代紀錄；現行 UI 與驗證以本節及 `APPLE_HIG_REVIEW.md` 為準。
 
 ## 架構
 
@@ -21,8 +22,9 @@
 - `window.__ModuleLoader__.load` 載入，使用 Host 提供的 React；`inject: ['slots', 'locale']`。
 - 註冊 `main` 的 keyed panel `life-vault` 與 `sidebar.panellist` 的 `壽險工作台`入口（id `life-vault`）。
 - 狀態：snapshot、選取日期、開啟案件 id、busy task id、notice、refreshing；Refresh 或寫入成功都以新 snapshot 替換。
-- 行事曆為 14 天（2 週 × 7 天）grid，含週末；行動版在 1024px 以下改 4 欄、720px 以下 2 欄、430px 以下 1 欄。
-- 案件 dialog 提供「下一步」「日期」「本次進度」表單；已結案唯讀。行事曆事件 chip 與案件卡都可開啟 dialog。
+- 行事曆為整月 7 欄 grid（含前後月補齊）；≤720px 改精簡月曆格，無水平捲動。
+- 案件、新增案件、代辦事項、客戶與當日行程皆為 sheet 模態；同一時間只渲染一個模態，背景以 `inert`／`aria-hidden` 隔離，設有 focus trap、Esc、焦點還原與 dirty-close 確認。
+- 案件 sheet 提供「下一步」「日期」「本次進度」、全天／時間、完成／未完成、結案／重開與進度紀錄原地編輯；已結案唯讀。
 
 ## 與 Obsidian Vault 對齊的決定
 - **範圍**：今天所在週的週一到下週日共 14 天；以 Asia/Taipei 計算今天。例行任務依設定每天／每週重複，週末照常顯示。案件 `due` 等於當天就顯示在該日事件列。
@@ -38,13 +40,14 @@
 
 ## 已驗證
 - `node --check`：`index.js`、`client.js`、`lib/vault.js` 全部通過。
-- `node test/vault.test.mjs`：10/10 pass，涵蓋 14 天含週末、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/endRecur/repeatInterval、案件更新與驗證、可選每日 checkbox。
-- `node test/client.test.mjs`：2/2 pass（註冊、locale key parity、主題 token、無 literal color）。
+- `node --check`：`index.js`、`client.js`、`lib/vault.js` 全部通過（`npm test` 內建）。
+- `node test/vault.test.mjs`：30/30 pass，涵蓋月曆格、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/endRecur/repeatInterval、全天例行編輯保留 `allDay`、案件更新與驗證。
+- `node test/client.test.mjs`：7/7 pass（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、allDay／endRecur、錯誤持久化與 retry）。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
 - `plugin_manager set_plugin(include:dsh-life-vault, enabled: true)` 回傳 `application: applied`，warnings 空。
-- 受控瀏覽器開 `http://127.0.0.1:3080` 停在 DSH 的 `401 Connect to this Host` 登入頁（需要既有登入 token）；依規則未搜尋 token，所以這次沒有 DSH 畫面目視截圖，視覺與響應式檢查待後續在有登入的頁面補做。
+- 受控瀏覽器無法使用：browse relay 為 `paired-offline`，`http://127.0.0.1:3080` 對未登入請求回 `401 Connect to this Host`；依規則未搜尋 token，所以本次 Apple HIG refit 仍**沒有**實拍截圖、console 或 VoiceOver／200% 縮放驗證。相關限制與重測清單見 `APPLE_HIG_REVIEW.md`。
 
 ## UX review（2026-12-24，subagent 唯讀）
 - 7 欄日曆改為 `repeat(7, minmax(118px, 1fr))` + 水平捲動，移除會讓 14 天排成 4/4/4/2 或 2 欄的斷點，維持每列一週對齊；日期標題允許換行，避免窄容器擠壓。
@@ -77,7 +80,17 @@
   - 當日行程改為置中的 Google Calendar 風格 day view：全天列、00:00–23:00 時間軸、事件依時間定位、重疊事件以欄位並排、今日紅線、前後一天／今天切換；點案件事件開案件，點代辦事件切換完成。
   - 新增「代辦事項」頁籤：`例行/` 主筆記依 `分類` 分組；卡片顯示時間、日期區間、重複方式；`＋` 新增或點卡片編輯（名稱、分類、全天／24h 時間、每天／每週指定星期、重複間隔、起訖日期）。新增 `createRoutine`／`updateRoutine` Host actions；snapshot 新增 `routines`。既有 Vault 例行筆記已補 `分類: 每日例行`。測試增至 vault 21 項。
 
-## v0.7.0（2026-12-25）
+## v0.7.0 Apple HIG refit（2026-12-25，branch `dsh-life-vault-apple-hig`）
+- 依 Apple HIG Web/DSH 替代原則重構：語意 token 與 text style ramp（rem，最小 12px，輸入 16px）、44px 觸控目標、控制項邊界 ≥3:1、去除裝飾漸層／玻璃內容層。
+- 線框與互動：tabs 加 icon、tabpanel／aria-controls／roving／方向鍵；搜尋改 `role=search`＋`type=search`＋結果 live count；日檢視移除 Material FAB，改 toolbar 動作；sheet 單一化＋背景 inert＋scroll lock；月曆 roving 與窄版精簡格。
+- 資料安全：所有表單 dirty-close（放棄變更確認）、逐欄錯誤與 focus、錯誤 toast 持續＋Retry、代辦表單保留 `allDay` 並新增 `endRecur`、分類改原生 datalist。
+- 系統偏好：Reduce Motion（含 WAAPI）、Reduce Transparency、Increase Contrast、safe area、`dvh`。
+- 新增 `docs/APPLE_HIG_REVIEW.md`；測試 30（vault）＋7（client／HIG 靜態守則）；詳見該文件與 commit。
+- 獨立重審：基線 60.2%（2 Blocker）→ R1 83.3%（殘留對比 Blocker）→ R2 定向 89.7%（0 Blocker；`C5/T11/A2` PASS；文件補齊後估計約 90.1%，未再次獨立計分）。R2 後再補 compact 事件邊框、coarse 短事件碰撞、setup mark 對比、fieldset focus、toast 關閉焦點 fallback。
+- logic-reviewer 另抓到 RoutineDialog `repeatCount` 空白被驗成 <1（會讓所有未填次數的既有例行無法儲存）、Routine 搜尋結果誤 aria-hidden、串接 modal 焦點與 dirty-close 漏網；均已修正並補回歸守則。
+- 尚未實拍／VoiceOver／200%／觸控實測；browse relay offline、DSH Web 需登入。未安裝第二個 plugin；live checkout 的 `main` 與 profile 未被更動。
+
+## 歷史：v0.7.0（2026-12-25）
 - 月曆格代辦按鈕：>2 條時改為剩餘未完成數；與案件 chip 同尺寸的綠色底按鈕，顯示 +N 項代辦事項，完成時顯示 +0 並打勾，隨右側勾選即時更新。
 - `代辦事項` 頁新增／編輯：分類改為自訂下拉；第一列本身是可輸入的「新增分類」欄位（前有半透明 ✏️），既有分類列在下方；選單高度約 5 列可捲動，新增分類列跟著捲走。
 - 全天表單列固定最小高度 62px，不再因顯示／隱藏開始與結束時間而推動下方欄位；案件、新增案件與代辦事項表單皆套用。

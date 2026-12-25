@@ -765,3 +765,30 @@ test('createRoutine supports weekly days and updateRoutine edits time, repeat an
     await rejectsCode(store.createRoutine({ title: 'x', allDay: false, startTime: '10:00', endTime: '09:00', startRecur: '2026-12-21' }), 'time-order');
   } finally { clean(dir); }
 });
+
+test('editing an all-day routine without changing allDay preserves it and endRecur', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    let result = await store.createRoutine({
+      title: '全天提醒', category: '行政', allDay: true, fcrDaily: true,
+      startRecur: '2026-12-21', endRecur: '2026-12-25',
+    });
+    const created = result.routines.find(item => item.title === '全天提醒');
+    assert.ok(created);
+    assert.equal(created.allDay, true);
+    assert.equal(created.endRecur, '2026-12-25');
+    assert.equal(result.days.find(day => day.date === '2026-12-25').tasks.some(task => task.title === '全天提醒'), true);
+    assert.equal(result.days.find(day => day.date === '2026-12-28').tasks.some(task => task.title === '全天提醒'), false);
+
+    result = await store.updateRoutine({ id: created.id, title: '全天提醒', category: '行政', fcrDaily: true, repeatInterval: 2, startRecur: '2026-12-21', endRecur: '2026-12-25' });
+    const updated = result.routines.find(item => item.id === created.id);
+    assert.equal(updated.allDay, true);
+    assert.equal(updated.repeatInterval, 2);
+    assert.equal(updated.endRecur, '2026-12-25');
+    const markdown = fs.readFileSync(path.join(dir, '例行', '全天提醒.md'), 'utf8');
+    assert.match(markdown, /allDay: true/);
+    assert.doesNotMatch(markdown, /^startTime:/m);
+    assert.doesNotMatch(markdown, /^endTime:/m);
+  } finally { clean(dir); }
+});
