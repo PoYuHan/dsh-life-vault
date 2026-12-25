@@ -323,6 +323,8 @@
 - **嘗試 3（subagent `bundle-installer`）**：`plugin_manager list_plugins` 被自動拒絕，回傳：「the user rejected escalating this plugin management operation to "danger-full-access"; it stays denied, so stop and explain instead of working around it」；依規則未繞過。
 - **嘗試 4（root 詢問）**：`ask_user_question` 詢問核准方式，等待 120 秒 timeout（無人回覆）。
 - **嘗試 5（root，round 2）**：2026-12-26 00:38 再呼叫 `plugin_manager install_bundle`，等待核准 180 秒後 timeout；profile 仍未被改動。
+- **嘗試 6（root，round 3）**：2026-12-26 00:44 再呼叫 `plugin_manager install_bundle`，等待核准 120 秒後 timeout；profile 仍未被改動。
+- **三個連續 goal rounds 的結論**：round 1、2、3 都出現同一阻擋條件（`plugin_manager` 的核准提示無人回應／子代理被自動拒絕），且唯讀 profile 檢查每次都確認新 bundle 未寫入、舊 `@local/dsh-life-vault` link 完好。依 goal 工具政策在連續 3 個 rounds 後把 goal 標為 blocked；bundle、HIG 交付與文件已就緒，解除阻擋只需核准安裝。
 - **唯讀 profile 證據（安裝前）**：`$DSH_PROFILE_DIR/package.json` 只有既有 `"@local/dsh-life-vault": "link:/mnt/hdd/dsh-plugin/dsh-life-vault/plugin"`，`dsh.profile.bundles` 無新 bundle；`node_modules/@local/` 只有 `dsh-life-vault`；profile 排除 node_modules 搜尋 `apple-hig` 為 0 筆；`cordis.patch.yml` mtime 仍為 2026-12-25 00:28。**profile 未被本次嘗試改動**。
 - **完成安裝所需**：具 `danger-full-access` 或可核准提示的 session（例如使用者在 DSH Full access，或於提示按允許）執行 `plugin_manager({ action: "install_bundle", target: "/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin" })`，視回傳必要時 `set_plugin({ target: "dsh-life-vault-apple-hig", enabled: true })`，再以 `list_plugins`／`list_bundles` 與唯讀 profile 檢查驗證；安裝後於登入的 DSH 頁面確認 sidebar 同時有「壽險工作台」與「壽險工作台-apple-hig」。
 - **狀態**：**尚未安裝**（不影響 HIG 程式／靜態交付判定；安裝與實機驗證為後續必要步驟）。
