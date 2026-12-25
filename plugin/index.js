@@ -13,10 +13,12 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createVaultStore, VaultError, initializeVault } from './lib/vault.js';
 
-const ROUTE = '/api/life-vault';
+const ROUTE = '/api/life-vault-apple-hig';
 const DEMO_VAULT = fileURLToPath(new URL('../demo-vault', import.meta.url));
 const REAL_VAULT = '/mnt/hdd/壽險行事曆Vault';
-const CONFIG_FILE = process.env.DSH_LIFE_VAULT_CONFIG
+const CONFIG_FILE = process.env.DSH_LIFE_VAULT_APPLE_HIG_CONFIG
+  || path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'life-vault-apple-hig.json');
+const LEGACY_CONFIG_FILE = process.env.DSH_LIFE_VAULT_CONFIG
   || path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'life-vault.json');
 
 function isDirectory(target) {
@@ -24,10 +26,13 @@ function isDirectory(target) {
 }
 
 function readSavedVaultPath() {
-  try {
-    const data = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
-    return data && typeof data.vaultPath === 'string' ? data.vaultPath.trim() : '';
-  } catch { return ''; }
+  for (const file of [CONFIG_FILE, LEGACY_CONFIG_FILE]) {
+    try {
+      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (data && typeof data.vaultPath === 'string' && data.vaultPath.trim()) return data.vaultPath.trim();
+    } catch {}
+  }
+  return '';
 }
 
 function saveVaultPath(vaultPath) {
@@ -105,7 +110,7 @@ async function readJsonBody(req, maximum = 32768) {
 export function apply(ctx, config) {
   const configuredPath = (config && typeof config.vaultPath === 'string' && config.vaultPath.trim())
     ? config.vaultPath.trim()
-    : (process.env.DSH_LIFE_VAULT_PATH ? process.env.DSH_LIFE_VAULT_PATH.trim() : '');
+    : ((process.env.DSH_LIFE_VAULT_APPLE_HIG_PATH || process.env.DSH_LIFE_VAULT_PATH || '').trim());
   let vaultPath = configuredPath;
   if (!vaultPath) {
     const saved = readSavedVaultPath();
@@ -270,10 +275,10 @@ export function apply(ctx, config) {
           return;
         }
         if (ctx.logger && typeof ctx.logger.error === 'function') {
-          ctx.logger.error('life-vault: request failed', error);
+          ctx.logger.error('life-vault-apple-hig: request failed', error);
         }
         failure(res, 500, 'internal', error && error.message ? error.message : '工作台發生未預期的錯誤。');
       }
     },
-  }), 'life-vault: vault API');
+  }), 'life-vault-apple-hig: vault API');
 }

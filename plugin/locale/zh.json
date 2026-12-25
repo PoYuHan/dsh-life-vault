@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "壽險工作台",
-    "description": "在左側欄開啟「壽險工作台」，直接讀寫 Obsidian 壽險 Vault：以頂部頁籤切換行事曆、案件與客戶；行事曆可切換月份並與今日例行清單左右並排，客戶與案件用姓名關聯，並可新增／編輯客戶與案件、更新下一步與日期、勾選例行任務時寫回 Full Calendar Remastered 的單日完成筆記。"
+    "title": "壽險工作台-apple-hig",
+    "description": "在左側欄開啟「壽險工作台-apple-hig」：依 Apple HIG 的 Web/DSH 替代原則重構的 DSH 工作台，直接讀寫 Obsidian 壽險 Vault。四個頁籤提供整月月曆＋當日行程時間軸＋今日待辦、案件（進度紀錄／完成／結案／重開）、代辦事項與客戶；表單有未儲存變更確認、鍵盤與螢幕閱讀器語意、44px 觸控目標，並支援 Reduce Motion、Reduce Transparency 與 Increase Contrast。與既有「壽險工作台」分開安裝，使用獨立 API 路由與設定檔；此為 Web/DSH 近似實作，非 Apple 原生 App。"
   }
 }

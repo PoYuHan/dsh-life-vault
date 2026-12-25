@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Life vault",
-    "description": "Open Life vault from the left sidebar to read and update an Obsidian life-insurance vault: switch between Calendar, Cases and Customers pages; navigate months beside today's routine checklist, link cases to customers by name, create or edit customers and cases, update a case's next step and date, add progress notes, and sync routine completion through Full Calendar Remastered per-day override notes."
+    "title": "Life vault Apple HIG",
+    "description": "Open Life vault Apple HIG from the left sidebar: an Apple HIG-informed DSH web workbench for an Obsidian life-insurance vault. Four tabs cover a month calendar with a day agenda and today's to-dos, cases with progress history and complete/close/reopen, recurring to-dos, and customers. Forms confirm unsaved changes, use keyboard and screen-reader semantics, 44px touch targets, and honor Reduce Motion, Reduce Transparency and Increase Contrast. Installed separately from Life vault with its own API route and config file; a web/DSH approximation, not a native Apple app."
   }
 }

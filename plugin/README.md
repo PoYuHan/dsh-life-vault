@@ -1,8 +1,14 @@
-# 壽險工作台 · @local/dsh-life-vault
+# 壽險工作台-apple-hig · @local/dsh-life-vault-apple-hig
 
-DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main` 面板，讀寫本機 Obsidian 壽險 Vault；預設路徑 `/mnt/hdd/壽險行事曆Vault`，找不到時使用同層 `demo-vault/`。版本 **0.7.0（Apple HIG UI refit）**。`demo-vault/` 內皆為假資料。
+DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開啟 `main` 面板，讀寫本機 Obsidian 壽險 Vault；預設路徑 `/mnt/hdd/壽險行事曆Vault`，找不到時使用同層 `demo-vault/`。版本 **0.7.0（Apple HIG UI refit）**。`demo-vault/` 內皆為假資料。
 
 > 介面依 Apple Human Interface Guidelines 的 Web/DSH 替代原則重構：系統字體堆疊、語意色彩、text style 字級、44px 觸控目標、sheet 模態、鍵盤與螢幕閱讀器語意、Reduce Motion／Reduce Transparency／Increase Contrast。此為 Web 外掛近似實作，不是 Apple 原生 App，也不宣稱官方相容。完整審查見 [`../docs/APPLE_HIG_REVIEW.md`](../docs/APPLE_HIG_REVIEW.md)。
+
+## 安裝與實例隔離
+
+- 本版本 bundle 為 **`@local/dsh-life-vault-apple-hig`**，Plugin Manager／側欄顯示名稱 **「壽險工作台-apple-hig」**（英文 `Life vault Apple HIG`）；設計為與既有 `@local/dsh-life-vault`（壽險工作台）並存，不覆寫它的檔案或設定。**安裝狀態**：尚未寫入 DSH web profile（`plugin_manager` 需要 danger-full-access 或核准；目前待核准）；核准後以 `install_bundle` 指向此 `plugin/` 目錄即可。
+- 獨立識別：Client factory `@local/dsh-life-vault-apple-hig`、route **`/api/life-vault-apple-hig`**、panel／sidebar key `life-vault-apple-hig`、locale namespace `lifeVaultAppleHig`。
+- 設定檔改為 `$DSH_HOME/life-vault-apple-hig.json`（可用 `DSH_LIFE_VAULT_APPLE_HIG_CONFIG` 覆寫）；未設定時唯讀 fallback 讀舊 `life-vault.json`、再 fallback 正式 Vault／`demo-vault/`。環境變數優先序：row `vaultPath` → `DSH_LIFE_VAULT_APPLE_HIG_PATH` → `DSH_LIFE_VAULT_PATH`。
 
 ## 畫面（頂部頁籤：行事曆／案件／代辦事項／客戶）
 
@@ -22,18 +28,18 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main`
 
 | 檔案 | 角色 |
 | --- | --- |
-| `index.js` | Host 入口；`inject = ['webServer']`，註冊 `/api/life-vault` 並處理 GET（可帶 `?month=YYYY-MM`）／POST；路徑解析：config `vaultPath` → `DSH_LIFE_VAULT_PATH` → 正式 Vault → demo-vault。 |
+| `index.js` | Host 入口；`inject = ['webServer']`，註冊 `/api/life-vault-apple-hig` 並處理 GET（可帶 `?month=YYYY-MM`）／POST；路徑解析：config `vaultPath` → `DSH_LIFE_VAULT_APPLE_HIG_PATH`／`DSH_LIFE_VAULT_PATH` → 已存設定 → 正式 Vault → demo-vault。 |
 | `lib/vault.js` | 純 Node、無第三方依賴的 Vault store：frontmatter 子集解析、月曆 snapshot、案件／客戶／例行／每日筆記讀取與寫回。 |
-| `client.js` | 瀏覽器模組：`window.__ModuleLoader__.load` 中註冊 locale、main 與 sidebar 入口；樣式以 `--dsw-alias-*` token 與本地 `--lv-*` 語意 token 寫在同一個字串內，無外部套件。 |
+| `client.js` | 瀏覽器模組：`window.__ModuleLoader__.load` 中註冊 locale、main 與 sidebar 入口；樣式以 `--dsw-alias-*` token 與本地 `--lv-*` 語意 token 寫在可讀 template literal 常數，無外部套件。 |
 | `test/vault.test.mjs` | 30 項 store 測試（temp copy，不改 repo 資料），含全天例行編輯保留 `allDay`／`endRecur`。 |
 | `test/client.test.mjs` | 7 項 bundle／HIG 靜態守則：註冊、locale 鍵一致、無 literal color、type／touch／對比 token 推導與 WCAG 對比計算、tab／dialog／dirty-close／inert、allDay／endRecur、錯誤持久化與 retry。 |
 | `locale/*.json` | Plugin Manager metadata（zh/en）；介面字串在 client.js 的字典中。 |
 
 ## Host API
 
-`/api/life-vault` 是 `auth: 'required'` 的 exact route，只允許 owner peer。回應 JSON，`Cache-Control: no-store`。
+`/api/life-vault-apple-hig` 是 `auth: 'required'` 的 exact route，只允許 owner peer。回應 JSON，`Cache-Control: no-store`。
 
-- `GET /api/life-vault?month=YYYY-MM`（省略 `month` 使用今天所在月份）→ `{ ok: true, snapshot: { version: 3, vaultName, generatedAt, today, month, range, statusOrder, cases, customers, days, todayDay } }`
+- `GET /api/life-vault-apple-hig?month=YYYY-MM`（省略 `month` 使用今天所在月份）→ `{ ok: true, snapshot: { version: 3, vaultName, generatedAt, today, month, range, statusOrder, cases, customers, days, todayDay } }`
   - `cases[]`：`id, file, title, type, customer, status, next, due, closed, details[], history[]`
   - `customers[]`：`id, file, name, phone, email, status, notes, caseIds[]`
   - `days[]`：月曆格日期（含前後月補齊），`date, inMonth, tasks[]`

@@ -35,7 +35,7 @@ function readCss() {
 
 test('client bundle registers the main panel and sidebar entry with both locales', () => {
   const { definition, plugin } = loadClient();
-  assert.equal(definition.id, '@local/dsh-life-vault');
+  assert.equal(definition.id, '@local/dsh-life-vault-apple-hig');
   assert.deepEqual(Array.from(plugin.inject), ['slots', 'locale']);
   const dictionaries = new Map();
   const registrations = [];
@@ -53,7 +53,7 @@ test('client bundle registers the main panel and sidebar entry with both locales
   };
   plugin.apply(ctx);
   assert.equal(dictionaries.size, 1);
-  const dict = dictionaries.get('lifeVault');
+  const dict = dictionaries.get('lifeVaultAppleHig');
   assert.deepEqual(Object.keys(dict.zh).sort(), Object.keys(dict.en).sort());
   assert.equal(dict.zh.locale, 'zh-TW');
   assert.ok(dict.zh.title && dict.en.title);
@@ -62,14 +62,15 @@ test('client bundle registers the main panel and sidebar entry with both locales
   assert.equal(effects.length, 1);
   const main = registrations.find(entry => entry.options.name === 'main');
   assert.ok(main);
-  assert.equal(main.options.key, 'life-vault');
-  assert.equal(main.options.locale, 'lifeVault');
+  assert.equal(main.options.key, 'life-vault-apple-hig');
+  assert.equal(main.options.locale, 'lifeVaultAppleHig');
   assert.equal(typeof main.component, 'function');
   const sidebar = registrations.find(entry => entry.options.name === 'sidebar.panellist');
   assert.ok(sidebar);
-  assert.equal(sidebar.options.id, 'life-vault');
-  assert.equal(sidebar.options.locale, 'lifeVault');
-  assert.equal(sidebar.options.label(), '壽險工作台');
+  assert.equal(sidebar.options.id, 'life-vault-apple-hig');
+  assert.equal(sidebar.options.locale, 'lifeVaultAppleHig');
+  assert.equal(sidebar.options.label(), '壽險工作台-apple-hig');
+  assert.equal(sidebar.options.order, 11);
   assert.equal(typeof sidebar.component, 'function');
 });
 
@@ -149,9 +150,11 @@ test('navigation, dialogs and forms implement HIG interaction and accessibility'
   assert.match(source, /confirmingRef/);
   assert.match(source, /not\(\[tabindex="-1"\]\)/);
   assert.match(source, /const visualEnd = /);
-  assert.match(source, /coarsePointer \? 30 : 20/);
+  assert.match(source, /coarsePointer \? 30 : 21/);
   assert.match(source, /tabIndex: -1, 'aria-invalid': invalid\('days'\)/);
   assert.match(source, /node\.contains\(document\.activeElement\)/);
+  assert.match(source, /const toastNodes = toast \? Array\.from/);
+  assert.match(source, /historyErrorField/);
   assert.match(source, /short \? null : h\('span', \{ className: 'lv-day-event-time'/);
   assert.match(source, /const toast = document\.querySelector\('\.lv-toast'\)/);
   assert.match(source, /historyErrorId/);
