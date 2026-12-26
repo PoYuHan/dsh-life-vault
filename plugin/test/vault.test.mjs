@@ -1681,3 +1681,84 @@ test('deleteHistoryRecord removes a plain progress record and keeps events, call
     assert.equal(fs.readFileSync(createdFile, 'utf8'), markdown);
   } finally { clean(dir); }
 });
+
+test('deleteTag removes one tag from cases and customers and rejects unknown or empty tags', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    await store.createCase({ customer: '陳小姐', title: '刪除標籤案件甲', next: '追蹤', due: '2026-12-30', tag: '舊標籤' });
+    await store.createCase({ customer: '陳小姐', title: '刪除標籤案件乙', next: '追蹤', due: '2026-12-30', tag: '保留標籤' });
+    await store.createCustomer({ name: '刪除標籤客戶甲', tags: ['舊標籤', '保留標籤'] });
+    await store.createCustomer({ name: '刪除標籤客戶乙', tags: ['舊標籤'] });
+    let snapshot = store.snapshot();
+    const oldCase = snapshot.cases.find(item => item.title === '刪除標籤案件甲');
+    const keepCase = snapshot.cases.find(item => item.title === '刪除標籤案件乙');
+    const mixedCustomer = snapshot.customers.find(item => item.name === '刪除標籤客戶甲');
+    const oldOnlyCustomer = snapshot.customers.find(item => item.name === '刪除標籤客戶乙');
+    assert.ok(oldCase && keepCase && mixedCustomer && oldOnlyCustomer);
+    assert.equal(oldCase.tag, '舊標籤');
+    assert.equal(keepCase.tag, '保留標籤');
+    assert.deepEqual(mixedCustomer.tags, ['舊標籤', '保留標籤']);
+    assert.deepEqual(oldOnlyCustomer.tags, ['舊標籤']);
+    // Store the only-old customer with the legacy single-string 標籤 form.
+    const oldOnlyFile = path.join(dir, '客戶', oldOnlyCustomer.id + '.md');
+    fs.writeFileSync(oldOnlyFile, fs.readFileSync(oldOnlyFile, 'utf8').replace(/^標籤: .*$/m, '標籤: "舊標籤"'), 'utf8');
+    assert.deepEqual(store.snapshot().customers.find(item => item.id === oldOnlyCustomer.id).tags, ['舊標籤']);
+
+    const readMarkdownFiles = () => {
+      const files = new Map();
+      const walk = current => {
+        for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+          const full = path.join(current, entry.name);
+          if (entry.isDirectory()) walk(full);
+          else if (entry.name.endsWith('.md')) files.set(path.relative(dir, full), fs.readFileSync(full, 'utf8'));
+        }
+      };
+      walk(dir);
+      return files;
+    };
+    const filesBefore = readMarkdownFiles();
+    const routineFile = path.join(dir, '例行', '晨會.md');
+    const routineBefore = fs.readFileSync(routineFile, 'utf8');
+    const demoCaseFile = path.join(dir, '案件', '理賠-王先生-意外骨折.md');
+    const demoCaseBefore = fs.readFileSync(demoCaseFile, 'utf8');
+    const countsBefore = { cases: snapshot.cases.length, customers: snapshot.customers.length };
+
+    snapshot = await store.deleteTag({ tag: '舊標籤' });
+    assert.match(fs.readFileSync(path.join(dir, '案件', oldCase.id + '.md'), 'utf8'), /^標籤: ""$/m);
+    assert.match(fs.readFileSync(path.join(dir, '案件', keepCase.id + '.md'), 'utf8'), /^標籤: "保留標籤"$/m);
+    assert.match(fs.readFileSync(path.join(dir, '客戶', mixedCustomer.id + '.md'), 'utf8'), /^標籤: \["保留標籤"\]$/m);
+    assert.match(fs.readFileSync(oldOnlyFile, 'utf8'), /^標籤: \[\]$/m);
+
+    assert.equal(snapshot.cases.length, countsBefore.cases);
+    assert.equal(snapshot.customers.length, countsBefore.customers);
+    assert.equal(snapshot.cases.find(item => item.id === oldCase.id).tag, '');
+    assert.equal(snapshot.cases.find(item => item.id === keepCase.id).tag, '保留標籤');
+    assert.deepEqual(snapshot.customers.find(item => item.id === mixedCustomer.id).tags, ['保留標籤']);
+    assert.deepEqual(snapshot.customers.find(item => item.id === oldOnlyCustomer.id).tags, []);
+    assert.equal(snapshot.cases.find(item => item.id === '理賠-王先生-意外骨折').tag, '理賠');
+    assert.deepEqual(snapshot.customers.find(item => item.name === '林太太').tags, ['理賠', '家族', '醫療']);
+
+    const changed = new Set([
+      path.join('案件', oldCase.id + '.md'),
+      path.join('客戶', mixedCustomer.id + '.md'),
+      path.join('客戶', oldOnlyCustomer.id + '.md'),
+    ]);
+    const filesAfter = readMarkdownFiles();
+    assert.deepEqual([...filesAfter.keys()].sort(), [...filesBefore.keys()].sort());
+    for (const [file, before] of filesBefore) {
+      if (changed.has(file)) assert.notEqual(filesAfter.get(file), before, file + ' should change');
+      else assert.equal(filesAfter.get(file), before, file + ' should stay unchanged');
+    }
+    assert.equal(fs.readFileSync(routineFile, 'utf8'), routineBefore);
+    assert.equal(fs.readFileSync(demoCaseFile, 'utf8'), demoCaseBefore);
+
+    const filesAfterDelete = readMarkdownFiles();
+    await rejectsCode(store.deleteTag({ tag: '舊標籤' }), 'tag-not-found');
+    await rejectsCode(store.deleteTag({ tag: '   ' }), 'tag-required');
+    await rejectsCode(store.deleteTag({}), 'tag-required');
+    const filesAfterRejected = readMarkdownFiles();
+    assert.deepEqual([...filesAfterRejected.keys()].sort(), [...filesAfterDelete.keys()].sort());
+    for (const [file, before] of filesAfterDelete) assert.equal(filesAfterRejected.get(file), before, file + ' should stay unchanged');
+  } finally { clean(dir); }
+});

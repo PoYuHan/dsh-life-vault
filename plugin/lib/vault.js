@@ -2001,6 +2001,32 @@ export function createVaultStore(options = {}) {
     return buildSnapshot(root, clock(), body.month);
   }
 
+  function deleteTagSync(input) {
+    const body = input && typeof input === 'object' ? input : {};
+    const tag = typeof body.tag === 'string' ? body.tag.trim() : '';
+    if (!tag) throw new VaultError('tag-required', '請選擇要刪除的標籤。');
+    let changed = 0;
+    for (const name of listFiles(path.join(root, CASE_DIR), '.md')) {
+      const file = path.join(root, CASE_DIR, name);
+      const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+      const { attrs } = parseFrontmatter(text);
+      if (typeof attrs.標籤 !== 'string' || attrs.標籤.trim() !== tag) continue;
+      fs.writeFileSync(file, setFrontmatterFields(text, { 標籤: '' }), 'utf8');
+      changed++;
+    }
+    for (const name of listFiles(path.join(root, CUSTOMER_DIR), '.md')) {
+      const file = path.join(root, CUSTOMER_DIR, name);
+      const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+      const { attrs } = parseFrontmatter(text);
+      const tags = parseCustomerTags(attrs.標籤);
+      if (!tags.includes(tag)) continue;
+      fs.writeFileSync(file, setFrontmatterFields(text, { 標籤: tags.filter(item => item !== tag) }), 'utf8');
+      changed++;
+    }
+    if (!changed) throw new VaultError('tag-not-found', '找不到使用這個標籤的案件或客戶。');
+    return buildSnapshot(root, clock(), body.month);
+  }
+
   function deleteCaseEventSync(input) {
     const body = input && typeof input === 'object' ? input : {};
     const file = path.join(root, CASE_DIR, findCaseName(body.id));
@@ -2303,6 +2329,7 @@ export function createVaultStore(options = {}) {
     updateCaseMeta: input => enqueue(() => updateCaseMetaSync(input)),
     deleteCase: input => enqueue(() => deleteCaseSync(input)),
     deleteCustomer: input => enqueue(() => deleteCustomerSync(input)),
+    deleteTag: input => enqueue(() => deleteTagSync(input)),
     deleteCaseEvent: input => enqueue(() => deleteCaseEventSync(input)),
     deleteRoutine: input => enqueue(() => deleteRoutineSync(root, input, clock())),
     addCaseEvent: input => enqueue(() => addCaseEventSync(input)),

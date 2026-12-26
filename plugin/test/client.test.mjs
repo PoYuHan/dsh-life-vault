@@ -402,14 +402,14 @@ test('cases, customers and routines toggle between compact list views; list rows
 
 test('cases use a single free-text tag; customers use a multi-tag combobox; both share existing tags', () => {
   const source = readSource();
-  assert.match(source, /function TagCombobox\(\{ tags, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError \}\)/);
-  assert.match(source, /function TagMultiCombobox\(\{ tags, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError \}\)/);
+  assert.match(source, /function TagCombobox\(\{ tags, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError, onDeleteTag \}\)/);
+  assert.match(source, /function TagMultiCombobox\(\{ tags, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError, onDeleteTag \}\)/);
   assert.match(source, /role: 'combobox'/);
   assert.match(source, /'aria-autocomplete': 'list'/);
   assert.match(source, /'aria-controls': open \? listboxId : undefined/);
   assert.match(source, /const options = matches\.map\(tag => \(\{ kind: 'tag', value: tag \}\)\);/);
   assert.match(source, /if \(typed && !exact\) options\.push\(\{ kind: 'create', value: typed \}\);/);
-  assert.match(source, /onBlur: commitTyped/);
+  assert.match(source, /function handleBlur\(\) \{\s*if \(del\.ref\.current\) return;\s*commitTyped\(\);\s*\}/);
   assert.match(source, /onChange\(nextQuery\)/);
   assert.match(source, /maxLength: 40/);
   assert.match(source, /fill\(t\('tags\.create'\), \{ tag: option\.value \}\)/);
@@ -435,13 +435,13 @@ test('cases use a single free-text tag; customers use a multi-tag combobox; both
   assert.match(source, /tags\.multiPlaceholder/);
   assert.match(source, /tags\.remove/);
 
-  assert.match(source, /function NewCaseDialog\(\{ customers, tagOptions, t, lang, today, onClose, onSave, onBack, onGoCustomers \}\)/);
+  assert.match(source, /function NewCaseDialog\(\{ customers, tagOptions, t, lang, today, onClose, onSave, onBack, onGoCustomers, onDeleteTag \}\)/);
   assert.match(source, /const \[tag, setTag\] = useState\(''\);/);
   assert.match(source, /const cleanTag = tag\.trim\(\)\.replace\(\/\\s\+\/g, ' '\);/);
   assert.match(source, /tag: cleanTag, title: cleanTitle/);
   assert.match(source, /result\.code === 'tag-too-long'\) setErrorField\('tag'\)/);
   assert.match(source, /inputId: 'lv-new-case-tag'/);
-  assert.match(source, /function EditCaseDialog\(\{ item, customers, tagOptions, t, lang, onClose, onSave \}\)/);
+  assert.match(source, /function EditCaseDialog\(\{ item, customers, tagOptions, t, lang, onClose, onSave, onDeleteTag \}\)/);
   assert.match(source, /const initialTag = item\.tag \|\| '';/);
   assert.match(source, /inputId: 'lv-edit-case-tag'/);
   assert.match(source, /inputId: 'lv-customer-tag'/);
@@ -475,7 +475,7 @@ test('cases use a single free-text tag; customers use a multi-tag combobox; both
 
 test('customer view hides phone/email, puts add-visit in the visits header, and keeps visits above linked cases', () => {
   const source = readSource();
-  assert.match(source, /function CustomerDialog\(\{ customer, linkedCases, tagOptions, t, lang, today, startEditing, onClose, onSave, onAddVisit, onUpdateVisit, onDeleteVisit, onOpenCase \}\)/);
+  assert.match(source, /function CustomerDialog\(\{ customer, linkedCases, tagOptions, t, lang, today, startEditing, onClose, onSave, onAddVisit, onUpdateVisit, onDeleteVisit, onOpenCase, onDeleteTag \}\)/);
   assert.match(source, /const \[mode, setMode\] = useState\(editing \? \(startEditing \? 'edit' : 'view'\) : 'edit'\);/);
   assert.match(source, /const editDirty = name !== initial\.name/);
   assert.match(source, /const visitDirty = mode === 'visit' && \(visitDate !== visitInitial\.date \|\| visitTitle !== visitInitial\.title \|\| visitNote !== visitInitial\.note\);/);
@@ -546,7 +546,7 @@ test('customer view hides phone/email, puts add-visit in the visits header, and 
   assert.match(source, /onOpen: \(id\) => \{ setCustomerStartEdit\(false\); setOpenCustomerId\(id\); \}/);
   assert.match(source, /key: openCustomer\.id \+ \(customerStartEdit \? ':edit' : ':view'\)/);
   assert.match(source, /tagOptions, startEditing: customerStartEdit, t, lang, today: snapshot\.today,/);
-  assert.match(source, /onClose: closeCustomer, onSave: saveCustomer, onAddVisit: addCustomerVisit, onUpdateVisit: updateCustomerVisit, onDeleteVisit: deleteCustomerVisit, onOpenCase: showCase/);
+  assert.match(source, /onClose: closeCustomer, onSave: saveCustomer, onAddVisit: addCustomerVisit, onUpdateVisit: updateCustomerVisit, onDeleteVisit: deleteCustomerVisit, onOpenCase: showCase, onDeleteTag: deleteTag/);
   assert.match(source, /h\('button', \{ type: 'button', className: 'lv-icon-btn lv-dialog-close', 'aria-label': t\('dialog\.close'\)/);
 
   assert.match(source, /\.lv-visit-head \{[^}]*display: flex; align-items: center; justify-content: space-between/);
@@ -567,7 +567,7 @@ test('customer view hides phone/email, puts add-visit in the visits header, and 
 
 test('tag filters: cases single-select; customers multi-select with selected tags pinned above unselected', () => {
   const source = readSource();
-  assert.match(source, /function TagFilter\(\{ tags, selected, onChange, counts, multi, t, inputId \}\)/);
+  assert.match(source, /function TagFilter\(\{ tags, selected, onChange, counts, multi, t, inputId, onDeleteTag \}\)/);
   assert.match(source, /'aria-haspopup': 'listbox'/);
   assert.match(source, /'aria-expanded': open \? 'true' : 'false'/);
   assert.match(source, /'aria-activedescendant': activeId/);
@@ -576,7 +576,7 @@ test('tag filters: cases single-select; customers multi-select with selected tag
   assert.match(source, /const options = \[\{ kind: 'all', value: '' \}, \.\.\.ordered\.map\(tag => \(\{ kind: 'tag', value: tag, count: Number\(countsMap\[tag\] \|\| 0\) \}\)\)\];/);
   assert.match(source, /if \(multi\) \{\s*const exists = selectedList\.includes\(option\.value\);\s*const next = exists \? selectedList\.filter\(tag => tag !== option\.value\) : \[\.\.\.selectedList, option\.value\];\s*onChange\(next\);/);
   assert.match(source, /onChange\(selectedList\[0\] === option\.value \? \[\] : \[option\.value\]\);/);
-  assert.match(source, /onClick: \(\) => \{ if \(open\) \{ setOpen\(false\); setActive\(-1\); \} else openMenu\(\); \}/);
+  assert.match(source, /onClick: \(\) => \{ if \(open\) closeMenu\(\); else openMenu\(\); \}/);
   assert.match(source, /setActive\(selectedList\.length \? 1 : 0\);/);
   assert.match(source, /filter\.buttonAria/);
   assert.match(source, /filter\.noTags/);
@@ -587,11 +587,11 @@ test('tag filters: cases single-select; customers multi-select with selected tag
 
   assert.match(source, /const \[tagFilter, setTagFilter\] = useState\(''\);/);
   assert.match(source, /const tagBase = tagActive \? ordered\.filter\(item => String\(item\.tag \|\| ''\)\.trim\(\) === tagFilter\) : ordered;/);
-  assert.match(source, /h\(TagFilter, \{ tags: availableTags, selected: tagFilter \? \[tagFilter\] : \[\], onChange: \(next\) => setTagFilter\(next\[0\] \|\| ''\), counts: tagCounts, multi: false, t, inputId: 'lv-case-tag-filter' \}\)/);
+  assert.match(source, /h\(TagFilter, \{ tags: availableTags, selected: tagFilter \? \[tagFilter\] : \[\], onChange: \(next\) => setTagFilter\(next\[0\] \|\| ''\), counts: tagCounts, multi: false, t, inputId: 'lv-case-tag-filter', onDeleteTag \}\)/);
   assert.match(source, /const \[tagFilters, setTagFilters\] = useState\(\[\]\);/);
   assert.match(source, /customers\.forEach\(item => customerTags\(item\)\.forEach\(tag => \{ tagCounts\[tag\] = \(tagCounts\[tag\] \|\| 0\) \+ 1; \}\)\);/);
   assert.match(source, /const tagBase = tagActive \? ordered\.filter\(item => \{ const tags = customerTags\(item\); return tagFilters\.some\(tag => tags\.includes\(tag\)\); \}\) : ordered;/);
-  assert.match(source, /h\(TagFilter, \{ tags: availableTags, selected: tagFilters, onChange: setTagFilters, counts: tagCounts, multi: true, t, inputId: 'lv-customer-tag-filter' \}\)/);
+  assert.match(source, /h\(TagFilter, \{ tags: availableTags, selected: tagFilters, onChange: setTagFilters, counts: tagCounts, multi: true, t, inputId: 'lv-customer-tag-filter', onDeleteTag \}\)/);
   assert.match(source, /tagActive \? fill\(t\('filter\.results'\), \{ n: visible\.length \}\) : ''/);
   assert.match(source, /hint: tagActive \? t\('filter\.emptyHint'\) : \(searching \? null : t\('cases\.emptyHint'\)\)/);
   assert.match(source, /hint: tagActive \? t\('filter\.emptyHint'\) : \(searching \? null : t\('customers\.emptyHint'\)\)/);
@@ -605,8 +605,8 @@ test('tag filters: cases single-select; customers multi-select with selected tag
   assert.match(source, /"filter\.label":"標籤篩選"/);
   assert.match(source, /"filter\.all":"全部標籤"/);
   assert.match(source, /"filter\.all":"All tags"/);
-  assert.match(source, /"filter\.multiHint":"可多選；符合任一已選標籤"/);
-  assert.match(source, /"filter\.singleHint":"單選"/);
+  assert.match(source, /"filter\.multiHint":"可多選；符合任一已選標籤；垃圾桶可刪除標籤（會先確認）"/);
+  assert.match(source, /"filter\.singleHint":"單選；垃圾桶可刪除標籤（會先確認）"/);
   assert.match(source, /"filter\.empty":"沒有符合所選標籤的項目"/);
   assert.match(source, /"filter\.noTags":"還沒有標籤可篩選"/);
 });
@@ -623,7 +623,7 @@ test('case cards and linked cases list closed cases last; open cases sort by nea
   assert.match(source, /if \(aNext\.date !== bNext\.date\) return aNext\.date\.localeCompare\(bNext\.date\);/);
   assert.match(source, /function sortCasesByProximity\(cases, today\) \{\s*return cases\.slice\(\)\.sort\(\(a, b\) => compareCaseSchedule\(a, b, today, caseNextSchedule\)\);/);
   assert.match(source, /function linkedCaseMeta\(item, t, lang\) \{\s*if \(isClosed\(item\)\) return t\('customers\.closedCase'\);\s*const next = caseNextSchedule\(item\);/);
-  assert.match(source, /function CasesSection\(\{ cases, statusOrder, t, lang, today, onOpenCase, onHoldCase, onCreate \}\) \{\s*const ordered = sortCasesByProximity\(cases, today\);/);
+  assert.match(source, /function CasesSection\(\{ cases, statusOrder, t, lang, today, onOpenCase, onHoldCase, onCreate, onDeleteTag \}\) \{\s*const ordered = sortCasesByProximity\(cases, today\);/);
   assert.match(source, /const ordered = sortCasesByProximity\(cases \|\| \[\], today\);/);
   assert.match(source, /const orderedLinked = sortCasesByProximity\(linkedCases \|\| \[\], today\);/);
   assert.match(source, /h\('span', \{ className: 'lv-count-badge' \}, orderedLinked\.length\)/);
@@ -745,6 +745,92 @@ test('month calendar leads chips with customer name, shows title when space allo
   assert.match(source, /\.lv-event-more \{[^}]*min-height: 20px/);
   assert.match(source, /@media \(prefers-contrast: more\) \{[\s\S]*?\.lv-event \{ border: 1px solid var\(--lv-control-border\); \}/);
   assert.match(source, /@media \(max-width: 720px\) \{[\s\S]*?\.lv-month \.lv-day\.is-today \.lv-day-date \{ min-width: 32px; height: 32px; padding: 0;/);
+});
+test('tag selectors allow deleting an existing tag with a double-check confirmation', () => {
+  const source = readSource();
+  assert.match(source, /function TagDeleteConfirm\(\{ tag, t, busy, error, onCancel, onConfirm, idPrefix \}\)/);
+  assert.match(source, /role: 'alertdialog', 'aria-modal': 'false', 'aria-labelledby': titleId, 'aria-describedby': descId/);
+  assert.match(source, /fill\(t\('tags\.deleteTitle'\), \{ tag \}\)/);
+  assert.match(source, /t\('tags\.deleteDesc'\)/);
+  assert.match(source, /if \(event\.key === 'Escape'\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*if \(!busy\) onCancel\(\);/);
+  assert.match(source, /className: 'lv-btn-secondary lv-tag-confirm-btn', disabled: busy, onClick: onCancel/);
+  assert.match(source, /className: 'lv-btn-danger lv-tag-confirm-btn', disabled: busy, 'aria-busy': busy \? 'true' : undefined, onClick: onConfirm/);
+  assert.match(source, /busy \? t\('menu\.deleting'\) : t\('menu\.confirmDelete'\)/);
+  assert.match(source, /function useTagDelete\(onDeleteTag, t, onDeleted\) \{/);
+  assert.match(source, /function begin\(tag\) \{\s*targetRef\.current = tag;\s*setTarget\(tag\);/);
+  assert.match(source, /async function confirm\(\) \{\s*const tag = targetRef\.current;\s*if \(!tag \|\| busy \|\| !onDeleteTag\) return;/);
+  assert.match(source, /try \{ result = await onDeleteTag\(tag\); \}/);
+  assert.match(source, /if \(result && result\.ok\) \{\s*targetRef\.current = null;\s*setTarget\(null\);\s*setError\(''\);\s*if \(onDeleted\) onDeleted\(tag\);/);
+  assert.match(source, /setError\(result && result\.error \? result\.error : t\('error\.unknown'\)\);/);
+
+  assert.match(source, /function TagCombobox\(\{ tags, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError, onDeleteTag \}\)/);
+  assert.match(source, /function TagMultiCombobox\(\{ tags, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError, onDeleteTag \}\)/);
+  assert.match(source, /function TagFilter\(\{ tags, selected, onChange, counts, multi, t, inputId, onDeleteTag \}\)/);
+  assert.match(source, /if \(event\.key === 'Delete' && open && active >= 0 && options\[active\] && options\[active\]\.kind === 'tag' && onDeleteTag\)/);
+  assert.match(source, /if \(event\.key === 'Delete' && open && active >= 0 && options\[active\] && options\[active\]\.kind !== 'create' && existingTags\.includes\(options\[active\]\.value\) && onDeleteTag\)/);
+  assert.match(source, /if \(event\.key === 'Delete' && open && active >= 1 && options\[active\] && options\[active\]\.kind === 'tag' && onDeleteTag\)/);
+  assert.match(source, /const existingTags = Array\.isArray\(tags\) \? tags : \[\];/);
+  assert.match(source, /!isCreate && onDeleteTag && existingTags\.includes\(option\.value\) \? h\('button', \{/);
+
+  // TagCombobox: confirm panel replaces list; deleting the selected tag clears local value; blur guard.
+  const cbStart = source.indexOf('function TagCombobox(');
+  const cbEnd = source.indexOf('function TagMultiCombobox(', cbStart);
+  const cbSrc = source.slice(cbStart, cbEnd);
+  assert.match(cbSrc, /open \? \(del\.target\s*\? h\('div', \{ className: 'lv-combobox-list lv-tag-confirm-panel' \}, h\(TagDeleteConfirm, \{ tag: del\.target, t, busy: del\.busy, error: del\.error, onCancel: cancelDelete, onConfirm: del\.confirm, idPrefix: inputId \}\)\)/);
+  assert.match(cbSrc, /if \(\(value \|\| ''\) === tag\) onChange\(''\);/);
+  assert.match(cbSrc, /function handleBlur\(\) \{\s*if \(del\.ref\.current\) return;\s*commitTyped\(\);/);
+  assert.match(cbSrc, /className: 'lv-combobox-option-delete',\s*'aria-label': fill\(t\('tags\.deleteAction'\), \{ tag: option\.value \}\)/);
+  assert.match(cbSrc, /onClick: \(event\) => \{ event\.preventDefault\(\); event\.stopPropagation\(\); del\.begin\(option\.value\); \}/);
+  assert.match(cbSrc, /'aria-expanded': open && !del\.target \? 'true' : 'false'/);
+  assert.match(cbSrc, /'aria-controls': open && !del\.target \? listboxId : undefined/);
+
+  // TagMultiCombobox: only existing global tags get delete; removing selected after success; blur guard.
+  const multiStart = source.indexOf('function TagMultiCombobox(');
+  const multiEnd = source.indexOf('function NewCaseDialog(', multiStart);
+  const multiSrc = source.slice(multiStart, multiEnd);
+  assert.match(multiSrc, /const del = useTagDelete\(onDeleteTag, t, \(tag\) => \{\s*const next = selected\.filter\(item => item !== tag\);\s*if \(next\.length !== selected\.length\) setSelected\(next\);/);
+  assert.match(multiSrc, /function handleBlur\(\) \{\s*if \(del\.ref\.current\) return;/);
+  assert.match(multiSrc, /className: 'lv-combobox-option-delete',/);
+  assert.match(multiSrc, /!isCreate && onDeleteTag && existingTags\.includes\(option\.value\)/);
+
+  // TagFilter: delete button only on real tags; success clears that filter and closes; outside click cancels.
+  const filterStart = source.indexOf('function TagFilter(');
+  const filterEnd = source.indexOf('function PageTabs(', filterStart);
+  const filterSrc = source.slice(filterStart, filterEnd);
+  assert.match(filterSrc, /if \(selectedList\.includes\(tag\)\) onChange\(selectedList\.filter\(item => item !== tag\)\);\s*setOpen\(false\);/);
+  assert.match(filterSrc, /!isAll && onDeleteTag \? h\('button', \{\s*type: 'button', tabIndex: -1, className: 'lv-tag-filter-option-delete'/);
+  assert.match(filterSrc, /function closeMenu\(\) \{\s*del\.cancel\(\);/);
+  assert.match(filterSrc, /function handleOutside\(event\) \{\s*if \(wrapRef\.current && wrapRef\.current\.contains\(event\.target\)\) return;\s*del\.cancel\(\);/);
+  assert.match(filterSrc, /del\.target\s*\? h\(TagDeleteConfirm, \{ tag: del\.target, t, busy: del\.busy, error: del\.error, onCancel: cancelDelete, onConfirm: del\.confirm, idPrefix: inputId \}\)/);
+
+  // Workbench handler, wiring and notifications.
+  assert.match(source, /async function deleteTag\(tag\) \{/);
+  assert.match(source, /await postAction\(\{ action: 'deleteTag', tag \}, viewMonth \|\| month\)/);
+  assert.match(source, /setNotice\(\{ kind: 'success', text: fill\(t\('notice\.tagDeleted'\), \{ tag \}\), nonce: Date\.now\(\) \}\)/);
+  assert.match(source, /error\.code === 'tag-not-found' \? t\('tags\.notFound'\)/);
+  assert.match(source, /onDeleteTag: deleteTag/);
+  assert.match(source, /onCreate: \(\) => setNewCaseOpen\(true\),\s*onDeleteTag: deleteTag,/);
+  assert.match(source, /onCreate: \(\) => setNewCustomerOpen\(true\),\s*onDeleteTag: deleteTag,/);
+  assert.match(source, /onSave: saveCaseMeta, onDeleteTag: deleteTag/);
+  assert.match(source, /onBack: returnDayDate \? backToDay : undefined, onDeleteTag: deleteTag/);
+  assert.match(source, /onDeleteVisit: deleteCustomerVisit, onOpenCase: showCase, onDeleteTag: deleteTag/);
+
+  // CSS: delete affordances, 44px hit area, confirmation panel and buttons.
+  assert.match(source, /\.lv-combobox-option-side, \.lv-tag-filter-option-side \{ display: flex; align-items: center; gap: 2px; flex: none; \}/);
+  assert.match(source, /\.lv-combobox-option-delete, \.lv-tag-filter-option-delete \{[^}]*width: 32px; height: 32px/);
+  assert.match(source, /\.lv-combobox-option-delete::after, \.lv-tag-filter-option-delete::after \{ content: ''; position: absolute; inset: -6px; \}/);
+  assert.match(source, /\.lv-combobox-option-delete:hover, \.lv-tag-filter-option-delete:hover \{ background: var\(--lv-danger-soft\); color: var\(--lv-danger-text\); \}/);
+  assert.match(source, /\.lv-tag-confirm \{ display: flex; flex-direction: column; gap: 6px; padding: 4px; min-width: 0; \}/);
+  assert.match(source, /\.lv-tag-confirm-title \{[^}]*font-weight: var\(--lv-weight-semibold\)/);
+  assert.match(source, /\.lv-tag-confirm-btn \{ flex: 1 1 auto; min-height: var\(--lv-touch\); padding: 0 var\(--lv-space-3\); \}/);
+  assert.match(source, /"tags\.deleteAction":"刪除標籤「\{tag\}」"/);
+  assert.match(source, /"tags\.deleteTitle":"刪除標籤「\{tag\}」？"/);
+  assert.match(source, /"tags\.deleteDesc":"會從所有案件與客戶移除這個標籤；案件與客戶本身不會被刪除。"/);
+  assert.match(source, /"tags\.notFound":"找不到使用這個標籤的案件或客戶，請重新整理後再試。"/);
+  assert.match(source, /"notice\.tagDeleted":"已刪除標籤「\{tag\}」"/);
+  assert.match(source, /"tags\.hint":"[^"]*垃圾桶或 Delete 刪除[^"]*會先確認/);
+  assert.match(source, /"tags\.multiHint":"[^"]*垃圾桶或 Delete 刪除[^"]*會先確認/);
+  assert.match(source, /"filter\.multiHint":"可多選；符合任一已選標籤；垃圾桶可刪除標籤（會先確認）"/);
 });
 test('error feedback persists and can be retried', () => {
   const source = readSource();
