@@ -250,6 +250,8 @@
 4. **案件標題列（第二輪回饋，第四輪修正）**：`h2` 改為 `客戶名稱`＋1px 豎線（`aria-hidden`、`--lv-control-border`）＋`案件標題`（與卡片共用 `caseCardText(item).subtitle`；無副標時只顯示客戶）；不使用行程 `next`（下一步行動留在進度紀錄）。`lv-dialog-title--case` flex wrap，兩段皆 `min-width:0`／`overflow-wrap:anywhere`；沿用 T2 標題字級。
 5. **新增案件客戶 combobox（第二輪回饋）**：16px 輸入、44px 選項、`role=combobox`／`listbox`／`option`、`aria-expanded`／`aria-controls`／`aria-activedescendant`、`aria-invalid`／`aria-describedby`、鍵盤 ↑↓／Enter／Esc／Tab、點擊外部 settle、selected check、空狀態、焦點視覺沿用 `.lv-input:focus-visible`；Esc capture 對開啟中的 combobox 讓位；未新增 raw color，listbox 用 `--lv-raised`／`--lv-border-strong`／`--lv-accent-soft` 既有 token。
 6. **案件卡片（第三輪回饋）**：主標改為客戶名稱、副標為案件標題（舊 `客戶｜類型（險種）` 自動去客戶前綴；同名／空白退回舊類型＋險種或隱藏重複）；沿用既有 `.lv-case-name`（headline semibold）／`.lv-case-sub`（footnote text-2）與單行 ellipsis + `title` 屬性；無新增 raw color、無新增控制項尺寸。`aria-label` 同步改為主標＋副標；搜尋範圍擴至 `type`／`category`。
+7. **分類改名自動儲存（第五輪回饋）**：移除兩個 44px 按鈕；表單只剩 16px 輸入框 + sr-only label；blur 自動儲存、Enter 儲存、Esc 取消；錯誤仍 `role=alert`＋`aria-invalid`／`aria-describedby`＋聚焦；`aria-busy` 標示儲存中；不新增 raw color。
+8. **客戶分類 A–D（第五輪回饋）**：客戶卡片 pill 沿用 `.lv-status` 24px 高度與 caption 字級，新增 `lv-tier--a/b/c/d` 使用既有 semantic token（A success、B accent、C warning、D fill/text-2）；D 的 `text-2` on `fill` 已加入 ≥4.5 對比測試；編輯欄改原生 `select`（44px、A–D 完整標籤），不新增自訂元件；`title` 與 `aria-label` 帶完整分類說明。
 
 測試：vault **31/31**（新增 task category 與改名／合併／未分類／驗證）、client **7/7**（新增 tag、inline 改名、history 等寬與 grid、header 與 combobox static 斷言）。視覺／VoiceOver 仍未實測；請重新整理 DSH 頁面確認。
 

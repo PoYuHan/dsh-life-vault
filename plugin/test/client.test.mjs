@@ -117,6 +117,11 @@ test('HIG tokens keep text readable, touch targets 44px and typography on a ramp
   assert.match(css, /\.lv-dialog-title-sep \{[^}]*inline-size: 1px/);
   assert.match(css, /\.lv-combobox-list \{[^}]*position: absolute/);
   assert.match(css, /\.lv-combobox-option \{[^}]*min-height: var\(--lv-touch\)/);
+  assert.match(css, /\.lv-status\.lv-tier--a \{[^}]*--lv-success-soft/);
+  assert.match(css, /\.lv-status\.lv-tier--b \{[^}]*--lv-accent-soft/);
+  assert.match(css, /\.lv-status\.lv-tier--c \{[^}]*--lv-warning-soft/);
+  assert.match(css, /\.lv-status\.lv-tier--d \{[^}]*--lv-fill/);
+  assert.match(css, /\.lv-tier \{[^}]*min-inline-size: 28px/);
   assert.doesNotMatch(css, /\.lv-category-edit/);
   assert.match(css, /@media \(prefers-contrast: more\)/);
   assert.match(css, /--lv-control-border: var\(--dsw-alias-label-primary\)/);
@@ -204,6 +209,20 @@ test('navigation, dialogs and forms implement HIG interaction and accessibility'
   assert.match(source, /lv-history-action-btn--status lv-history-action-btn--undo/);
   assert.match(source, /lv-history-action-btn--status lv-history-action-btn--done/);
   assert.doesNotMatch(source, /t\('todo\.routine'\)/);
+  assert.match(source, /const CUSTOMER_TIERS = \['A', 'B', 'C', 'D'\]/);
+  assert.match(source, /function customerTier\(value\)/);
+  assert.match(source, /className: 'lv-status lv-tier lv-tier--' \+ tier\.toLowerCase\(\)/);
+  assert.match(source, /t\('customers\.tierLabel'\)/);
+  assert.match(source, /CUSTOMER_TIERS\.map\(code => h\('option', \{ key: code, value: code \}, customerTierLabel\(code, t\)\)\)/);
+  assert.match(source, /function customerTierLabel\(tier, t\)/);
+  assert.match(source, /status: customerTier\(customer \? customer\.status : 'C'\)/);
+  assert.match(source, /status: customerTier\(status\)/);
+  assert.doesNotMatch(source, /customers\.statusLabel/);
+  assert.match(source, /categorySkipBlurRef/);
+  assert.match(source, /onBlur: \(\) => \{\s*if \(categorySkipBlurRef\.current\)/);
+  assert.match(source, /commitCategoryRename\(false\)/);
+  assert.match(source, /commitCategoryRename\(true\)/);
+  assert.doesNotMatch(source, /renameCategorySave|renamingCategory|submitCategoryRename/);
 });
 
 test('routine editor preserves allDay and endRecur with native controls', () => {
@@ -254,6 +273,7 @@ test('derived text tokens meet WCAG contrast in light and dark', () => {
     const dangerSoft = over(t.error, 0.10, t.card);
     const successSoft = over(t.success, 0.12, t.card);
     const warningSoft = over(t.warn, 0.14, t.card);
+    const fill = over(t.label, 0.06, t.card);
     for (const [name, color] of Object.entries({ accentText, dangerText, successText, warningText })) {
       assert.ok(ratio(color, t.bg) >= 4.5, mode + ' ' + name + ' on bg: ' + ratio(color, t.bg).toFixed(2));
       assert.ok(ratio(color, t.card) >= 4.5, mode + ' ' + name + ' on card: ' + ratio(color, t.card).toFixed(2));
@@ -264,6 +284,7 @@ test('derived text tokens meet WCAG contrast in light and dark', () => {
     assert.ok(ratio(t.fg, accentText) >= 4.5, mode + ' today chip foreground on accent-text: ' + ratio(t.fg, accentText).toFixed(2));
     assert.ok(ratio(successText, successSoft) >= 4.5, mode + ' successText on success-soft: ' + ratio(successText, successSoft).toFixed(2));
     assert.ok(ratio(warningText, warningSoft) >= 4.5, mode + ' warningText on warning-soft: ' + ratio(warningText, warningSoft).toFixed(2));
+    assert.ok(ratio(t.secondary, fill) >= 4.5, mode + ' tier D text on fill: ' + ratio(t.secondary, fill).toFixed(2));
     assert.ok(ratio(text3, t.bg) >= 4.5, mode + ' tertiary text on bg: ' + ratio(text3, t.bg).toFixed(2));
     assert.ok(ratio(text3, t.card) >= 4.5, mode + ' tertiary text on card: ' + ratio(text3, t.card).toFixed(2));
     assert.ok(ratio(controlBorder, t.bg) >= 3, mode + ' control border on bg: ' + ratio(controlBorder, t.bg).toFixed(2));
