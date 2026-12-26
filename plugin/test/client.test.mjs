@@ -326,7 +326,7 @@ test('cards support 0.5s long-press options, edit/delete and tier/next-event lab
   assert.doesNotMatch(source, /最有機會成交|關係最遠|Most likely to close|Distant relationship/);
 });
 
-test('cases, customers and routines toggle between compact list views; todo list puts categories on one horizontal board', () => {
+test('cases, customers and routines toggle between compact list views; list rows use an underline hold; todo list is an Apple grouped inset list', () => {
   const source = readSource();
   assert.match(source, /function ViewToggle\(\{ view, onChange, t \}\)/);
   assert.match(source, /view\.listAria/);
@@ -355,17 +355,26 @@ test('cases, customers and routines toggle between compact list views; todo list
   assert.match(source, /const renderRoutineRow = \(routine, extraClass, key\) => \{/);
   assert.match(source, /const metaText = \[routineTimeLabel\(routine, t\), routineDateRangeText\(routine, t\), routineRepeatText\(routine, t, lang\)\]\.filter\(Boolean\)\.join\(' · '\)/);
   assert.match(source, /h\('span', \{ className: 'lv-list-main' \},\s*h\('span', \{ className: 'lv-list-title', title: routine\.title \}, routine\.title\),\s*h\('span', \{ className: 'lv-list-sub', title: metaText \}, metaText\)\)/);
-  assert.match(source, /className: isList \? 'lv-list-view lv-todo-list' : 'lv-todo-routines'/);
+  assert.match(source, /className: isList \? 'lv-list-view lv-todo-group-list' : 'lv-todo-routines'/);
+  assert.match(source, /h\('span', \{ className: 'lv-routine-icon', 'aria-hidden': 'true' \}, h\(Icon, \{ name: 'checklist', size: 18 \}\)\)/);
+  assert.equal((source.match(/holdVariant: 'line'/g) || []).length, 3);
   assert.match(source, /categories\.map\(category => \{/);
-  assert.match(source, /className: 'lv-todo-category'/);
+  assert.match(source, /className: 'lv-todo-category' \+ \(isList \? ' lv-todo-group' : ''\)/);
+  assert.match(source, /className: 'lv-todo-category-head' \+ \(isList \? ' lv-todo-group-head' : ''\)/);
   assert.match(source, /items\.map\(routine => renderRoutine\(routine, hitClass, routine\.id\)\)/);
   assert.match(source, /renderRoutine\(routine, 'lv-search-leaving', 'out-' \+ routine\.id\)/);
 
-  assert.match(source, /className: 'lv-todo-search-wrap' \+ \(isList \? ' lv-todo-board' : ''\)/);
-  assert.match(source, /role: isList \? 'region' : undefined, 'aria-label': isList \? t\('todos\.boardAria'\) : undefined/);
-  assert.match(source, /tabIndex: isList \? 0 : undefined, onKeyDown: isList \? handleBoardKey : undefined/);
-  assert.match(source, /function handleBoardKey\(event\) \{/);
-  assert.match(source, /board\.scrollBy\(\{ left: event\.key === 'ArrowRight' \? 320 : -320, behavior: prefersReducedMotion\(\) \? 'auto' : 'smooth' \}\)/);
+  assert.match(source, /className: 'lv-todo-search-wrap' \+ \(isList \? ' lv-todo-groups' : ''\)/);
+  assert.doesNotMatch(source, /lv-todo-board|handleBoardKey|todos\.boardAria|boardAria/);
+
+  assert.match(source, /function HoldCard\(\{ onHold, onClick, className, holdRadius = 17, holdVariant = 'ring', children, onKeyDown, \.\.\.rest \}\)/);
+  assert.match(source, /const lineHold = holdVariant === 'line';/);
+  assert.match(source, /h\('span', \{ className: 'lv-hold-line', 'aria-hidden': 'true' \}, h\('span', \{ className: 'lv-hold-line-fill' \}\)\)/);
+  assert.match(source, /\.lv-hold-line \{[^}]*position: absolute; left: var\(--lv-space-4\); right: var\(--lv-space-4\); bottom: 1px; height: 2px/);
+  assert.match(source, /\.lv-hold-line-fill \{[^}]*background: var\(--lv-accent\); transform-origin: left center; transform: scaleX\(0\)/);
+  assert.match(source, /\.lv-hold-card\.is-holding \.lv-hold-line \{ opacity: 1; \}/);
+  assert.match(source, /\.lv-hold-card\.is-holding \.lv-hold-line-fill \{ animation: lv-hold-line \.5s linear forwards; \}/);
+  assert.match(source, /@keyframes lv-hold-line \{ from \{ transform: scaleX\(0\); \} to \{ transform: scaleX\(1\); \} \}/);
 
   assert.match(source, /\.lv-view-toggle \{[^}]*flex: none/);
   assert.match(source, /\.lv-list-view \{[^}]*border-radius: var\(--lv-radius-l\)/);
@@ -379,16 +388,16 @@ test('cases, customers and routines toggle between compact list views; todo list
   assert.match(source, /\.lv-tag-chip \{[^}]*border-radius: 999px/);
   assert.match(source, /\.lv-case-meta-row \{[^}]*display: flex/);
   assert.match(source, /@media \(hover: hover\) \{\s*\.lv-list-row:hover \{ background: var\(--lv-surface-hover\); \}/);
-  assert.match(source, /\.lv-todo-board \{[^}]*display: flex; align-items: flex-start/);
-  assert.match(source, /\.lv-todo-board \{[^}]*overflow-x: auto; overflow-y: hidden/);
-  assert.match(source, /\.lv-todo-board \{[^}]*scroll-snap-type: x proximity/);
-  assert.match(source, /\.lv-todo-board > \.lv-todo-category \{[^}]*flex: 0 0 clamp\(280px, 30vw, 360px\); min-width: 0; margin-bottom: 0/);
-  assert.match(source, /\.lv-todo-board::-webkit-scrollbar \{ height: 12px; \}/);
-  assert.match(source, /\.lv-todo-board::-webkit-scrollbar-thumb \{[^}]*border-radius: 999px/);
-  assert.match(source, /\.lv-todo-board \{[^}]*scrollbar-width: thin; scrollbar-color: var\(--lv-border-strong\) var\(--lv-fill\);[^}]*\}/);
-  assert.match(source, /@media \(max-width: 720px\) \{\s*\.lv-todo-board \{ gap: var\(--lv-space-3\); \}/);
-  assert.match(source, /"todos\.boardAria":"代辦事項分類清單，可左右捲動"/);
-  assert.match(source, /"todos\.boardAria":"Categorized todo list, scroll horizontally"/);
+  assert.match(source, /\.lv-todo-groups \{[^}]*display: flex; flex-direction: column; gap: var\(--lv-space-6\); min-width: 0/);
+  assert.match(source, /\.lv-todo-group-head \{[^}]*display: flex; align-items: center; justify-content: space-between/);
+  assert.match(source, /\.lv-todo-group-head \.lv-todo-category-title \{[^}]*color: var\(--lv-text-2\); font-size: var\(--lv-font-footnote\)/);
+  assert.match(source, /\.lv-todo-group-list \{[^}]*border-color: var\(--lv-border\); box-shadow: var\(--lv-shadow-card\)/);
+  assert.match(source, /\.lv-todo-group-list \.lv-list-row \{ border-bottom: 0; \}/);
+  assert.match(source, /\.lv-todo-group-list \.lv-list-row:not\(:last-child\)::after \{[^}]*left: 64px; right: 0; bottom: 0; height: 1px; background: var\(--lv-divider\)/);
+  assert.match(source, /\.lv-routine-icon \{[^}]*width: 36px; height: 36px; border-radius: 50%; background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\)/);
+  assert.match(source, /@media \(max-width: 430px\) \{[\s\S]*?\.lv-todo-group-list \.lv-list-row:not\(:last-child\)::after \{ left: 52px; \}/);
+  assert.match(source, /@media \(max-width: 430px\) \{[\s\S]*?\.lv-routine-icon \{ width: 32px; height: 32px; \}/);
+  assert.doesNotMatch(source, /\.lv-todo-board/);
 });
 
 test('cases use a single free-text tag; customers use a multi-tag combobox; both share existing tags', () => {
