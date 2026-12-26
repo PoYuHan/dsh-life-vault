@@ -893,7 +893,7 @@ test('case numbers are optional, blank by default, and unique', async () => {
 });
 
 
-test('updateCaseMeta edits basic info in place and preserves details, events and history', async () => {
+test('updateCaseMeta edits title, customer and case number in place and preserves details, events and history', async () => {
   const dir = makeCopy();
   try {
     const store = makeStore(dir);
@@ -909,14 +909,13 @@ test('updateCaseMeta edits basic info in place and preserves details, events and
     );
     fs.writeFileSync(caseFile, markdown, 'utf8');
     const historyBefore = markdown.slice(markdown.indexOf('## 進度紀錄'));
+    const beforeWithExtra = store.snapshot().cases.find(item => item.id === id);
 
     const result = await store.updateCaseMeta({
       id,
       title: '  李小姐｜  癌症險規劃  ',
       customer: '王先生',
       caseNumber: '  CASE-42  ',
-      status: '待補件',
-      details: { 險種: ' 醫療險（實支實付） ', 保單號: 'P-123', 聯絡方式: '   ' },
     });
     const updated = result.cases.find(item => item.id === id);
     assert.equal(updated.id, id);
@@ -924,13 +923,8 @@ test('updateCaseMeta edits basic info in place and preserves details, events and
     assert.equal(updated.title, '李小姐｜ 癌症險規劃');
     assert.equal(updated.customer, '王先生');
     assert.equal(updated.caseNumber, 'CASE-42');
-    assert.equal(updated.status, '待補件');
-    assert.deepEqual(updated.details, [
-      { label: '險種', value: '醫療險（實支實付）' },
-      { label: '業務員', value: '小美' },
-      { label: '保單號', value: 'P-123' },
-      { label: '聯絡方式', value: '' },
-    ]);
+    assert.equal(updated.status, before.status);
+    assert.deepEqual(updated.details, beforeWithExtra.details);
     assert.deepEqual(updated.events, beforeEvents);
     assert.deepEqual(updated.history, beforeHistory);
     assert.ok(result.customers.find(customer => customer.name === '王先生').caseIds.includes(id));
@@ -942,10 +936,8 @@ test('updateCaseMeta edits basic info in place and preserves details, events and
     assert.match(markdown, /^# 李小姐｜ 癌症險規劃$/m);
     assert.match(markdown, /^案件編號: "CASE-42"$/m);
     assert.match(markdown, /^客戶: "王先生"$/m);
-    assert.match(markdown, /^狀態: "待補件"$/m);
-    assert.match(markdown, /## 基本資料\n- 險種：醫療險（實支實付）\n- 業務員：小美\n- 保單號：P-123\n- 聯絡方式：\n/);
-    assert.doesNotMatch(markdown, /聯絡方式： +$/m);
-    assert.doesNotMatch(markdown, /^events:/m);
+    assert.match(markdown, /^狀態: .+$/m);
+    assert.match(markdown, /- 業務員：小美\n- 保單號：申請編號 DEMO-0005（示範資料）/);
     assert.match(markdown, /> \*\*回覆核保照會：補家族病史說明\*\*　·　到期日：2026-12-29/);
     assert.match(markdown, /### 2026-12-22｜收到核保照會/);
     assert.equal(markdown.slice(markdown.indexOf('## 進度紀錄')), historyBefore);
@@ -955,17 +947,15 @@ test('updateCaseMeta edits basic info in place and preserves details, events and
     assert.equal(blank.cases.find(item => item.id === id).caseNumber, '');
     markdown = fs.readFileSync(caseFile, 'utf8');
     assert.match(markdown, /^案件編號: ""$/m);
-    assert.deepEqual(blank.cases.find(item => item.id === id).details, updated.details);
+    assert.deepEqual(blank.cases.find(item => item.id === id).details, beforeWithExtra.details);
 
-    blank = await store.updateCaseMeta({ id, 案件編號: 'CASE-43', 客戶: '陳小姐', 狀態: '待體檢' });
+    blank = await store.updateCaseMeta({ id, 案件編號: 'CASE-43', 客戶: '陳小姐', 標題: '癌症險追蹤' });
     const chineseKeys = blank.cases.find(item => item.id === id);
     assert.equal(chineseKeys.caseNumber, 'CASE-43');
     assert.equal(chineseKeys.customer, '陳小姐');
-    assert.equal(chineseKeys.status, '待體檢');
-    assert.equal(chineseKeys.title, '李小姐｜ 癌症險規劃');
+    assert.equal(chineseKeys.title, '癌症險追蹤');
   } finally { clean(dir); }
 });
-
 test('updateCaseMeta preserves an events array and linked history records', async () => {
   const dir = makeCopy();
   try {
@@ -980,18 +970,20 @@ test('updateCaseMeta preserves an events array and linked history records', asyn
     const historyBefore = before.history;
     assert.equal(before.events.length, 2);
 
-    snapshot = await store.updateCaseMeta({ id, title: '中繼資料測試（已改名）', details: { 險種: '醫療險' } });
+    snapshot = await store.updateCaseMeta({ id, title: '中繼資料測試（已改名）', caseNumber: 'EVT-1' });
     const after = snapshot.cases.find(item => item.id === id);
     assert.equal(after.title, '中繼資料測試（已改名）');
+    assert.equal(after.caseNumber, 'EVT-1');
     assert.deepEqual(after.events, before.events);
     assert.deepEqual(after.history, historyBefore);
+    assert.deepEqual(after.details, before.details);
     const markdown = fs.readFileSync(file, 'utf8');
     assert.ok(markdown.includes(eventsLine));
     assert.match(markdown, /^title: "中繼資料測試（已改名）"$/m);
-    assert.match(markdown, /## 基本資料\n- 保單號：\n- 聯絡方式：0912-000-002\n- 險種：醫療險\n/);
+    assert.match(markdown, /^# 中繼資料測試（已改名）$/m);
+    assert.match(markdown, /^案件編號: "EVT-1"$/m);
   } finally { clean(dir); }
 });
-
 test('updateCaseMeta validates input, case-number uniqueness and closed-case rules', async () => {
   const dir = makeCopy();
   try {
@@ -1007,95 +999,60 @@ test('updateCaseMeta validates input, case-number uniqueness and closed-case rul
     await rejectsCode(store.updateCaseMeta({ id, customer: '不存在' }), 'customer-not-found');
     await rejectsCode(store.updateCaseMeta({ id, customer: '  ' }), 'customer-required');
     await rejectsCode(store.updateCaseMeta({ id, caseNumber: 'x'.repeat(61) }), 'case-number-too-long');
-    await rejectsCode(store.updateCaseMeta({ id, status: '已結案' }), 'invalid-status');
-    await rejectsCode(store.updateCaseMeta({ id, status: 'x'.repeat(31) }), 'status-too-long');
-    await rejectsCode(store.updateCaseMeta({ id, status: '  ' }), 'bad-request');
-    await rejectsCode(store.updateCaseMeta({ id, details: { 險種: 'x'.repeat(201) } }), 'detail-too-long');
     await rejectsCode(store.updateCaseMeta({ id: '不存在', title: 'x' }), 'case-not-found');
     assert.equal(fs.readFileSync(file, 'utf8'), before);
 
     let snapshot = await store.updateCaseMeta({ id, caseNumber: 'UNIQ-1' });
     assert.equal(snapshot.cases.find(item => item.id === id).caseNumber, 'UNIQ-1');
     await rejectsCode(store.updateCaseMeta({ id: otherId, caseNumber: 'UNIQ-1' }), 'case-number-exists');
-    snapshot = await store.updateCaseMeta({ id, caseNumber: 'UNIQ-1', status: '待補件' });
+    snapshot = await store.updateCaseMeta({ id, caseNumber: 'UNIQ-1', title: '保留編號' });
     assert.equal(snapshot.cases.find(item => item.id === id).caseNumber, 'UNIQ-1');
-    assert.equal(snapshot.cases.find(item => item.id === id).status, '待補件');
+    assert.equal(snapshot.cases.find(item => item.id === id).title, '保留編號');
 
     const closedBefore = store.snapshot().cases.find(item => item.id === closedId);
-    await rejectsCode(store.updateCaseMeta({ id: closedId, status: '洽談中' }), 'case-closed');
-    assert.equal(store.snapshot().cases.find(item => item.id === closedId).status, '已結案');
     snapshot = await store.updateCaseMeta({
       id: closedId,
       title: '林太太｜理賠（住院醫療）結案',
-      status: '已結案',
-      details: { 保單號: 'CLOSED-1' },
+      caseNumber: 'CLOSED-1',
     });
     const closed = snapshot.cases.find(item => item.id === closedId);
     assert.equal(closed.closed, true);
     assert.equal(closed.status, '已結案');
     assert.equal(closed.title, '林太太｜理賠（住院醫療）結案');
-    assert.equal(closed.details.find(detail => detail.label === '保單號').value, 'CLOSED-1');
+    assert.equal(closed.caseNumber, 'CLOSED-1');
+    assert.deepEqual(closed.details, closedBefore.details);
+    assert.deepEqual(closed.events, closedBefore.events);
     assert.deepEqual(closed.history, closedBefore.history);
     const closedMarkdown = fs.readFileSync(path.join(dir, '案件', closedId + '.md'), 'utf8');
-    assert.match(closedMarkdown, /^狀態: "已結案"$/m);
+    assert.match(closedMarkdown, /^狀態: "?已結案"?$/m);
+    assert.match(closedMarkdown, /^案件編號: "CLOSED-1"$/m);
     assert.match(closedMarkdown, /> \[!success\] 已結案/);
   } finally { clean(dir); }
 });
-
-test('updateCaseMeta appends missing detail labels and inserts a missing 基本資料 section', async () => {
+test('deleteRoutine removes the master note and its linked overrides', async () => {
   const dir = makeCopy();
   try {
     const store = makeStore(dir);
-    const id = '新投保-張先生-儲蓄險';
-    const file = path.join(dir, '案件', id + '.md');
-    let text = fs.readFileSync(file, 'utf8');
-    text = text.replace(
-      '- 險種：六年期儲蓄險\n- 保單號：尚未送件（示範資料）\n- 聯絡方式：0912-000-003（示範資料）\n',
-      '- 險種：六年期儲蓄險\n- 業務員：小美\n',
-    );
-    fs.writeFileSync(file, text, 'utf8');
-    let snapshot = await store.updateCaseMeta({ id, details: { 聯絡方式: '0912-999-999', 險種: '十年期儲蓄險', 保單號: 'POL-7' } });
-    assert.equal(snapshot.cases.find(item => item.id === id).details.length, 4);
-    let markdown = fs.readFileSync(file, 'utf8');
-    assert.match(markdown, /## 基本資料\n- 險種：十年期儲蓄險\n- 業務員：小美\n- 保單號：POL-7\n- 聯絡方式：0912-999-999\n/);
-
-    const bareId = '無基本資料';
-    const bareFile = path.join(dir, '案件', bareId + '.md');
-    fs.writeFileSync(bareFile, [
-      '---',
-      'title: "無基本資料"',
-      '案件編號: ""',
-      '客戶: 陳小姐',
-      '狀態: 洽談中',
-      '下一步: 追蹤',
-      'due: 2026-12-25',
-      '---',
-      '',
-      '# 無基本資料',
-      '',
-      '> [!info] 下一步',
-      '> **追蹤**　·　到期日：2026-12-25',
-      '',
-      '## 進度紀錄',
-      '',
-      '### 2026-12-22｜建立案件',
-      '- 建立案件',
-      '',
-    ].join('\n'), 'utf8');
-    snapshot = await store.updateCaseMeta({ id: bareId, details: { 聯絡方式: 'LINE：test', 險種: '醫療險' } });
-    const bare = snapshot.cases.find(item => item.id === bareId);
-    assert.deepEqual(bare.details, [
-      { label: '險種', value: '醫療險' },
-      { label: '聯絡方式', value: 'LINE：test' },
-    ]);
-    markdown = fs.readFileSync(bareFile, 'utf8');
-    assert.match(markdown, /## 基本資料\n- 險種：醫療險\n- 聯絡方式：LINE：test\n\n## 進度紀錄/);
-    assert.ok(markdown.indexOf('## 基本資料') < markdown.indexOf('## 進度紀錄'));
-    assert.match(markdown, /> \*\*追蹤\*\*　·　到期日：2026-12-25/);
-    assert.match(markdown, /### 2026-12-22｜建立案件\n- 建立案件/);
+    const before = store.snapshot();
+    const master = before.routines.find(item => item.title === '晨會');
+    assert.ok(master);
+    const withOverride = await store.toggleTask({ id: 'r|2026-12-22|' + master.id, done: true });
+    const overrideFile = path.join(dir, withOverride.days.find(day => day.date === '2026-12-22').tasks.find(task => task.routineId === master.id).overrideFile);
+    assert.equal(fs.existsSync(overrideFile), true);
+    assert.equal(fs.existsSync(path.join(dir, '例行', master.file)), true);
+    const result = await store.deleteRoutine({ id: master.id });
+    assert.equal(result.routines.some(item => item.id === master.id), false);
+    assert.equal(result.routines.some(item => item.title === '晨會'), false);
+    assert.equal(fs.existsSync(path.join(dir, '例行', master.file)), false);
+    assert.equal(fs.existsSync(overrideFile), false);
+    const untouched = result.routines.find(item => item.title === '看今天要追的案件');
+    assert.ok(untouched);
+    assert.equal(fs.existsSync(path.join(dir, '例行', untouched.file)), true);
+    assert.equal(result.days.find(day => day.date === '2026-12-22').tasks.some(task => task.routineId === master.id), false);
+    await rejectsCode(store.deleteRoutine({ id: 'not-a-routine' }), 'task-not-found');
+    await rejectsCode(store.deleteRoutine({}), 'bad-request');
   } finally { clean(dir); }
 });
-
 test('deleteCase removes the case note and returns a snapshot without it', async () => {
   const dir = makeCopy();
   try {

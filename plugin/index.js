@@ -212,6 +212,11 @@ export function apply(ctx, config) {
             sendJson(res, 200, { ok: true, snapshot });
             return;
           }
+          if (body.action === 'deleteRoutine') {
+            const snapshot = await store.deleteRoutine(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
           if (body.action === 'deleteCaseEvent') {
             const snapshot = await store.deleteCaseEvent(body);
             sendJson(res, 200, { ok: true, snapshot });
