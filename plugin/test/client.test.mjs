@@ -145,7 +145,11 @@ test('HIG tokens keep text readable, touch targets 44px and typography on a ramp
   assert.match(css, /@media \(hover: hover\)/);
   assert.match(css, /:active/);
   assert.match(css, /env\(safe-area-inset/);
-  assert.doesNotMatch(css, /lv-day-fab|opacity: 0; pointer-events: none/);
+  assert.match(css, /\.lv-day-fab \{[^}]*width: 56px; height: 56px;[^}]*border-radius: 50%/);
+  assert.match(css, /\.lv-segmented-btn \{[^}]*min-height: var\(--lv-touch\)/);
+  assert.match(css, /\.lv-day-preview \{[^}]*border: 1\.5px dashed var\(--lv-accent\)/);
+  assert.match(css, /\.lv-day-sidepanel \{[^}]*flex: 0 0 400px/);
+  assert.match(css, /@media \(max-width: 900px\) \{[\s\S]*?\.lv-day-sidepanel \{ position: absolute; inset: 0; z-index: 7;/);
 });
 
 test('navigation, dialogs and forms implement HIG interaction and accessibility', () => {
@@ -160,7 +164,7 @@ test('navigation, dialogs and forms implement HIG interaction and accessibility'
   assert.match(source, /guard\.request\(onClose\)/);
   assert.match(source, /'aria-modal': 'true'/);
   assert.match(source, /setAttribute\('inert'/);
-  assert.match(source, /dayDialogDate && !addEvent && !editSelfEventId && !newCaseOpen && !newRoutineOpen/);
+  assert.match(source, /dayDialogDate && !editSelfEventId && !newCaseOpen && !newRoutineOpen/);
   assert.match(source, /onCloseRef/);
   assert.match(source, /prefersReducedMotion/);
   assert.match(source, /role: 'search'/);
@@ -184,7 +188,7 @@ test('navigation, dialogs and forms implement HIG interaction and accessibility'
   assert.match(source, /short \? null : h\('span', \{ className: 'lv-day-event-time'/);
   assert.match(source, /const toast = document\.querySelector\('\.lv-toast'\)/);
   assert.match(source, /historyErrorId/);
-  assert.match(source, /today: returnDayDate \|\| snapshot\.today/);
+  assert.match(source, /key: 'new-case', customers, tagOptions, t, lang, today: snapshot\.today,/);
   assert.match(source, /if \(event\.done\) return 'check'/);
   assert.match(source, /task\.kind === 'routine' \? h\('span', \{ className: 'lv-task-tag', title: task\.category \|\| t\('todos\.uncategorized'\) \}, task\.category \|\| t\('todos\.uncategorized'\)\)/);
   assert.match(source, /function TodosSection\(\{ routines, t, lang, today, onOpen, onHoldRoutine, onCreate, onRenameCategory \}\)/);
@@ -820,7 +824,7 @@ test('tag selectors allow deleting an existing tag with a double-check confirmat
   assert.match(source, /onCreate: \(\) => setNewCaseOpen\(true\),\s*onDeleteTag: deleteTag,/);
   assert.match(source, /onCreate: \(\) => setNewCustomerOpen\(true\),\s*onDeleteTag: deleteTag,/);
   assert.match(source, /onSave: saveCaseMeta, onDeleteTag: deleteTag/);
-  assert.match(source, /onBack: returnDayDate \? backToDay : undefined, onDeleteTag: deleteTag/);
+  assert.match(source, /onClose: closeNewCase, onSave: createCase, onDeleteTag: deleteTag,/);
   assert.match(source, /onDeleteVisit: deleteCustomerVisit, onOpenCase: showCase, onDeleteTag: deleteTag/);
 
   // CSS: delete affordances, 44px hit area, confirmation panel and buttons.
@@ -840,29 +844,62 @@ test('tag selectors allow deleting an existing tag with a double-check confirmat
   assert.match(source, /"tags\.multiHint":"[^"]*垃圾桶或 Delete 刪除[^"]*會先確認/);
   assert.match(source, /"filter\.multiHint":"可多選；符合任一已選標籤；垃圾桶可刪除標籤（會先確認）"/);
 });
-test('day dialog drops add-case, offers a three-way appointment, and supports drag-selecting a time range', () => {
+test('day dialog keeps the day open while a floating + opens a right-side add panel with live time preview', () => {
   const source = readSource();
   const dayStart = source.indexOf('function DayDialog(');
   const dayEnd = source.indexOf('function CalendarPage(', dayStart);
   const daySrc = source.slice(dayStart, dayEnd);
   assert.ok(dayStart >= 0 && dayEnd > dayStart);
   assert.doesNotMatch(source, /onCreateCase/);
+  assert.doesNotMatch(source, /onCreateEvent|onCreateRoutine/);
   assert.doesNotMatch(source, /function CasePickerDialog/);
   assert.doesNotMatch(source, /casePickerOpen/);
   assert.doesNotMatch(daySrc, /t\('cases\.add'\)/);
-  assert.match(daySrc, /function DayDialog\(\{ day, today, snapshot, t, lang, busyTaskId, onToggleTask, onOpenCase, onOpenCustomer, onOpenSelfEvent, onClose, onNavigateDay, onCreateEvent, onCreateRoutine \}\)/);
-  assert.match(daySrc, /className: 'lv-btn-primary lv-day-action', onClick: \(\) => onCreateEvent\(\)/);
-  assert.match(daySrc, /t\('picker\.addEvent'\)/);
-  assert.match(daySrc, /className: 'lv-btn-secondary lv-day-action', onClick: onCreateRoutine/);
-  assert.equal((daySrc.match(/className: 'lv-btn-(primary|secondary) lv-day-action'/g) || []).length, 2);
-  assert.match(daySrc, /onCreateEvent\(\{ allDay: false, startTime: formatMinute\(start\), endTime: formatMinute\(end\) \}\)/);
-  assert.match(daySrc, /function minuteFromPointer\(event\)/);
-  assert.match(daySrc, /function handleTrackPointerDown\(event\)/);
+  assert.doesNotMatch(daySrc, /lv-day-action/);
+  assert.doesNotMatch(daySrc, /day\.actionsAria/);
+  assert.match(daySrc, /function DayDialog\(\{ day, today, snapshot, t, lang, busyTaskId, onToggleTask, onOpenCase, onOpenCustomer, onOpenSelfEvent, onClose, onNavigateDay, onSaveEvent, onSaveRoutine, routineCategories \}\)/);
+  // Floating + button in the lower-right of the day agenda.
+  assert.match(daySrc, /const fab = !panelMode \? h\('button', \{\s*type: 'button', ref: fabRef, className: 'lv-day-fab'/);
+  assert.match(daySrc, /'aria-label': t\('day\.fabAria'\), title: t\('day\.fabAria'\)/);
+  assert.match(daySrc, /onClick: \(\) => openPanel\('event'\)/);
+  // Right-side panel: toggle group for new event / new to-do, reusing the existing forms embedded.
+  assert.match(daySrc, /className: 'lv-day-modal' \+ \(panelMode \? ' has-sidepanel' : ''\)/);
+  assert.match(daySrc, /h\('aside', \{ className: 'lv-day-sidepanel', ref: sidePanelRef, 'aria-label': t\('panel\.aria'\)/);
+  assert.match(daySrc, /className: 'lv-segmented', role: 'group', 'aria-label': t\('panel\.switchAria'\)/);
+  assert.match(daySrc, /'aria-pressed': panelMode === 'event' \? 'true' : 'false', onClick: \(\) => requestPanelMode\('event'\)/);
+  assert.match(daySrc, /'aria-pressed': panelMode === 'routine' \? 'true' : 'false', onClick: \(\) => requestPanelMode\('routine'\)/);
+  assert.match(daySrc, /h\(Icon, \{ name: 'plus', size: 14 \}\), t\('picker\.addEvent'\)/);
+  assert.match(daySrc, /h\(Icon, \{ name: 'check', size: 14 \}\), t\('todos\.add'\)/);
+  assert.match(daySrc, /function requestPanelMode\(mode\)/);
+  assert.match(daySrc, /const guard = panelGuardRef\.current;/);
+  assert.match(daySrc, /guard\.request\(run\)/);
+  assert.match(daySrc, /function requestPanelClose\(\)/);
+  assert.match(daySrc, /guard\.request\(closePanel\)/);
+  assert.match(daySrc, /function closePanel\(\)/);
+  assert.match(daySrc, /h\(AddEventDialog, \{[\s\S]{0,200}embedded: true, guardRef: panelGuardRef/);
+  assert.match(daySrc, /h\(RoutineDialog, \{[\s\S]{0,200}embedded: true, guardRef: panelGuardRef/);
+  assert.match(daySrc, /onSave: onSaveEvent,\s*onTimePreview: handleTimePreview,/);
+  assert.match(daySrc, /onSave: async \(payload\) => \{ const result = await onSaveRoutine\(payload\); if \(result && result\.ok\) closePanel\(\); return result; \},/);
+  assert.match(daySrc, /categories: Array\.isArray\(routineCategories\) \? routineCategories : \[\], t, lang, today: day\.date/);
+  assert.match(daySrc, /useDialogLifecycle\(panelRef, onClose, !panelMode\)/);
+  assert.match(daySrc, /const \[panelMode, setPanelMode\] = useState\(null\);/);
+  assert.match(daySrc, /const panelGuardRef = useRef\(null\);/);
+  // Preview block follows the form time and the day timeline scrolls to keep it visible.
+  assert.match(daySrc, /const \[preview, setPreview\] = useState\(null\);/);
+  assert.match(daySrc, /const handleTimePreview = useCallback\(\(next\) => \{/);
+  assert.match(daySrc, /className: 'lv-day-preview', ref: previewRef/);
+  assert.match(daySrc, /preview\.startTime \+ '–' \+ preview\.endTime/);
+  assert.match(daySrc, /const previewStartMin = preview && preview\.date === day\.date && preview\.allDay === false \? minutesFromTime\(preview\.startTime\) : null;/);
+  assert.match(daySrc, /if \(!panelMode \|\| !day \|\| !preview \|\| preview\.date !== day\.date \|\| preview\.allDay !== false\) return;/);
+  assert.match(daySrc, /scroller\.scrollTo\(\{ top: Math\.max\(0, target\), behavior: prefersReducedMotion\(\) \? 'auto' : 'smooth' \}\)/);
+  assert.match(daySrc, /const target = scroller\.scrollTop \+ \(bRect\.top - sRect\.top\) - Math\.max\(0, \(sRect\.height - bRect\.height\) \/ 2\);/);
+  assert.match(daySrc, /h\('div', \{ className: 'lv-day-scroll', ref: scrollRef \}, grid\)/);
+  // Drag-selecting time opens the same timeline form directly in the side panel.
+  assert.match(daySrc, /function handleTrackPointerDown\(event\) \{\s*if \(panelMode\) return;/);
+  assert.match(daySrc, /function handleTrackPointerUp\(event\)/);
+  assert.match(daySrc, /openPanel\('event', \{ allDay: false, startTime: formatMinute\(start\), endTime: formatMinute\(end\) \}\)/);
   assert.match(daySrc, /if \(event\.pointerType === 'touch'\) return;/);
   assert.match(daySrc, /typeof event\.currentTarget\.setPointerCapture === 'function'/);
-  assert.match(daySrc, /function handleTrackPointerMove\(event\)/);
-  assert.match(daySrc, /function handleTrackPointerUp\(event\)/);
-  assert.match(daySrc, /function handleTrackPointerCancel\(\)/);
   assert.match(daySrc, /onPointerDown: handleTrackPointerDown,\s*onPointerMove: handleTrackPointerMove,\s*onPointerUp: handleTrackPointerUp,\s*onPointerCancel: handleTrackPointerCancel,/);
   assert.match(daySrc, /className: 'lv-day-track lv-day-track--selectable'/);
   assert.match(daySrc, /className: 'lv-day-drag'/);
@@ -870,37 +907,67 @@ test('day dialog drops add-case, offers a three-way appointment, and supports dr
   assert.match(source, /\.lv-day-track--selectable \{ cursor: crosshair; touch-action: pan-y; user-select: none;/);
   assert.match(source, /\.lv-day-drag \{[^}]*z-index: 4;[^}]*background: var\(--lv-accent-soft\)/);
   assert.match(source, /\.lv-day-drag-hint \{[^}]*color: var\(--lv-text-2\)/);
-
+  // Embedded AddEventDialog keeps its three-way binding + single title and reports time changes.
   const addStart = source.indexOf('function AddEventDialog(');
   const addEnd = source.indexOf('function SelfEventDialog(', addStart);
   const addSrc = source.slice(addStart, addEnd);
   assert.ok(addStart >= 0 && addEnd > addStart);
+  assert.match(addSrc, /function AddEventDialog\(\{ customers, cases, t, lang, initial, onClose, onSave, embedded, guardRef, focusRootRef, onTimePreview \}\)/);
+  assert.match(addSrc, /useDialogLifecycle\(focusRootRef \|\| panelRef, \(\) => \(guard\.confirming \? guard\.keepEditing\(\) : guard\.request\(onClose\)\), true, !embedded\)/);
+  assert.match(addSrc, /if \(embedded\) \{\s*return h\('div', \{ className: 'lv-day-panel-form', ref: panelRef, tabIndex: -1, 'data-panel': 'event' \},\s*guard\.confirming \? h\(DiscardConfirm, \{ t, guard \}\) : null,\s*form\);/);
+  assert.match(addSrc, /if \(onTimePreview\) onTimePreview\(\{ date, allDay, startTime, endTime \}\)/);
+  assert.match(addSrc, /'data-autofocus': value === 'self' \? 'true' : undefined/);
   assert.match(addSrc, /const \[binding, setBinding\] = useState\('self'\);/);
   assert.match(addSrc, /bindingCard\('self', t\('event\.bindingSelf'\), t\('event\.bindingSelfDesc'\), 'user'\)/);
   assert.match(addSrc, /bindingCard\('customer', t\('event\.bindingCustomer'\), t\('event\.bindingCustomerDesc'\), 'users'\)/);
   assert.match(addSrc, /bindingCard\('case', t\('event\.bindingCase'\), t\('event\.bindingCaseDesc'\), 'briefcase'\)/);
-  assert.match(addSrc, /type: 'radio', name: 'lv-event-binding', value, checked: binding === value, onChange: \(\) => \{ setBinding\(value\); clearError\(\); \}/);
   assert.match(addSrc, /binding === 'customer' \? h\(CustomerCombobox,/);
-  assert.match(addSrc, /binding === 'case' \? h\('div', \{ className: 'lv-form-stack' \},/);
   assert.match(addSrc, /h\(CaseCombobox, \{/);
   assert.equal((addSrc.match(/t\('event\.titleLabel'\)/g) || []).length, 1);
-  assert.match(addSrc, /t\('event\.titleHint'\)/);
   assert.match(addSrc, /fill\(t\('event\.caseCustomer'\), \{ customer: customerName\(selectedCase\) \}\)/);
   assert.match(addSrc, /if \(binding === 'customer' && !customer\) \{ setError\(t\('event\.errorCustomer'\)\); setErrorField\('customer'\); return; \}/);
   assert.match(addSrc, /if \(binding === 'case' && !pickedCase\) \{ setError\(t\('event\.errorCase'\)\); setErrorField\('case'\); return; \}/);
-  assert.match(addSrc, /result = await onSave\(\{\s*binding, customerId: customer \? customer\.id : '', customerName: customer \? customer\.name : '',\s*caseId: pickedCase \? pickedCase\.id : '', title: cleanTitle, date, allDay,\s*startTime: allDay \? '' : startTime, endTime: allDay \? '' : endTime, note,/);
-  assert.match(source, /function CaseCombobox\(\{ cases, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError \}\)/);
-  assert.match(source, /h\(CaseCombobox, \{[^}]*inputId: 'lv-add-event-case'/);
-  assert.match(source, /function openAddEvent\(range\) \{/);
-  assert.match(source, /async function saveAddEvent\(payload\) \{/);
+  // Embedded RoutineDialog reports dirty/time state and shows discard confirmation inside the panel.
+  const routineStart = source.indexOf('function RoutineDialog(');
+  const routineEnd = source.indexOf('function CaseCard(', routineStart);
+  const routineSrc = source.slice(routineStart, routineEnd);
+  assert.match(routineSrc, /function RoutineDialog\(\{ routine, categories, t, lang, today, onClose, onSave, onBack, embedded, guardRef, focusRootRef, onTimePreview \}\)/);
+  assert.match(routineSrc, /useDialogLifecycle\(focusRootRef \|\| panelRef, \(\) => \(guard\.confirming \? guard\.keepEditing\(\) : guard\.request\(onClose\)\), true, !embedded\)/);
+  assert.match(routineSrc, /if \(embedded\) \{\s*return h\('div', \{ className: 'lv-day-panel-form', ref: panelRef, tabIndex: -1, 'data-panel': 'routine' \},\s*guard\.confirming \? h\(DiscardConfirm, \{ t, guard \}\) : null,\s*form\);/);
+  assert.match(routineSrc, /if \(onTimePreview\) onTimePreview\(\{ date: startRecur, allDay, startTime, endTime \}\)/);
+  // The panel itself is the focus trap root, so toggles/close stay keyboard reachable; header and backdrop actions respect the dirty guard.
+  assert.match(daySrc, /h\('aside', \{ className: 'lv-day-sidepanel', ref: sidePanelRef,/);
+  assert.match(daySrc, /embedded: true, guardRef: panelGuardRef, focusRootRef: sidePanelRef,/);
+  assert.match(daySrc, /function runWithPanelGuard\(action\)/);
+  assert.match(daySrc, /runWithPanelGuard\(\(\) => onNavigateDay\(today\)\)/);
+  assert.match(daySrc, /onClick: \(\) => runWithPanelGuard\(onClose\)/);
+  assert.match(daySrc, /onMouseDown: \(event\) => \{ if \(event\.target === event\.currentTarget\) runWithPanelGuard\(onClose\); \} /);
+  assert.match(source, /function useDialogLifecycle\(panelRef, onClose, active = true, lockScroll = true\)/);
+  // Workbench wiring: no modal add-event state; panel saves keep the day dialog open.
+  assert.match(source, /async function submitAddEvent\(payload\) \{/);
+  assert.doesNotMatch(source, /async function saveAddEvent\(payload\)/);
+  assert.doesNotMatch(source, /const \[addEvent, setAddEvent\] = useState\(null\);/);
+  assert.doesNotMatch(source, /addEvent \? h\(AddEventDialog/);
   assert.match(source, /action = 'addSelfEvent';/);
   assert.match(source, /action = 'addCustomerVisit';/);
   assert.match(source, /action = 'addCaseEvent';/);
   assert.match(source, /body = \{ id: payload\.customerId, date: payload\.date, title: payload\.title, note: payload\.note, allDay: payload\.allDay, startTime: payload\.startTime, endTime: payload\.endTime \};/);
   assert.match(source, /body = \{ id: payload\.caseId, next: payload\.title, due: payload\.date, allDay: payload\.allDay, startTime: payload\.startTime, endTime: payload\.endTime, note: payload\.note \};/);
-  assert.match(source, /onCreateEvent: \(range\) => openAddEvent\(range\),/);
-  assert.match(source, /const \[addEvent, setAddEvent\] = useState\(null\);/);
-  assert.match(source, /addEvent \? h\(AddEventDialog, \{ key: addEvent\.date \+ ':' \+ addEvent\.allDay \+ ':' \+ addEvent\.startTime, customers, cases, t, lang, initial: addEvent, onClose: closeAddEvent, onSave: saveAddEvent \}\) : null,/);
+  assert.match(source, /onSaveEvent: submitAddEvent,/);
+  assert.match(source, /onSaveRoutine: saveRoutine,/);
+  assert.match(source, /routineCategories,\s*onClose: \(\) => \{\s*setDayDialogDate\(null\); \},/);
+  // CSS: floating 56px +, 44px segmented toggles, right panel, preview frame, mobile overlay.
+  assert.match(source, /\.lv-day-main \{[^}]*position: relative;[^}]*flex-direction: column/);
+  assert.match(source, /\.lv-day-fab \{[^}]*position: absolute;[^}]*width: 56px; height: 56px;[^}]*border-radius: 50%/);
+  assert.match(source, /\.lv-day-modal\.has-sidepanel \{[^}]*flex-direction: row; width: min\(1260px, 100%\)/);
+  assert.match(source, /\.lv-day-sidepanel \{[^}]*flex: 0 0 400px; width: 400px/);
+  assert.match(source, /\.lv-segmented-btn \{[^}]*min-height: var\(--lv-touch\)/);
+  assert.match(source, /\.lv-day-preview \{[^}]*border: 1\.5px dashed var\(--lv-accent\); border-radius: var\(--lv-radius-s\); background: color-mix/);
+  assert.match(source, /@media \(max-width: 900px\) \{[\s\S]*?\.lv-day-sidepanel \{ position: absolute; inset: 0; z-index: 7;/);
+  assert.match(source, /"day\.fabAria":"新增行程或代辦事項"/);
+  assert.match(source, /"panel\.aria":"新增項目面板"/);
+  assert.match(source, /"panel\.switchAria":"切換新增行程或代辦事項"/);
+  assert.match(source, /"panel\.closeAria":"關閉新增面板"/);
 });
 
 test('selecting a start time defaults the end time to one hour later and rejects earlier end times', () => {
@@ -983,8 +1050,8 @@ test('customer visits get time ranges and self appointments open as editable per
   assert.match(source, /const \[editSelfEventId, setEditSelfEventId\] = useState\(null\);/);
   assert.match(source, /const editSelfEvent = editSelfEventId \? \(snapshot\.selfEvents \|\| \[\]\)\.find\(item => item\.id === editSelfEventId\) \|\| null : null;/);
   assert.match(source, /editSelfEvent \? h\(SelfEventDialog, \{ key: editSelfEvent\.id, event: editSelfEvent, t, lang, onClose: \(\) => setEditSelfEventId\(null\), onSave: saveSelfEvent, onDelete: deleteSelfEvent \}\) : null,/);
-  assert.match(source, /onOpenCustomer: \(id\) => \{ setDayDialogDate\(null\); setReturnDayDate\(null\); showCustomer\(id\); \},/);
-  assert.match(source, /onOpenSelfEvent: \(id\) => \{ setDayDialogDate\(null\); setReturnDayDate\(null\); setEditSelfEventId\(id\); \},/);
+  assert.match(source, /onOpenCustomer: \(id\) => \{ setDayDialogDate\(null\); showCustomer\(id\); \},/);
+  assert.match(source, /onOpenSelfEvent: \(id\) => \{ setDayDialogDate\(null\); setEditSelfEventId\(id\); \},/);
   assert.match(source, /\.lv-inline-confirm \{[^}]*border: 1px solid var\(--lv-danger-border\);[^}]*background: var\(--lv-danger-soft\)/);
   assert.match(source, /\.lv-form-actions--split \{ justify-content: flex-start; flex-wrap: wrap; \}/);
   assert.match(source, /\.lv-binding-card\.is-selected \{ border-color: var\(--lv-accent\); background: var\(--lv-accent-soft\); \}/);
