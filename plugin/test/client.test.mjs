@@ -180,7 +180,9 @@ test('navigation, dialogs and forms implement HIG interaction and accessibility'
   assert.doesNotMatch(source, /lv-icon-btn lv-category-edit/);
   assert.match(source, /className: 'lv-dialog-title lv-dialog-title--case'/);
   assert.match(source, /h\('span', \{ className: 'lv-dialog-title-sep', 'aria-hidden': 'true' \}\)/);
-  assert.match(source, /headerEventTitle/);
+  assert.match(source, /const heading = caseCardText\(item\);/);
+  assert.match(source, /className: 'lv-dialog-title-case'/);
+  assert.doesNotMatch(source, /headerEventTitle/);
   assert.match(source, /function caseCardText\(item\)/);
   assert.match(source, /function caseCardSubtitle\(item, customer\)/);
   assert.match(source, /raw\.indexOf\('｜'\) !== -1 && title\.sub/);

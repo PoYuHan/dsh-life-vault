@@ -351,7 +351,7 @@ window.__ModuleLoader__.load({
 .lv-dialog-eyebrow { display: flex; align-items: center; gap: var(--lv-space-1); margin: 0 0 var(--lv-space-2); color: var(--lv-text-2); font-size: var(--lv-font-caption); font-weight: var(--lv-weight-semibold); letter-spacing: .03em; }
 .lv-dialog-title { margin: 0; font-size: var(--lv-font-title-2); line-height: var(--lv-leading-title-2); font-weight: var(--lv-weight-semibold); letter-spacing: -.015em; overflow-wrap: anywhere; }
 .lv-dialog-title--case { display: flex; align-items: center; flex-wrap: wrap; column-gap: var(--lv-space-2); row-gap: 2px; }
-.lv-dialog-title-customer, .lv-dialog-title-event { min-width: 0; overflow-wrap: anywhere; }
+.lv-dialog-title-customer, .lv-dialog-title-case { min-width: 0; overflow-wrap: anywhere; }
 .lv-dialog-title-sep { flex: none; inline-size: 1px; block-size: 1.05em; border-radius: 1px; background: var(--lv-control-border); }
 .lv-dialog-desc { margin: var(--lv-space-2) 0 0; color: var(--lv-text-2); font-size: var(--lv-font-callout); line-height: var(--lv-leading-callout); }
 .lv-dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--lv-space-5); padding: var(--lv-space-5) var(--lv-space-6) var(--lv-space-8); }
@@ -2348,9 +2348,7 @@ select.lv-input { appearance: auto; }
       const activeEvent = events.find(event => !event.completed) || null;
       const selectedEvent = (occurrenceId && events.find(event => event.id === occurrenceId))
         || activeEvent || events[events.length - 1] || null;
-      const headerEventTitle = (selectedEvent && selectedEvent.next && selectedEvent.next !== '—' ? selectedEvent.next : '')
-        || (item.next && item.next !== '—' ? item.next : '')
-        || item.title || '—';
+      const heading = caseCardText(item);
       const initialTime = timeFieldsFrom(startingAdd ? { allDay: true, startTime: '09:00', endTime: '10:00' } : (selectedEvent || item));
       const [next, setNext] = useState(startingAdd ? '' : (selectedEvent && selectedEvent.next && selectedEvent.next !== '—' ? selectedEvent.next : ''));
       const [due, setDue] = useState(startingAdd ? today : ((selectedEvent && selectedEvent.due) || today));
@@ -2945,9 +2943,9 @@ select.lv-input { appearance: auto; }
           h('header', { className: 'lv-dialog-head' },
             h('p', { className: 'lv-dialog-eyebrow' }, h(Icon, { name: 'note', size: 14 }), t('dialog.eyebrow')),
             h('h2', { className: 'lv-dialog-title lv-dialog-title--case', id: 'lv-dialog-title' },
-              h('span', { className: 'lv-dialog-title-customer' }, customerName(item)),
-              h('span', { className: 'lv-dialog-title-sep', 'aria-hidden': 'true' }),
-              h('span', { className: 'lv-dialog-title-event' }, headerEventTitle))),
+              h('span', { className: 'lv-dialog-title-customer' }, heading.name),
+              heading.subtitle ? h('span', { className: 'lv-dialog-title-sep', 'aria-hidden': 'true' }) : null,
+              heading.subtitle ? h('span', { className: 'lv-dialog-title-case' }, heading.subtitle) : null)),
           h('div', { className: 'lv-dialog-body' },
             guard.confirming ? h(DiscardConfirm, { t, guard }) : null,
             closedBlock || actionBar,

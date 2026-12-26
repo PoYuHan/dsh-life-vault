@@ -247,7 +247,7 @@
 1. **今日代辦分類標籤**：`tasksForDate` 的 routine task 帶 `category`；行事曆右側 `.lv-task-tag` 改顯示實際 `分類`（例如「每日例行」），不再固定「例行」；label 12px text-2 on surface 對比 5.56（pass），移除未用 `todo.routine` key。
 2. **分類改名**：分類標題（`h3`）內新增 44px 標題按鈕；鉛筆 icon 預設 `opacity:0`，只在 hover／focus-visible／active 浮現（不再常駐圖示）；inline 表單使用 16px `.lv-input`、44px 按鈕、sr-only label、`aria-invalid`／`aria-describedby`、`role=alert`、錯誤 focus、Esc 取消、成功 focus 回新分類標題按鈕；錯誤文字用 danger-text on bg（light 7.48／dark 7.68，pass）；未引入新 modal；歷史紀錄「修改」按鈕同步改用鉛筆 icon。
 3. **進度紀錄操作列**：`.lv-history-row` 改 grid（1fr + auto；≤560px 單欄）；完成／設為未完成同為 9.25rem 等寬 44px 按鈕，`修改` 固定右欄；`.is-confirming` 才允許 wrap；≤360px 才允許 actions wrap。文字 ≥12px、對比沿用既有 text/semantic token；未新增 raw color。
-4. **案件標題列（第二輪回饋）**：`h2` 改為 `客戶名稱`＋1px 豎線（`aria-hidden`、`--lv-control-border`）＋`行程標題`；`lv-dialog-title--case` flex wrap，兩段皆 `min-width:0`／`overflow-wrap:anywhere`；沿用 T2 標題字級。
+4. **案件標題列（第二輪回饋，第四輪修正）**：`h2` 改為 `客戶名稱`＋1px 豎線（`aria-hidden`、`--lv-control-border`）＋`案件標題`（與卡片共用 `caseCardText(item).subtitle`；無副標時只顯示客戶）；不使用行程 `next`（下一步行動留在進度紀錄）。`lv-dialog-title--case` flex wrap，兩段皆 `min-width:0`／`overflow-wrap:anywhere`；沿用 T2 標題字級。
 5. **新增案件客戶 combobox（第二輪回饋）**：16px 輸入、44px 選項、`role=combobox`／`listbox`／`option`、`aria-expanded`／`aria-controls`／`aria-activedescendant`、`aria-invalid`／`aria-describedby`、鍵盤 ↑↓／Enter／Esc／Tab、點擊外部 settle、selected check、空狀態、焦點視覺沿用 `.lv-input:focus-visible`；Esc capture 對開啟中的 combobox 讓位；未新增 raw color，listbox 用 `--lv-raised`／`--lv-border-strong`／`--lv-accent-soft` 既有 token。
 6. **案件卡片（第三輪回饋）**：主標改為客戶名稱、副標為案件標題（舊 `客戶｜類型（險種）` 自動去客戶前綴；同名／空白退回舊類型＋險種或隱藏重複）；沿用既有 `.lv-case-name`（headline semibold）／`.lv-case-sub`（footnote text-2）與單行 ellipsis + `title` 屬性；無新增 raw color、無新增控制項尺寸。`aria-label` 同步改為主標＋副標；搜尋範圍擴至 `type`／`category`。
 
