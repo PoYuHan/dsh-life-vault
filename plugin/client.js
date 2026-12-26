@@ -429,6 +429,14 @@ window.__ModuleLoader__.load({
 .lv-visit-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--lv-space-2) var(--lv-space-3); margin-bottom: var(--lv-space-3); }
 .lv-visit-head .lv-mini-title { margin: 0; }
 .lv-visit-add { flex: none; }
+.lv-visit-section { min-width: 0; }
+.lv-visit-list { display: flex; flex-direction: column; gap: var(--lv-space-4); margin: 0; padding: 0; list-style: none; }
+.lv-visit-record { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lv-visit-record + .lv-visit-record { padding-top: var(--lv-space-4); border-top: 1px solid var(--lv-divider); }
+.lv-visit-date { margin: 0; color: var(--lv-text-2); font-size: var(--lv-font-footnote); line-height: var(--lv-leading-footnote); font-weight: var(--lv-weight-medium); font-variant-numeric: tabular-nums; }
+.lv-visit-title { margin: 0; color: var(--lv-text); font-size: var(--lv-font-body); font-weight: var(--lv-weight-semibold); line-height: var(--lv-leading-body); overflow-wrap: anywhere; }
+.lv-visit-body { display: flex; flex-direction: column; gap: 2px; margin-top: var(--lv-space-1); }
+.lv-visit-line { margin: 0; color: var(--lv-text-2); font-size: var(--lv-font-callout); line-height: var(--lv-leading-callout); overflow-wrap: anywhere; }
 .lv-multi-tags { display: flex; flex-wrap: wrap; gap: var(--lv-space-2); margin-bottom: var(--lv-space-2); }
 .lv-tag-selected { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 4px 0 var(--lv-space-3); border: 1px solid var(--lv-accent-border); border-radius: 999px; background: var(--lv-accent-soft); color: var(--lv-accent-text); font-size: var(--lv-font-footnote); font-weight: var(--lv-weight-medium); line-height: var(--lv-leading-footnote); }
 .lv-tag-selected-text { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1211,14 +1219,42 @@ select.lv-input { appearance: auto; }
       return t('customers.tierD');
     }
 
+    function caseNextSchedule(item) {
+      if (!item || isClosed(item)) return null;
+      const events = Array.isArray(item.events) ? item.events : [];
+      if (events.length) {
+        const next = events
+          .filter(event => !event.completed && event.due && isValidDate(event.due))
+          .sort((a, b) => a.due.localeCompare(b.due) || String(a.startTime || '').localeCompare(String(b.startTime || '')))[0];
+        return next ? { date: next.due, time: next.startTime || '' } : null;
+      }
+      if (item.due && !item.completed && isValidDate(item.due)) return { date: item.due, time: '' };
+      return null;
+    }
+    function caseTitleCompare(a, b) {
+      return String(a.title || '').localeCompare(String(b.title || ''), 'zh-Hant');
+    }
+    function compareCaseSchedule(a, b, today, scheduleOf) {
+      const aClosed = isClosed(a);
+      const bClosed = isClosed(b);
+      if (aClosed !== bClosed) return aClosed ? 1 : -1;
+      if (aClosed) return caseTitleCompare(a, b);
+      const aNext = scheduleOf(a);
+      const bNext = scheduleOf(b);
+      if (!aNext && !bNext) return caseTitleCompare(a, b);
+      if (!aNext) return 1;
+      if (!bNext) return -1;
+      const aDist = Math.abs(diffDays(today, aNext.date));
+      const bDist = Math.abs(diffDays(today, bNext.date));
+      if (aDist !== bDist) return aDist - bDist;
+      if (aNext.date !== bNext.date) return aNext.date.localeCompare(bNext.date);
+      if (aNext.time !== bNext.time) return String(aNext.time).localeCompare(String(bNext.time));
+      return caseTitleCompare(a, b);
+    }
     function linkedCaseMeta(item, t, lang) {
       if (isClosed(item)) return t('customers.closedCase');
-      const events = Array.isArray(item.events) ? item.events : [];
-      const next = events
-        .filter(event => !event.completed && event.due && isValidDate(event.due))
-        .sort((a, b) => a.due.localeCompare(b.due) || String(a.startTime || '').localeCompare(String(b.startTime || '')))[0];
-      if (next) return fill(t('customers.nextEvent'), { date: shortDate(next.due, lang) });
-      if (!events.length && item.due && !item.completed && isValidDate(item.due)) return fill(t('customers.nextEvent'), { date: shortDate(item.due, lang) });
+      const next = caseNextSchedule(item);
+      if (next) return fill(t('customers.nextEvent'), { date: shortDate(next.date, lang) });
       return t('customers.noNextEvent');
     }
     function caseCardSubtitle(item, customer) {
@@ -1256,19 +1292,8 @@ select.lv-input { appearance: auto; }
         return aDue.localeCompare(bDue) || String(a.title).localeCompare(String(b.title), 'zh-Hant');
       });
     }
-    function sortCasesByStatus(cases, statusOrder) {
-      const order = new Map((statusOrder || []).map((status, index) => [status, index]));
-      return cases.slice().sort((a, b) => {
-        const aClosed = isClosed(a);
-        const bClosed = isClosed(b);
-        if (aClosed !== bClosed) return aClosed ? 1 : -1;
-        const aOrder = order.has(a.status) ? order.get(a.status) : 9999;
-        const bOrder = order.has(b.status) ? order.get(b.status) : 9999;
-        if (aOrder !== bOrder) return aOrder - bOrder;
-        const aDue = a.due || '9999-99-99';
-        const bDue = b.due || '9999-99-99';
-        return aDue.localeCompare(bDue) || String(a.title).localeCompare(String(b.title), 'zh-Hant');
-      });
+    function sortCasesByProximity(cases, today) {
+      return cases.slice().sort((a, b) => compareCaseSchedule(a, b, today, caseNextSchedule));
     }
     function casesForCustomer(cases, customer) {
       if (!customer) return [];
@@ -2846,7 +2871,7 @@ select.lv-input { appearance: auto; }
     }
 
     function CasesSection({ cases, statusOrder, t, lang, today, onOpenCase, onHoldCase, onCreate }) {
-      const ordered = sortCasesByStatus(cases, statusOrder);
+      const ordered = sortCasesByProximity(cases, today);
       const [query, setQuery] = useState('');
       const [tagFilter, setTagFilter] = useState('');
       const [view, setView] = useState('cards');
@@ -3015,7 +3040,7 @@ select.lv-input { appearance: auto; }
     function CasePickerDialog({ cases, statusOrder, t, lang, today, onSelect, onClose }) {
       const panelRef = useRef(null);
       useDialogLifecycle(panelRef, onClose);
-      const ordered = sortCasesByStatus(cases || [], statusOrder);
+      const ordered = sortCasesByProximity(cases || [], today);
       const [query, setQuery] = useState('');
       const gridRef = useRef(null);
       const trimmed = query.trim();
@@ -4646,32 +4671,30 @@ select.lv-input { appearance: auto; }
           detailCell('tag', t('tags.label'), viewTags.length ? h('span', { className: 'lv-tag-chips' }, viewTags.map(tag => h('span', { key: tag, className: 'lv-tag-chip', title: tag }, tag))) : '—'),
           detailCell('notes', t('customers.notesLabel'), customer.notes || '—', 'lv-detail--wide lv-detail--notes'))) : null;
 
-      const visitsNode = customer ? h('section', { className: 'lv-history-section lv-visit-section', 'aria-labelledby': 'lv-customer-visits-title' },
+      const visitsNode = customer ? h('section', { className: 'lv-visit-section', 'aria-labelledby': 'lv-customer-visits-title' },
         h('div', { className: 'lv-visit-head' },
           h('h3', { className: 'lv-mini-title', id: 'lv-customer-visits-title' }, h(Icon, { name: 'clock', size: 14 }), t('customers.visitsTitle'),
             h('span', { className: 'lv-count-badge' }, visits.length)),
           h('button', { type: 'button', className: 'lv-btn-primary lv-visit-add', onClick: openVisit },
             h(Icon, { name: 'plus', size: 16 }), t('customers.addVisit'))),
         visits.length
-          ? h('ol', { className: 'lv-history-list' }, visits.map((visit, index) => {
+          ? h('ol', { className: 'lv-visit-list' }, visits.map((visit, index) => {
               const date = visit.date || '';
-              return h('li', { key: visit.id || ('visit-' + index), className: 'lv-history-item' },
-                h('div', { className: 'lv-history-date' },
-                  h('strong', null, date ? monthDay(date, lang) : '—'),
-                  h('span', null, date ? weekdayShort(date, lang) : '')),
-                h('div', { className: 'lv-history-main' },
-                  h('h4', { className: 'lv-history-title' }, visit.title || t('dialog.historyTitle')),
-                  visit.bullets && visit.bullets.length
-                    ? h('ul', { className: 'lv-history-bullets' }, visit.bullets.map((bullet, bulletIndex) => h('li', { key: bulletIndex }, bullet)))
-                    : null));
+              return h('li', { key: visit.id || ('visit-' + index), className: 'lv-visit-record' },
+                h('p', { className: 'lv-visit-date' }, date ? shortDate(date, lang) : '—'),
+                h('h4', { className: 'lv-visit-title' }, visit.title || t('dialog.historyTitle')),
+                visit.bullets && visit.bullets.length
+                  ? h('div', { className: 'lv-visit-body' }, visit.bullets.map((bullet, bulletIndex) => h('p', { key: bulletIndex, className: 'lv-visit-line' }, bullet)))
+                  : null);
             }))
           : h('p', { className: 'lv-history-empty' }, t('customers.visitsEmpty'))) : null;
 
+      const orderedLinked = sortCasesByProximity(linkedCases || [], today);
       const linked = customer ? h('section', { 'aria-labelledby': 'lv-linked-cases-title' },
         h('h3', { className: 'lv-mini-title', id: 'lv-linked-cases-title' }, h(Icon, { name: 'note', size: 14 }), t('customers.linkedTitle'),
-          h('span', { className: 'lv-count-badge' }, linkedCases.length)),
-        linkedCases.length
-          ? h('ul', { className: 'lv-linked-cases' }, linkedCases.map(item => h('li', { key: item.id },
+          h('span', { className: 'lv-count-badge' }, orderedLinked.length)),
+        orderedLinked.length
+          ? h('ul', { className: 'lv-linked-cases' }, orderedLinked.map(item => h('li', { key: item.id },
               h('button', { type: 'button', className: 'lv-linked-case', onClick: () => guard.request(() => onOpenCase(item.id)) },
                 h('span', { className: 'lv-linked-case-name' }, item.title),
                 h('span', { className: 'lv-linked-case-meta' }, linkedCaseMeta(item, t, lang))))))
