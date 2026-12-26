@@ -277,6 +277,56 @@ function readBasicDetails(body) {
   return details;
 }
 
+const KNOWN_DETAIL_LABELS = ['險種', '保單號', '聯絡方式'];
+
+/**
+ * Rewrite the 基本資料 bullets in place: known labels are updated where they
+ * already sit, missing ones are appended in canonical order, and unrelated
+ * bullets keep their content, position and ordering.
+ */
+function updateBasicDetailsBody(body, updates) {
+  const normalized = String(body).replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
+  const pending = new Map(updates);
+  const range = sectionRange(lines, '基本資料');
+  if (range) {
+    for (let i = range.start + 1; i < range.end; i++) {
+      const match = /^([ \t]*-[ \t]+)([^：]+?)[：](.*)$/.exec(lines[i]);
+      if (!match) continue;
+      const label = match[2].trim();
+      if (!pending.has(label)) continue;
+      lines[i] = match[1] + label + '：' + pending.get(label);
+      pending.delete(label);
+    }
+    if (pending.size) {
+      const appended = [];
+      for (const label of KNOWN_DETAIL_LABELS) {
+        if (!pending.has(label)) continue;
+        appended.push('- ' + label + '：' + pending.get(label));
+        pending.delete(label);
+      }
+      let insertAt = range.end;
+      while (insertAt > range.start + 1 && lines[insertAt - 1].trim() === '') insertAt--;
+      lines.splice(insertAt, 0, ...appended);
+    }
+    return lines.join('\n');
+  }
+  const block = ['## 基本資料'];
+  for (const label of KNOWN_DETAIL_LABELS) {
+    if (!pending.has(label)) continue;
+    block.push('- ' + label + '：' + pending.get(label));
+  }
+  if (block.length === 1) return normalized;
+  const progressAt = lines.findIndex(line => line.trim() === '## 進度紀錄');
+  if (progressAt >= 0) {
+    const before = lines.slice(0, progressAt);
+    while (before.length && before[before.length - 1].trim() === '') before.pop();
+    const after = lines.slice(progressAt);
+    return [...before, ...(before.length ? [''] : []), ...block, '', ...after].join('\n');
+  }
+  return normalized.replace(/\s+$/, '') + '\n\n' + block.join('\n') + '\n';
+}
+
 function hashString(value) {
   let hash = 5381;
   const text = String(value);
@@ -761,7 +811,6 @@ function readRoutines(root) {
         startTime: attribute(attrs, 'startTime'),
         endTime: attribute(attrs, 'endTime'),
         startRecur: attribute(attrs, 'startRecur'),
-        endRecur: attribute(attrs, 'endRecur'),
         startDate: attribute(attrs, 'startDate'),
         rrule: attribute(attrs, 'rrule'),
         fcrDaily: isTrue(attrs.fcrDaily),
@@ -912,7 +961,6 @@ function appliesOnDate(master, date) {
   const start = isValidDate(master.startRecur) ? master.startRecur : '1970-01-01';
   if (!master.repeat) return date === start && !master.skipDates.includes(date);
   if (date < start) return false;
-  if (isValidDate(master.endRecur) && date > master.endRecur) return false;
   if (master.skipDates.includes(date)) return false;
   if (!matchesRecurrencePattern(master, date)) return false;
   if (master.repeatCount > 0 && recurrenceOccurrenceCount(master, date) > master.repeatCount) return false;
@@ -1043,7 +1091,6 @@ function buildSnapshot(root, now, requestedMonth) {
       dayOfMonth: master.dayOfMonth,
       month: master.month,
       startRecur: master.startRecur,
-      endRecur: master.endRecur,
       skipDates: master.skipDates,
       isTask: master.isTask,
     })),
@@ -1087,6 +1134,28 @@ function replaceCompletedCallout(body, date) {
     '> [!success] 本次活動已完成',
     '> ' + date + ' 完成本次下一步，尚未安排下一次時間點。',
     '> 可從案件視窗選擇「輸入下一步」或「結案」。',
+  ];
+  if (start >= 0) {
+    let end = start + 1;
+    while (end < lines.length && lines[end].startsWith('>')) end++;
+    lines.splice(start, end - start, ...block);
+    return lines.join('\n');
+  }
+  const h1 = lines.findIndex(line => line.startsWith('# '));
+  if (h1 >= 0) {
+    lines.splice(h1 + 1, 0, '', ...block);
+    return lines.join('\n');
+  }
+  return block.join('\n') + '\n\n' + body;
+}
+
+function replaceEmptyCallout(body) {
+  const lines = body.split('\n');
+  const start = lines.findIndex(isActionCalloutStart);
+  const block = [
+    '> [!info] 下一步',
+    '> 尚未安排下一步。',
+    '> 可從案件視窗選擇「輸入下一步」。',
   ];
   if (start >= 0) {
     let end = start + 1;
@@ -1148,6 +1217,16 @@ function removeHistoryRecordByMarker(body, markerValue) {
   while (end < lines.length && !/^#{2,3}\s+/.test(lines[end])) end++;
   lines.splice(headingAt, end - headingAt);
   return lines.join('\n');
+}
+
+function removeHistoryRecordsByMarker(body, markerValue) {
+  let current = body;
+  for (let guard = 0; guard < 100; guard++) {
+    const next = removeHistoryRecordByMarker(current, markerValue);
+    if (next === current) return current;
+    current = next;
+  }
+  return current;
 }
 
 function replaceClosedCallout(body, date, note) {
@@ -1502,15 +1581,11 @@ function routineInput(root, body, existing, now) {
   if (!Number.isInteger(countRaw) || countRaw < 0 || countRaw > 999) {
     throw new VaultError('repeat-count-invalid', '重複次數必須是 1 到 999 的整數（留空表示不限）。');
   }
-  const endRecurRaw = body.endRecur === undefined ? (existing ? existing.endRecur : '') : String(body.endRecur || '').trim();
-  if (endRecurRaw && (!isValidDate(endRecurRaw) || endRecurRaw < startRecurRaw)) {
-    throw new VaultError('end-invalid', '結束日期必須有效且不早於開始日期。');
-  }
   return {
     title, category, allDay, startTime, endTime,
     repeat, repeatMode: repeat ? repeatMode : 'daily', fcrDaily, daysOfWeek, dayOfMonth, month,
     repeatInterval: intervalRaw, repeatCount: repeat ? countRaw : 1,
-    startRecur: startRecurRaw, endRecur: endRecurRaw,
+    startRecur: startRecurRaw,
   };
 }
 
@@ -1542,7 +1617,6 @@ function createRoutineSync(root, body, now) {
     if (data.repeatCount > 0) lines.push('repeatCount: ' + data.repeatCount);
   }
   lines.push('startRecur: ' + data.startRecur);
-  if (data.endRecur) lines.push('endRecur: ' + data.endRecur);
   lines.push('---', '', '# ' + data.title, '');
   fs.writeFileSync(path.join(directory, fileName), lines.join('\n'), 'utf8');
 }
@@ -1615,8 +1689,7 @@ function updateRoutineSync(root, body, now) {
       raw = setFrontmatterFields(raw, { daysOfWeek: data.daysOfWeek });
     }
   }
-  if (data.endRecur) raw = setFrontmatterFields(raw, { endRecur: data.endRecur });
-  else raw = removeFrontmatterField(raw, 'endRecur');
+  raw = removeFrontmatterField(raw, 'endRecur');
   const doc = parseFrontmatter(raw);
   let nextBody = doc.body;
   if (/^# .*$/m.test(nextBody)) nextBody = nextBody.replace(/^# .*$/m, '# ' + data.title);
@@ -1710,6 +1783,134 @@ export function createVaultStore(options = {}) {
     const noteLines = note.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean);
     const historyBody = updateEventHistoryRecord(newBody, target.id, [...noteLines, '下一步：' + next + '（' + due + '）']);
     if (historyBody !== null) newBody = historyBody;
+    raw = raw.slice(0, raw.length - updated.body.length) + newBody;
+    fs.writeFileSync(file, raw, 'utf8');
+    return buildSnapshot(root, clock(), body.month);
+  }
+
+  function updateCaseMetaSync(input) {
+    const body = input && typeof input === 'object' ? input : {};
+    const file = path.join(root, CASE_DIR, findCaseName(body.id));
+    const id = body.id;
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+    const original = parseFrontmatter(text);
+    const currentStatus = attribute(original.attrs, '狀態');
+    const pick = (english, chinese) => body[english] !== undefined ? body[english] : body[chinese];
+    const titleRaw = pick('title', '標題');
+    const customerRaw = pick('customer', '客戶');
+    const caseNumberRaw = pick('caseNumber', '案件編號');
+    const statusRaw = pick('status', '狀態');
+    const detailsRaw = pick('details', '基本資料');
+
+    let title;
+    if (titleRaw !== undefined) {
+      title = typeof titleRaw === 'string' ? titleRaw.trim().replace(/\s+/g, ' ') : '';
+      if (!title) throw new VaultError('title-required', '請填寫案件標題。');
+      if (title.length > 160) throw new VaultError('title-too-long', '案件標題最多 160 個字。');
+    }
+    let customer;
+    if (customerRaw !== undefined) {
+      customer = typeof customerRaw === 'string' ? customerRaw.trim() : '';
+      if (!customer) throw new VaultError('customer-required', '請選擇客戶。');
+      if (!readCustomers(root).some(item => item.name === customer)) {
+        throw new VaultError('customer-not-found', '找不到對應的客戶資料。');
+      }
+    }
+    let caseNumber;
+    if (caseNumberRaw !== undefined) {
+      caseNumber = typeof caseNumberRaw === 'string' ? caseNumberRaw.trim().replace(/\s+/g, ' ') : '';
+      if (caseNumber.length > 60) throw new VaultError('case-number-too-long', '案件編號最多 60 個字。');
+      if (caseNumber && readCases(root).some(item => item.id !== id && item.caseNumber === caseNumber)) {
+        throw new VaultError('case-number-exists', '案件編號已存在：' + caseNumber);
+      }
+    }
+    let status;
+    if (statusRaw !== undefined) {
+      status = typeof statusRaw === 'string' ? statusRaw.trim() : '';
+      if (!status) throw new VaultError('bad-request', '請選擇狀態。');
+      if (status.length > 30) throw new VaultError('status-too-long', '狀態最多 30 個字。');
+      if (currentStatus === '已結案') {
+        if (status !== '已結案') throw new VaultError('case-closed', '這件案件已結案，不能更改狀態。');
+      } else if (status === '已結案') {
+        throw new VaultError('invalid-status', '請使用結案按鈕來結案。');
+      }
+    }
+    const detailUpdates = [];
+    if (detailsRaw !== undefined && detailsRaw !== null) {
+      if (typeof detailsRaw !== 'object' || Array.isArray(detailsRaw)) {
+        throw new VaultError('bad-request', '基本資料格式不正確。');
+      }
+      for (const label of KNOWN_DETAIL_LABELS) {
+        if (!Object.prototype.hasOwnProperty.call(detailsRaw, label)) continue;
+        const rawValue = detailsRaw[label];
+        if (rawValue === undefined) continue;
+        if (typeof rawValue !== 'string') throw new VaultError('bad-request', label + '必須是文字。');
+        const value = rawValue.trim();
+        if (value.length > 200) throw new VaultError('detail-too-long', label + '最多 200 個字。');
+        detailUpdates.push([label, value]);
+      }
+    }
+
+    const entries = {};
+    if (title !== undefined) entries.title = title;
+    if (customer !== undefined) entries['客戶'] = customer;
+    if (caseNumber !== undefined) entries['案件編號'] = caseNumber;
+    if (status !== undefined) entries['狀態'] = status;
+    let raw = Object.keys(entries).length ? setFrontmatterFields(text, entries) : text;
+    const doc = parseFrontmatter(raw);
+    let nextBody = title !== undefined ? doc.body.replace(/^# .*$/m, () => '# ' + title) : doc.body;
+    if (detailUpdates.length) nextBody = updateBasicDetailsBody(nextBody, detailUpdates);
+    raw = raw.slice(0, raw.length - doc.body.length) + nextBody;
+    fs.writeFileSync(file, raw, 'utf8');
+    return buildSnapshot(root, clock(), body.month);
+  }
+
+  function deleteCaseSync(input) {
+    const body = input && typeof input === 'object' ? input : {};
+    const name = findCaseName(body.id);
+    fs.unlinkSync(path.join(root, CASE_DIR, name));
+    return buildSnapshot(root, clock(), body.month);
+  }
+
+  function deleteCustomerSync(input) {
+    const body = input && typeof input === 'object' ? input : {};
+    const id = typeof body.id === 'string' ? body.id : '';
+    const directory = path.join(root, CUSTOMER_DIR);
+    const fileName = listFiles(directory, '.md').find(file => file.slice(0, -3) === id);
+    if (!fileName) throw new VaultError('customer-not-found', '找不到這位客戶，請重新整理後再試。');
+    fs.unlinkSync(path.join(directory, fileName));
+    return buildSnapshot(root, clock(), body.month);
+  }
+
+  function deleteCaseEventSync(input) {
+    const body = input && typeof input === 'object' ? input : {};
+    const file = path.join(root, CASE_DIR, findCaseName(body.id));
+    const eventId = typeof body.eventId === 'string' ? body.eventId.trim() : '';
+    if (!eventId) throw new VaultError('bad-request', '缺少活動編號。');
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+    const original = parseFrontmatter(text);
+    if (attribute(original.attrs, '狀態') === '已結案') {
+      throw new VaultError('case-closed', '這件案件已結案，不能刪除活動。');
+    }
+    const events = parseCaseEvents(original.attrs);
+    if (!events.some(event => event.id === eventId)) {
+      throw new VaultError('event-not-found', '找不到這次活動，請重新整理後再試。');
+    }
+    const remaining = events.filter(event => event.id !== eventId);
+    let raw = syncLegacyEventFields(text, remaining);
+    const updated = parseFrontmatter(raw);
+    const active = sortActiveEvents(remaining);
+    const completed = remaining.filter(event => event.completed);
+    let newBody;
+    if (active.length) {
+      newBody = replaceNextCallout(updated.body, active[0].next, active[0].due);
+    } else if (completed.length) {
+      newBody = replaceCompletedCallout(updated.body, todayInTaipei(clock()));
+    } else {
+      newBody = replaceEmptyCallout(updated.body);
+    }
+    newBody = removeHistoryRecordsByMarker(newBody, eventId);
+    newBody = removeHistoryRecordsByMarker(newBody, eventId + ':complete');
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
     return buildSnapshot(root, clock(), body.month);
@@ -1964,6 +2165,10 @@ export function createVaultStore(options = {}) {
     root,
     snapshot,
     updateCase: input => enqueue(() => updateCaseSync(input)),
+    updateCaseMeta: input => enqueue(() => updateCaseMetaSync(input)),
+    deleteCase: input => enqueue(() => deleteCaseSync(input)),
+    deleteCustomer: input => enqueue(() => deleteCustomerSync(input)),
+    deleteCaseEvent: input => enqueue(() => deleteCaseEventSync(input)),
     addCaseEvent: input => enqueue(() => addCaseEventSync(input)),
     completeCase: input => enqueue(() => completeCaseSync(input)),
     uncompleteCase: input => enqueue(() => uncompleteCaseSync(input)),

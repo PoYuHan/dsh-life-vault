@@ -40,8 +40,8 @@
 
 ## 已驗證
 - `node --check`：`index.js`、`client.js`、`lib/vault.js` 全部通過（`npm test` 內建）。
-- `node test/vault.test.mjs`：32/32 pass，涵蓋月曆格、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/endRecur/repeatInterval、全天例行編輯保留 `allDay`、task 分類、分類改名／合併／驗證、案件編號（自動／選填／唯一／讀取）、案件更新與驗證。
-- `node test/client.test.mjs`：7/7 pass（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、allDay／endRecur、錯誤持久化與 retry）。
+- `node test/vault.test.mjs`：**42/42 pass**，涵蓋月曆格、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/repeatInterval、`endRecur` 已移除（舊欄位忽略、更新時刪除）、全天例行編輯保留 `allDay`、task 分類、分類改名／合併／驗證、案件編號（預設空白／選填／唯一／讀取）、案件更新與驗證、`updateCaseMeta`、`deleteCase`、`deleteCustomer`、`deleteCaseEvent`。
+- `node test/client.test.mjs`：**8/8 pass**（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、全天／重複勾選位置與無 `endRecur`、長按 0.5 秒＋抖動＋選單／編輯／刪除、tier 字母與下一行程、錯誤持久化與 retry）。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
@@ -84,7 +84,18 @@
 - 線框與互動：tabs 加 icon、tabpanel／aria-controls／roving／方向鍵；搜尋改 `role=search`＋`type=search`＋結果 live count；日檢視移除 Material FAB，改 toolbar 動作；sheet 單一化＋背景 inert＋scroll lock；月曆 roving 與窄版精簡格。
 - 資料安全：所有表單 dirty-close（放棄變更確認）、逐欄錯誤與 focus、錯誤 toast 持續＋Retry、代辦表單保留 `allDay` 並新增 `endRecur`、分類改原生 datalist。
 - 系統偏好：Reduce Motion（含 WAAPI）、Reduce Transparency、Increase Contrast、safe area、`dvh`。
-- 新增 `docs/APPLE_HIG_REVIEW.md`；HIG 重審時測試 30（vault）＋7（client／HIG 靜態守則），交付後新增分類改名與案件編號測試成 32＋7；詳見該文件與 commit。
+- 新增 `docs/APPLE_HIG_REVIEW.md`；HIG 重審時測試 30（vault）＋7（client／HIG 靜態守則），交付後新增分類改名、案件編號、長按選單與刪除編輯測試成 42＋8；詳見該文件與 commit。
+
+### 第九輪：卡片長按選單／刪除與修改、代辦表單調整、客戶關聯案件顯示（2026-12-26，同日）
+- **長按 0.5 秒卡片選單**：`HoldCard`（`CARD_HOLD_MS = 500`）套用案件卡片、客戶卡片、月曆事件 chip、當日行程 chip／時間軸案件事件；按住時整張卡片外框 SVG 進度環＋`lv-card-shake` 抖動，pointer 移動 >10px／離開／取消會中止；右鍵、鍵盤選單鍵或 Shift+F10 開啟同一選單（無障礙替代）；一般點擊維持原行為；長按後抑制同一 pointer 的 click、鍵盤 click（detail 0）不被抑制。
+- **選單**：`CardActionMenu`（`role=menu` / `menuitem`、44px 項目、方向鍵／Home／End／Tab／Esc、焦點返回觸發卡片、背景層阻擋誤觸、二次確認）。案件：修改／刪除；客戶：修改／刪除；行程：刪除。刪除中 busy、失敗顯示錯誤可重試；`useDialogLifecycle` 在選單開啟時讓出 Esc／Tab，避免同時關閉底下的當日行程視窗。
+- **案件基本資訊修改**：`EditCaseDialog`（客戶 combobox、標題、案件編號、狀態、險種／保單號／聯絡方式；已結案狀態唯讀、dirty-close、逐欄錯誤聚焦、儲存 Toast）。Host `updateCaseMeta` 同步 frontmatter、H1 標題與 `## 基本資料`（保留未知條目），不改 events／history／檔名；進行中案件不可直接改 `已結案`（`invalid-status`），已結案案件不可改狀態（`case-closed`）。
+- **刪除 API**：`deleteCase`（刪案件筆記）、`deleteCustomer`（只刪客戶筆記，案件保留）、`deleteCaseEvent`（移除 events、legacy 同步、callout 重算、移除 `lv-event` 與 `:complete` 歷史紀錄；剩餘完成行程用 completed callout；無行程用中性「尚未安排下一步」callout）。
+- **客戶關聯案件顯示**：`linkedCaseMeta()`：未結案顯示「下一個行程 {日期}」（無 due 顯示「尚未安排下一個行程」），已結案顯示「已結案」；不顯示 `洽談中` 等狀態文字。`狀態` 欄位仍用於結案／重開與 Base 狀態看板排序（保留）。
+- **客戶分類**：UI（`customers.tierA..D`）只顯示 A/B/C/D 字母，select／pill／title／aria 都不再帶說明文字。
+- **代辦事項表單**：移除「結束日期」與 `endRecur`（state、payload、驗證、frontmatter、snapshot、appliesOnDate）；「全天」「重複」勾選項移到原本結束日期位置（開始日期列右側）；儲存既有 routine 會移除舊 `endRecur`；`repeatCount` 保留。
+- **Obsidian**：正式 Vault 與 demo 指南同步更新（長按選單、關聯案件顯示、分類字母、代辦表單）；既有 routine 無 `endRecur`。正式 Vault 更新原檔備份於 `.tmp/vault-backup-20261226-ninth/`。
+- 測試：vault **42/42**（+10）、client **8/8**（+1）；HIG 分數（90.1%）仍為 R3 快照，未重跑。
 - 獨立重審：基線 60.2%（2 Blocker）→ R1 83.3%（殘留對比 Blocker）→ R2 定向 89.7% → **R3 最終 90.1%**（101 PASS／25 PARTIAL／0 FAIL／12 N/A；0 Blocker；D8 PASS；依 skill 門檻屬「符合 Apple HIG（程式／靜態規格層面）」）。補 D3 逐畫面規格＋D4 尺寸矩陣後估計 90.5–90.9%（未再獨立計分）。R2 後再補 compact 事件邊框、coarse 30 分鐘碰撞、fine 21 分鐘、setup mark 對比、fieldset focus、toast 關閉焦點 fallback。
 - logic-reviewer 另抓到 RoutineDialog `repeatCount` 空白被驗成 <1（會讓所有未填次數的既有例行無法儲存）、Routine 搜尋結果誤 aria-hidden、串接 modal 焦點與 dirty-close 漏網；均已修正並補回歸守則。
 - 安裝：2026-12-26 07:05 `plugin_manager install_bundle target=/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin` → `application: applied`；`list_plugins` row `include:dsh-life-vault-apple-hig` 為 enabled／active；`list_bundles` installed／enabled；profile package.json 與 node_modules link 已核對；與 `@local/dsh-life-vault`、`@local/dsh-life-vault-material-design` 並存（詳見 `APPLE_HIG_REVIEW.md` §9）。

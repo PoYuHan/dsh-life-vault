@@ -256,17 +256,70 @@ test('navigation, dialogs and forms implement HIG interaction and accessibility'
   assert.doesNotMatch(source, /renameCategorySave|renamingCategory|submitCategoryRename/);
 });
 
-test('routine editor preserves allDay and endRecur with native controls', () => {
+test('routine editor keeps allDay/repeat toggles where end date was and drops endRecur', () => {
   const source = readSource();
   assert.match(source, /allDay, startTime: allDay \? '' : startTime/);
-  assert.match(source, /endRecur/);
-  assert.match(source, /todos\.endDateLabel/);
+  assert.doesNotMatch(source, /endRecur/);
+  assert.match(source, /todos\.repeatToggle/);
+  assert.match(source, /className: 'lv-check-row lv-routine-toggles'/);
+  assert.match(source, /lv-routine-toggles[\s\S]{0,700}todos\.repeatToggle/);
+  assert.doesNotMatch(source, /todos\.endDateLabel|todos\.endDateHint|todos\.errorEnd/);
   assert.match(source, /h\('datalist'/);
   assert.match(source, /todos\.uncategorized/);
   const categorySelectStart = source.indexOf('function CategorySelect');
   const afterCategory = source.indexOf('\n    function ', categorySelectStart + 10);
   assert.ok(categorySelectStart >= 0 && afterCategory > categorySelectStart);
   assert.doesNotMatch(source.slice(categorySelectStart, afterCategory), /role: 'listbox'/);
+});
+
+test('cards support 0.5s long-press options, edit/delete and tier/next-event labels', () => {
+  const source = readSource();
+  assert.match(source, /const CARD_HOLD_MS = 500;/);
+  assert.match(source, /function HoldCard\(/);
+  assert.match(source, /onPointerDown: beginHold/);
+  assert.match(source, /onPointerMove: moveHold/);
+  assert.match(source, /Math\.hypot\(event\.clientX - startRef\.current\.x/);
+  assert.match(source, /className: 'lv-hold-card' \+ \(holding \? ' is-holding' : ''\)/);
+  assert.match(source, /className: 'lv-hold-ring lv-card-ring'/);
+  assert.match(source, /onContextMenu: handleContextMenu/);
+  assert.match(source, /event\.key === 'ContextMenu'/);
+  assert.match(source, /event\.shiftKey && event\.key === 'F10'/);
+  assert.match(source, /\.lv-hold-card\.is-holding \{ animation: lv-card-shake/);
+  assert.match(source, /\.lv-hold-card\.is-holding \.lv-hold-ring rect \{ animation: lv-hold-ring \.5s linear forwards/);
+  assert.match(source, /\.lv-card-menu \{[^}]*background: var\(--lv-bg\)/);
+  assert.match(source, /function CardActionMenu\(/);
+  assert.match(source, /role: 'menu'/);
+  assert.match(source, /role: 'menuitem'/);
+  assert.match(source, /onEdit: \(menu\) => \{ if \(menu\.kind === 'case'\) setEditCaseId\(menu\.item\.id\)/);
+  assert.match(source, /action: 'deleteCase', id: menu\.item\.id/);
+  assert.match(source, /action: 'deleteCustomer', id: menu\.item\.id/);
+  assert.match(source, /action: 'deleteCaseEvent', id: menu\.item\.id, eventId: menu\.event\.id/);
+  assert.match(source, /else if \(menu\.kind === 'customer'\) setOpenCustomerId\(menu\.item\.id\)/);
+  assert.match(source, /action: 'updateCaseMeta'/);
+  assert.match(source, /function EditCaseDialog\(/);
+  assert.match(source, /cases\.editTitle/);
+  assert.match(source, /statusChoices\.map\(choice => h\('option'/);
+  assert.match(source, /disabled: closed \|\| busy/);
+  assert.match(source, /cases\.closedStatusHint/);
+  assert.match(source, /details: \{ 險種: plan\.trim\(\)/);
+  assert.match(source, /cases\.planLabel/);
+  assert.match(source, /cases\.policyLabel/);
+  assert.match(source, /cases\.contactLabel/);
+  assert.match(source, /h\(HoldCard, \{[\s\S]{0,700}onHold: onHold && !leaving \? \(point\) => onHold\(item, point\) : undefined/);
+  assert.match(source, /onHoldCase: openCaseMenu/);
+  assert.match(source, /onHoldCustomer: openCustomerMenu/);
+  assert.match(source, /onHoldEvent: openEventMenu/);
+  assert.match(source, /onHoldEvent: openEventMenu,/);
+  assert.match(source, /function linkedCaseMeta\(item, t, lang\)/);
+  assert.match(source, /customers\.nextEvent/);
+  assert.match(source, /customers\.closedCase/);
+  assert.match(source, /customers\.noNextEvent/);
+  assert.doesNotMatch(source, /\(item\.status \|\| '—'\) \+ ' · '/);
+  assert.match(source, /"customers\.tierA":"A"/);
+  assert.match(source, /"customers\.tierB":"B"/);
+  assert.match(source, /"customers\.tierC":"C"/);
+  assert.match(source, /"customers\.tierD":"D"/);
+  assert.doesNotMatch(source, /最有機會成交|關係最遠|Most likely to close|Distant relationship/);
 });
 
 test('error feedback persists and can be retried', () => {

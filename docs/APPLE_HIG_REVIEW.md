@@ -11,7 +11,7 @@
 - 以現行 HIG（Liquid Glass 世代、iOS 26 基準）與其 Web/非 Apple fallback 原則評估；DSH 桌面與窄版 Web 皆需可用。
 - 不新增第三方字體、圖示庫或 UI 套件；沿用 DSH 的 React、`--dsw-alias-*` token 與 `--dsw-font-family`。不打包 SF Pro／SF Symbols。
 - 保留原本功能與資料格式：月曆、當日行程、案件完成／結案／重開、客戶、例行代辦、Obsidian Markdown 寫回與 Host API。此次不改後端資料格式。
-- 範圍外：RTL、多語系（僅 zh/en）、完整 Base 查詢、`repeatOn`／`rrule COUNT`、刪除案件／客戶、編輯每日自由筆記。
+- 範圍外：RTL、多語系（僅 zh/en）、完整 Base 查詢、`repeatOn`／`rrule COUNT`、編輯每日自由筆記。（刪除案件／客戶於第九輪加入。）
 
 ## 2. 平台策略與替代方案
 
@@ -193,7 +193,7 @@
 
 ### 5.4 最終定向複查（R3；2026-12-26 00:23 版）與交付判定
 
-`hig-reauditor` 最後一次 targeted 複查（`client.js` 3746 行，含改名與最後 Minor；`npm test` 當時 vault 30/30＋client 7/7，交付後 vault 32/32）：
+`hig-reauditor` 最後一次 targeted 複查（`client.js` 3746 行，含改名與最後 Minor；`npm test` 當時 vault 30/30＋client 7/7，交付後 vault 42/42）：
 
 - **原 3 個 FAIL（C5／T11／A2）與 B1 維持閉合；B2 前次已解；0 Blocker；無新 FAIL。**
 - 最後修正均核對：compact 事件框已移除（`border: 0`）；coarse 碰撞 30 分鐘與 44px 一致；`.lv-setup-mark` 改 accent-text＋foreground（5.79／9.63）；每週 fieldset `tabIndex:-1`；success toast unmount 焦點 fallback；`dialogFocusReturn` 保留；改名後 client id／NS／PANEL_ID／API、index ROUTE、package、patch、tests 全部一致（HIG CSS/JS 未改動）。
@@ -255,8 +255,10 @@
 9. **分類改名長按 0.5 秒＋整圈外框環（第六輪回饋，後續調整）**：Apple HIG Context menus 只描述 touch and hold，未規定秒數；UIKit `UILongPressGestureRecognizer.minimumPressDuration` 預設 0.5 秒。初版 1 秒＋底部條；回饋後改 0.5 秒（`CATEGORY_HOLD_MS = 500`），並用 SVG `rect`（`pathLength=100`、`stroke-dasharray:100`、`stroke-dashoffset:100→0`、`.5s linear`）沿整個按鈕外框（inset -3px、`--lv-accent` 2px）跑一圈取代底部條；`stroke` 屬非文字圖形，與 accent 沿用既有 token。按住 0.5 秒才進編輯；pointerdown 起 timer，pointerup／leave／cancel／移動 >10px 取消；`.is-pressing` 顯示鉛筆與環；快速點擊不觸發；鍵盤 Enter／Space 與 AT click（`detail === 0`）立即進入作無障礙替代；`touch-action: manipulation`、`user-select:none`、`-webkit-touch-callout:none`；工具提示說明按住 0.5 秒。
 10. **案件編號與 Obsidian 對接（第七輪，第八輪調整）**：新增可選 frontmatter `案件編號`（第八輪改為**預設空白、不自動產生**，移除 `suggestedCaseNumber`）；表單 16px 輸入 + `lv-field-hint`（非控制項、text-2）；卡片副標下 `#案件編號` caption、tabular-nums（12px text-2 on surface 對比 5.56）；dialog 基本資料列顯示；搜尋與 aria 納入；重複／>60 字錯誤聚焦欄位；無新增控件尺寸／raw color。Obsidian 端（正式＋demo）範本、Base、使用說明對齊 Apple HIG Plugin；既有客戶非 A–D `狀態`→`C`（3 筆）、`分類: 例行`→`每日例行`（5 筆），備份 `.tmp/vault-backup-20261226/`。
 11. **移除未使用屬性（第八輪）**：案件 `類型`／`tags`、客戶 `title`／`tags` 從 Plugin 寫入、解析、UI、Base、範本、既有正式＋demo 筆記全部移除；所有案件補 `案件編號: ""`；案件 `狀態`、`下一步`/`due`/`events` 與例行欄位保留（Plugin／Full Calendar 使用）；清理前備份 `.tmp/vault-backup-20261226-cleanup/`。UI 無新增控制項；案件卡片 claim 頭像改由標題含「理賠」判斷。
+12. **卡片長按 0.5 秒選單＋抖動回饋（第九輪回饋）**：案件／客戶／行事曆案件行程卡片以 `HoldCard` 實作 0.5 秒長按（`CARD_HOLD_MS = 500`，對齊 UIKit long-press 預設 0.5s）；按住時卡片外框 SVG 進度環（`pathLength: 100`、accent 2px）＋左右抖動 `lv-card-shake`（±1.4px／±0.35deg、0.1s alternate），pointer 移動 >10px／離開／取消會中止；右鍵、鍵盤選單鍵、Shift+F10 為無障礙替代，`title` 提示「按住 0.5 秒或按右鍵開啟選項」。選單 `CardActionMenu` 為固定定位 popover（z-index 9700，高於 dialog overlay、低於 toast／skip link），`role=menu`／`role=menuitem`、44px 項目、方向鍵／Home／End／Tab／Esc、開啟聚焦第一項、確認時聚焦「取消」、關閉返回觸發卡片或 dialog；背景透明層阻擋誤觸；刪除前二次確認（destructive danger 樣式），失敗留在選單顯示 `role=alert` 可重試；選單開啟時 `useDialogLifecycle` 讓出 Esc／Tab，避免關掉底下的當日行程 modal。reduced motion 下抖動與環動畫由全域規則停用。
+13. **案件修改／刪除、客戶刪除、行程刪除、代辦表單與關聯案件（第九輪回饋）**：`EditCaseDialog` 用 16px `.lv-input`／44px、CustomerCombobox、狀態 select（已結案 disabled＋hint、進行中不可直接選已結案）、險種／保單號／聯絡方式 fieldset、dirty-close、逐欄錯誤聚焦；`updateCaseMeta` 同步 frontmatter／H1／`## 基本資料`、保留 events／history／未知條目、不改檔名。`deleteCase`／`deleteCustomer`／`deleteCaseEvent` 皆有二次確認；刪除客戶提示關聯案件數且不 cascade；刪除行程重算 legacy／callout（保留 completed callout 或中性「尚未安排下一步」）並移除對應歷史紀錄。客戶分類 UI 只顯示 A/B/C/D 字母（select／pill／title／aria）；客戶視窗關聯案件未結案顯示「下一個行程 {日期}」、無行程顯示「尚未安排下一個行程」、已結案顯示「已結案」，不顯示狀態文字（`狀態` 欄位仍保留給結案／重開與 Base 排序）。`RoutineDialog` 移除結束日期與 `endRecur`，將「全天」「重複」兩個 44px 勾選項移到開始日期右側（原結束日期位置）；後端同步移除 `endRecur` 並在更新時清除舊欄位。
 
-測試：vault **32/32**（新增 task category、改名／合併／驗證、案件編號預設空白／自訂／唯一／讀取、未使用屬性移除）、client **7/7**（新增 tag、inline 改名、history 等寬與 grid、header、combobox、tier、hold、case number static 斷言）。視覺／VoiceOver 仍未實測；請重新整理 DSH 頁面確認。
+測試：vault **42/42**（新增 task category、改名／合併／驗證、案件編號預設空白／自訂／唯一／讀取、未使用屬性移除、`updateCaseMeta` 基本資訊／H1／details／驗證、`deleteCase`、`deleteCustomer`、`deleteCaseEvent` 多行程／歷史／callout、`endRecur` 忽略與移除）、client **8/8**（新增 tag、inline 改名、history 等寬與 grid、header、combobox、tier、hold、case number、長按選單／抖動／編輯／刪除／tier 字母／下一行程 static 斷言）。視覺／VoiceOver 仍未實測；請重新整理 DSH 頁面確認。
 
 
 ## 6. 色彩與對比推導（DSH 0.3.0-rc.4 token 參考值）
@@ -283,8 +285,8 @@
 ### 已執行
 
 - `node --check`：`plugin/index.js`、`plugin/client.js`、`plugin/lib/vault.js` 通過（`npm test` 內建）。
-- `node test/vault.test.mjs`：32/32 pass（R3 時 30/30；交付後新增 task category 與分類改名／合併／驗證 1 項、案件編號 1 項）；含 editing all-day routine 保留 `allDay`／`endRecur`。
-- `node test/client.test.mjs`：7/7 pass；註冊、locale key parity、無 literal color、HIG token 守則、tabs／dialog／inert／dirty-close、routine 欄位、錯誤持久化、light/dark WCAG 對比。
+- `node test/vault.test.mjs`：42/42 pass（R3 時 30/30；交付後新增 task category、分類改名／合併、案件編號、未使用屬性、第九輪 `updateCaseMeta`／三種刪除／`endRecur` 移除等 12 項）；含 editing all-day routine 保留 `allDay`（`endRecur` 已移除並測試忽略／清除）。
+- `node test/client.test.mjs`：8/8 pass；註冊、locale key parity、無 literal color、HIG token 守則、tabs／dialog／inert／dirty-close、routine 欄位與無 `endRecur`、長按 0.5 秒選單／抖動／編輯／刪除／tier 字母／關聯案件顯示、錯誤持久化、light/dark WCAG 對比。
 - 靜態 token 檢查：所有 `var(--*)` 在 DSH theme CSS 或本檔有定義（missing = 0）。
 - 靜態 class 對照：CSS class 與 markup class 互相覆蓋（動態 class 例外已人工確認）。
 - Host store 唯讀快照參考（由 runtime 調查）：正式 Vault 有 4 案件、6 例行、35 日格；未寫入正式 Vault。

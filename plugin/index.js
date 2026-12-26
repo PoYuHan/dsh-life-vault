@@ -197,6 +197,26 @@ export function apply(ctx, config) {
             sendJson(res, 200, { ok: true, snapshot });
             return;
           }
+          if (body.action === 'updateCaseMeta') {
+            const snapshot = await store.updateCaseMeta(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'deleteCase') {
+            const snapshot = await store.deleteCase(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'deleteCustomer') {
+            const snapshot = await store.deleteCustomer(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'deleteCaseEvent') {
+            const snapshot = await store.deleteCaseEvent(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
           if (body.action === 'addCaseEvent') {
             const snapshot = await store.addCaseEvent(body);
             sendJson(res, 200, { ok: true, snapshot });
