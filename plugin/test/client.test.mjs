@@ -36,7 +36,7 @@ function readCss() {
 test('client bundle registers the main panel and sidebar entry with both locales', () => {
   const { definition, plugin } = loadClient();
   assert.equal(definition.id, '@local/dsh-life-vault-apple-hig');
-  assert.deepEqual(Array.from(plugin.inject), ['slots', 'locale']);
+  assert.deepEqual(Array.from(plugin.inject), ['slots', 'locale', 'layout']);
   const dictionaries = new Map();
   const registrations = [];
   const effects = [];
@@ -45,6 +45,9 @@ test('client bundle registers the main panel and sidebar entry with both locales
     locale: {
       register(namespace, dictionary) { dictionaries.set(namespace, dictionary); return () => {}; },
       bind(namespace) { return key => (dictionaries.get(namespace).zh[key] || key); },
+    },
+    layout: {
+      selectPanel(id) { this.selected = id; },
     },
     slots: {
       inject(name, callback) { return callback(); },
@@ -65,6 +68,11 @@ test('client bundle registers the main panel and sidebar entry with both locales
   assert.equal(main.options.key, 'life-vault-apple-hig');
   assert.equal(main.options.locale, 'lifeVaultAppleHig');
   assert.equal(typeof main.component, 'function');
+  assert.equal(main.options.children['lifevault.applehig.chat'].kind, 'single');
+  assert.equal(main.options.children['lifevault.applehig.chat'].scope, 'session-maybe');
+  const chat = registrations.find(entry => entry.options.name === 'lifevault.applehig.chat');
+  assert.ok(chat, 'session-maybe chat host should register into the main panel child slot');
+  assert.equal(typeof chat.component, 'function');
   const sidebar = registrations.find(entry => entry.options.name === 'sidebar.panellist');
   assert.ok(sidebar);
   assert.equal(sidebar.options.id, 'life-vault-apple-hig');
@@ -72,6 +80,29 @@ test('client bundle registers the main panel and sidebar entry with both locales
   assert.equal(sidebar.options.label(), '壽險工作台-apple-hig');
   assert.equal(sidebar.options.order, 11);
   assert.equal(typeof sidebar.component, 'function');
+});
+
+test('client embeds the current DSH conversation in a resizable left dock', () => {
+  const source = readSource();
+  const css = readCss();
+  assert.match(source, /renderFactorySlot\('conversation\.content'/);
+  assert.match(source, /variant: 'embedded', phase, hero/);
+  assert.match(source, /slots: LIFE_VAULT_CHAT_VIEW_SLOTS/);
+  assert.match(source, /props\.renderSlot\('conversation\.session', \{ view: 'chat' \}\)/);
+  assert.match(source, /className: 'lv-dsh-toggle'/);
+  assert.match(source, /className: 'lv-dsh-dock'/);
+  assert.match(source, /className: 'lv-dsh-resizer'/);
+  assert.match(source, /role: 'separator', 'aria-orientation': 'vertical'/);
+  assert.match(source, /'aria-valuemin': 300, 'aria-valuemax': 480/);
+  assert.match(source, /localStorage\.getItem\('dsh\.lifevault\.applehig\.chatDock'\)/);
+  assert.match(source, /selectPanel\(null\)/);
+  assert.match(source, /'dsh\.open'|'dsh\.hint'/);
+  assert.match(css, /\.lv-workbench \{[^}]*display: flex/);
+  assert.match(css, /\.lv-dsh-dock \{[^}]*flex: 0 0 var\(--lv-dsh-width, 340px\)/);
+  assert.match(css, /\.lv-dsh-resizer \{[^}]*cursor: col-resize/);
+  assert.match(css, /\.lv-page\.has-dsh \.lv-month-layout \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+  assert.match(css, /@media \(max-width: 900px\)[\s\S]*\.lv-dsh-dock \{[^}]*position: absolute/);
+  assert.match(css, /:not\(\.lv-dsh-dock \*\)/);
 });
 
 test('client styles use DSH theme tokens and no literal colors', () => {
