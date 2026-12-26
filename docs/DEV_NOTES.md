@@ -97,6 +97,11 @@
 - **測試**：vault 31/31（新增 task category 與 rename／merge／未分類／驗證）、client 7/7（新增標籤、inline 改名、history grid／等寬／is-confirming static 守則）；`npm test` 通過。
 - **HIG 註記**：上述為 R3 判讀後的交付後功能調整；新增控件沿用 44px、16px 輸入、aria 關聯／focus、錯誤文字對比；獨立 HIG 分數 90.1% 未重跑（快照對應 commit `06a4e34` 前的程式與文件）。
 
+### 第二輪回饋（2026-12-26，同日）
+- **案件 dialog 標題列**：由 `item.title` 改為 `客戶名稱`＋豎線＋`行程標題`。行程標題取 `selectedEvent.next`（日曆點開的該筆行程），沒有時退回 `item.next`、`item.title`；豎線用 `span.lv-dialog-title-sep[aria-hidden]`（1px、`--lv-control-border`），h2 用 flex 可換行；`customerName(item)` 與行程標題各自 `min-width:0`／`overflow-wrap:anywhere`。
+- **新增案件客戶欄**：原生 `<select>` 改為 `CustomerCombobox`：`role=combobox`／`aria-expanded`／`aria-controls`／`aria-activedescendant`＋`role=listbox`／`option`；點擊／聚焦展開全部並全選、輸入姓名／電話／Email 即時篩選、↑↓／Enter／Esc／Tab、選項 mousedown preventDefault 保持輸入焦點、點外部 settle、無結果空狀態、無客戶停用；44px 選項、16px 輸入、selected check、`aria-invalid`／`aria-describedby` 沿用。`useDialogLifecycle` 的 Esc capture 對 `role=combobox` 且 `aria-expanded=true` 讓位，first Esc 關清單、second Esc 關 dialog。dirty-close 仍以選定 `customer` 為準；打字未選會清空 customer 使 dirty 生效。
+- 測試仍 31／7；新增 header 與 combobox 的 static 守則（role、aria、Escape guard、CSS 44px、listbox absolute、empty state 等）。
+
 ## 歷史：v0.7.0（2026-12-25）
 - 月曆格代辦按鈕：>2 條時改為剩餘未完成數；與案件 chip 同尺寸的綠色底按鈕，顯示 +N 項代辦事項，完成時顯示 +0 並打勾，隨右側勾選即時更新。
 - `代辦事項` 頁新增／編輯：分類改為自訂下拉；第一列本身是可輸入的「新增分類」欄位（前有半透明 ✏️），既有分類列在下方；選單高度約 5 列可捲動，新增分類列跟著捲走。

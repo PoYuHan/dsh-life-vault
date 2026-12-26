@@ -113,6 +113,10 @@ test('HIG tokens keep text readable, touch targets 44px and typography on a ramp
   assert.match(css, /\.lv-category-trigger \{[^}]*min-height: var\(--lv-touch\)/);
   assert.match(css, /\.lv-category-pencil \{[^}]*opacity: 0/);
   assert.match(css, /\.lv-category-trigger:hover \.lv-category-pencil/);
+  assert.match(css, /\.lv-dialog-title--case \{[^}]*display: flex/);
+  assert.match(css, /\.lv-dialog-title-sep \{[^}]*inline-size: 1px/);
+  assert.match(css, /\.lv-combobox-list \{[^}]*position: absolute/);
+  assert.match(css, /\.lv-combobox-option \{[^}]*min-height: var\(--lv-touch\)/);
   assert.doesNotMatch(css, /\.lv-category-edit/);
   assert.match(css, /@media \(prefers-contrast: more\)/);
   assert.match(css, /--lv-control-border: var\(--dsw-alias-label-primary\)/);
@@ -174,6 +178,17 @@ test('navigation, dialogs and forms implement HIG interaction and accessibility'
   assert.match(source, /name: 'pencil', size: 14, className: 'lv-category-pencil'/);
   assert.match(source, /pencil: \[\s*\['path'/);
   assert.doesNotMatch(source, /lv-icon-btn lv-category-edit/);
+  assert.match(source, /className: 'lv-dialog-title lv-dialog-title--case'/);
+  assert.match(source, /h\('span', \{ className: 'lv-dialog-title-sep', 'aria-hidden': 'true' \}\)/);
+  assert.match(source, /headerEventTitle/);
+  assert.match(source, /function CustomerCombobox\(/);
+  assert.match(source, /role: 'combobox'/);
+  assert.match(source, /'aria-activedescendant': activeId/);
+  assert.match(source, /'aria-controls': open \? listboxId : undefined/);
+  assert.match(source, /cases\.customerPlaceholder/);
+  assert.match(source, /cases\.customerNoMatches/);
+  assert.match(source, /getAttribute\('role'\) === 'combobox' && target\.getAttribute\('aria-expanded'\) === 'true'/);
+  assert.doesNotMatch(source, /customers\.map\(item => h\('option', \{ key: item\.id, value: item\.name \}/);
   assert.match(source, /renameRoutineCategory/);
   assert.match(source, /lv-history-event-actions' \+ \(confirming \? ' is-confirming' : ''\)/);
   assert.match(source, /lv-history-action-btn--status lv-history-action-btn--undo/);
@@ -188,7 +203,10 @@ test('routine editor preserves allDay and endRecur with native controls', () => 
   assert.match(source, /todos\.endDateLabel/);
   assert.match(source, /h\('datalist'/);
   assert.match(source, /todos\.uncategorized/);
-  assert.doesNotMatch(source, /role: 'listbox'/);
+  const categorySelectStart = source.indexOf('function CategorySelect');
+  const afterCategory = source.indexOf('\n    function ', categorySelectStart + 10);
+  assert.ok(categorySelectStart >= 0 && afterCategory > categorySelectStart);
+  assert.doesNotMatch(source.slice(categorySelectStart, afterCategory), /role: 'listbox'/);
 });
 
 test('error feedback persists and can be retried', () => {
