@@ -112,8 +112,11 @@ test('HIG tokens keep text readable, touch targets 44px and typography on a ramp
   assert.match(css, /\.lv-category-rename \{/);
   assert.match(css, /\.lv-category-trigger \{[^}]*min-height: var\(--lv-touch\)/);
   assert.match(css, /\.lv-category-pencil \{[^}]*opacity: 0/);
-  assert.match(css, /\.lv-category-trigger\.is-pressing::after \{[^}]*animation: lv-hold-progress 1s linear/);
-  assert.match(css, /@keyframes lv-hold-progress/);
+  assert.match(css, /\.lv-hold-ring \{[^}]*position: absolute/);
+  assert.match(css, /\.lv-hold-ring rect \{[^}]*stroke-dasharray: 100/);
+  assert.match(css, /\.lv-category-trigger\.is-pressing \.lv-hold-ring rect \{[^}]*animation: lv-hold-ring \.5s linear/);
+  assert.match(css, /@keyframes lv-hold-ring/);
+  assert.doesNotMatch(css, /lv-hold-progress/);
   assert.match(css, /\.lv-category-trigger \{[^}]*touch-action: manipulation/);
   assert.match(css, /\.lv-category-trigger \{[^}]*user-select: none/);
   assert.match(css, /\.lv-category-trigger:hover \.lv-category-pencil/);
@@ -213,7 +216,10 @@ test('navigation, dialogs and forms implement HIG interaction and accessibility'
   assert.match(source, /lv-history-action-btn--status lv-history-action-btn--undo/);
   assert.match(source, /lv-history-action-btn--status lv-history-action-btn--done/);
   assert.doesNotMatch(source, /t\('todo\.routine'\)/);
-  assert.match(source, /const CATEGORY_HOLD_MS = 1000;/);
+  assert.match(source, /const CATEGORY_HOLD_MS = 500;/);
+  assert.match(source, /className: 'lv-hold-ring'/);
+  assert.match(source, /pathLength: 100/);
+  assert.doesNotMatch(source, /按住 1 秒/);
   assert.match(source, /categoryPressTimerRef/);
   assert.match(source, /onPointerDown: \(event\) => beginCategoryPress\(event, category\)/);
   assert.match(source, /onPointerMove: handleCategoryPressMove/);

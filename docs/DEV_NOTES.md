@@ -109,7 +109,7 @@
 - 測試仍 31／7；client 新增 tier、auto-save static 守則與 D 對比。
 
 ### 第六輪回饋（2026-12-26，同日）
-- **分類改名改為長按 1 秒**：查 Apple HIG Context menus 只說 touch and hold，未規定秒數；UIKit `UILongPressGestureRecognizer.minimumPressDuration` 預設為 `0.5` 秒。依使用者指定採 **1 秒**（`CATEGORY_HOLD_MS = 1000`）。`pointerdown` 起 timer；`pointerup`／`pointerleave`／`pointercancel`／移動 >10px 取消；到時 `startRename`；`.is-pressing` 顯示鉛筆＋1s 進度底線（`lv-hold-progress`、`--lv-accent`）；快速點擊不進入（`onClick` 只在 `event.detail === 0` 時作為 AT fallback）；鍵盤 Enter／Space 立即進入；`title` 改為「按住 1 秒修改分類…」（`todos.renameCategoryHold`）；`touch-action: manipulation`、`user-select:none`、`-webkit-touch-callout:none`。
+- **分類改名改為長按 0.5 秒＋整圈外框環**：查 Apple HIG Context menus 只說 touch and hold，未規定秒數；UIKit `UILongPressGestureRecognizer.minimumPressDuration` 預設為 `0.5` 秒。初版依使用者指定用 1 秒＋底部進度條；回饋後改為 **0.5 秒**（`CATEGORY_HOLD_MS = 500`）並以 **SVG `rect` 沿整個按鈕外框跑一圈**（`.lv-hold-ring`，inset -3px，`pathLength=100`、`stroke-dasharray:100`、`stroke-dashoffset:100→0`、`.5s linear`）取代底部條；`.is-pressing` 顯示鉛筆與環、背景 `--lv-fill`。`pointerdown` 起 timer；`pointerup`／`pointerleave`／`pointercancel`／移動 >10px 取消；到時 `startRename`；快速點擊不進入（`onClick` 只在 `event.detail === 0` 時作為 AT fallback）；鍵盤 Enter／Space 立即進入；`title` 為「按住 0.5 秒修改分類…」（`todos.renameCategoryHold`）；`touch-action: manipulation`、`user-select:none`、`-webkit-touch-callout:none`。
 - 測試仍 31／7；client 新增 hold 常數、timer、pointer handlers、keyboard fallback、progress CSS 等 static 守則。
 - **案件卡片（第三輪回饋）**：因新增案件已不選 `類型`／`險種`、`title` 改由使用者自訂，`CaseCard` 由 `splitTitle(item)` 改為 `caseCardText(item)`：標題＝`customerName(item)`；副標＝`caseCardSubtitle`（舊格式 `客戶｜…` 去客戶前綴取後段；自訂 `title` 且不同客戶名時直接顯示；`title` 等於客戶名或空白時退回 `類型（險種）`，都沒有就不渲染 `.lv-case-sub`，避免「陳小姐／陳小姐」重複）。`aria-label` 與 `.lv-case-name` title 同步；案件頁與新增行程 picker 共用；搜尋加入 `type`／`category`。
 
