@@ -687,6 +687,18 @@ test('progress records expose only edit/delete; visits can be edited and deleted
   assert.match(source, /"dialog\.confirmDeleteRecord":"確定刪除這筆進度紀錄？"/);
   assert.match(source, /"dialog\.deleteError":"刪除失敗：\{message\}"/);
 });
+test('progress details are plain text lines; saving an edited event closes the form and returns to the detail view', () => {
+  const source = readSource();
+  assert.match(source, /notes\.length \? h\('div', \{ className: 'lv-history-body' \}, notes\.map\(\(line, index\) => h\('p', \{ key: index, className: 'lv-history-line' \}, line\)\)\) : null\)\);/);
+  assert.match(source, /record\.bullets\.length \? h\('div', \{ className: 'lv-history-body' \}, record\.bullets\.map\(\(bullet, bulletIndex\) => h\('p', \{ key: bulletIndex, className: 'lv-history-line' \}, bullet\)\)\) : null\)\);/);
+  assert.doesNotMatch(source, /lv-history-bullets/);
+  assert.match(source, /\.lv-history-body \{[^}]*display: flex; flex-direction: column; gap: 2px/);
+  assert.match(source, /\.lv-history-line \{[^}]*color: var\(--lv-text-2\); font-size: var\(--lv-font-callout\)/);
+  assert.match(source, /if \(result && result\.ok\) \{\s*setSaved\(true\);\s*setFormDirty\(false\);\s*if \(formMode === 'add'\) \{\s*if \(onAddSaved\) \{ onAddSaved\(\); return; \}\s*setNote\(''\); setNext\(''\); setDue\(today\);\s*\} else \{\s*setFormMode\('none'\);\s*setEditingEventId\(null\);\s*setError\(''\);\s*setErrorField\(''\);\s*setNote\(note\); setNext\(cleanNext\);\s*\}/);
+  assert.match(source, /setEditingEventId\(source && source\.id \? source\.id : null\);\s*setHistoryEditId\(null\);\s*setConfirmDeleteId\(null\);/);
+  assert.match(source, /setFormMode\('edit'\);/);
+  assert.match(source, /if \(result && result\.ok\) \{\s*setHistoryEditId\(null\);\s*setHistoryDirty\(false\);\s*\}/);
+});
 test('error feedback persists and can be retried', () => {
   const source = readSource();
   assert.match(source, /if \(!notice \|\| notice\.kind === 'error'\) return undefined/);

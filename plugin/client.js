@@ -643,9 +643,8 @@ select.lv-input { appearance: auto; }
 .lv-history-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--lv-space-2) var(--lv-space-3); }
 .lv-history-main-head { min-width: 0; }
 .lv-history-title { display: flex; align-items: center; gap: var(--lv-space-1); margin: 0 0 var(--lv-space-1); color: var(--lv-text); font-size: var(--lv-font-body); font-weight: var(--lv-weight-semibold); line-height: var(--lv-leading-body); overflow-wrap: anywhere; }
-.lv-history-bullets { display: flex; flex-direction: column; gap: 2px; margin: 0; padding-left: 18px; color: var(--lv-text-2); font-size: var(--lv-font-callout); line-height: var(--lv-leading-callout); }
-.lv-history-bullets li { overflow-wrap: anywhere; }
-.lv-history-bullets li::marker { color: var(--lv-text-2); }
+.lv-history-body { display: flex; flex-direction: column; gap: 2px; margin-top: var(--lv-space-1); }
+.lv-history-line { margin: 0; color: var(--lv-text-2); font-size: var(--lv-font-callout); line-height: var(--lv-leading-callout); overflow-wrap: anywhere; }
 .lv-history-empty { margin: 0; color: var(--lv-text-2); font-size: var(--lv-font-callout); line-height: var(--lv-leading-callout); }
 .lv-history-event-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; gap: var(--lv-space-2); flex: none; }
 .lv-history-event-actions.is-confirming { flex-wrap: wrap; }
@@ -3185,8 +3184,13 @@ select.lv-input { appearance: auto; }
           if (formMode === 'add') {
             if (onAddSaved) { onAddSaved(); return; }
             setNote(''); setNext(''); setDue(today);
+          } else {
+            setFormMode('none');
+            setEditingEventId(null);
+            setError('');
+            setErrorField('');
+            setNote(note); setNext(cleanNext);
           }
-          else { setNote(note); setNext(cleanNext); }
         } else {
           setError(fill(t('dialog.error'), { message: result && result.error ? result.error : t('error.unknown') }));
         }
@@ -3536,7 +3540,7 @@ select.lv-input { appearance: auto; }
                   caseEvent.next || t('case.noNext'),
                   timeRange ? (lang.indexOf('zh') === 0 ? '（' + timeRange + '）' : ' (' + timeRange + ')') : null)),
               actions.length ? h('div', { className: 'lv-history-event-actions' + (confirming ? ' is-confirming' : '') }, ...actions) : null),
-            notes.length ? h('ul', { className: 'lv-history-bullets' }, notes.map((line, index) => h('li', { key: index }, line))) : null));
+            notes.length ? h('div', { className: 'lv-history-body' }, notes.map((line, index) => h('p', { key: index, className: 'lv-history-line' }, line))) : null));
       });
 
       const historyNodes = historyRecords.map(record => {
@@ -3601,7 +3605,7 @@ select.lv-input { appearance: auto; }
                 h('h4', { className: 'lv-history-title' },
                   record.title || t('dialog.historyTitle'))),
               actions.length ? h('div', { className: 'lv-history-event-actions' + (confirming ? ' is-confirming' : '') }, ...actions) : null),
-            record.bullets.length ? h('ul', { className: 'lv-history-bullets' }, record.bullets.map((bullet, bulletIndex) => h('li', { key: bulletIndex }, bullet))) : null));
+            record.bullets.length ? h('div', { className: 'lv-history-body' }, record.bullets.map((bullet, bulletIndex) => h('p', { key: bulletIndex, className: 'lv-history-line' }, bullet))) : null));
       });
 
       const timelineNodes = [...eventNodes, ...historyNodes];

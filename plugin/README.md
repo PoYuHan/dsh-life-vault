@@ -19,7 +19,7 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
 - **標籤（案件單一／客戶多選）**：`TagCombobox`（案件新增、修改）是自由輸入 combobox（`role=combobox`／`listbox`，44px 選項，↑↓／Enter／Esc／Tab，dirty 與錯誤聚焦）。點擊欄位展開目前案件＋客戶用過的標籤；輸入篩選；尚無完全相符時加一個「建立新標籤「…」」選項（`kind: 'create'`），Enter／點擊即採用；失焦會 trim 並提交；`標籤` 單一文字、可空白、最多 40 字。`TagMultiCombobox`（客戶新增、修改）可多選：已選標籤以 `.lv-tag-selected` 可移除徽章顯示在欄位最上方（`.lv-multi-tags`；`lv-tag-remove` 32px 視覺＋外擴 6px 觸控區；輸入空時 Backspace 移除最後一個）；下拉選項把已選（`kind:'selected'`）排在最上面、其餘相符的未選標籤在後，點選可加入／移除；可直接輸入新標籤（create）；失焦提交 typed 新標籤並清空查詢。`tagOptions` 由 snapshot `cases[].tag`＋`customers[].tags` 去重排序；客戶 `標籤` 存成 JSON 陣列（每項最多 40 字）。卡片、清單、詳情以 `.lv-tag-chip`／`.lv-tag-chips` 顯示；搜尋比對案件 tag 與客戶 tags；aria 帶全部標籤。
 - **標籤篩選**：兩頁搜尋框旁各有 `TagFilter` 下拉鈕（`.lv-tag-filter`；`role=listbox`、`aria-multiselectable`、`aria-activedescendant`、44px 選項、↑↓／Enter／Space／Esc／Tab、點擊外部關閉、44px 按鈕；選取中顯示 accent 樣式；標題顯示目前選取摘要）。選單第一項是「全部標籤」，其後**已選標籤排在最上面**，再接未選標籤；每項右側顯示件數。案件 `multi: false`（單選，再點同項或全部清除）；客戶 `multi: true`（可多選，符合任一已選標籤 OR；選取順序保留）。篩選可與搜尋疊加（先標籤後搜尋）；`useSearchLeaving` 以標籤篩選後的集合為基準；`useCardFlip` 簽章含 tag filter；無結果時 EmptyState 用 `filter.empty`／`filter.emptyHint`，狀態列播報 `filter.results`。
 - **案件基本資訊修改／刪除**：長按案件卡片的「修改」開啟 `EditCaseDialog`（客戶 combobox、標題、案件編號、標籤；狀態與其他基本資料維持原值；有 dirty-close 與逐欄錯誤）；「刪除」在選單內二次確認，成功後刪除案件筆記與所有紀錄，Toast「案件已刪除」。
-- **進度紀錄操作（修改／刪除）**：行程紀錄與純歷史紀錄每筆只有「修改」與「刪除」，**已移除完成／設為未完成按鈕與完成狀態視覺**（`completeCase`／`uncompleteCase`／`toggleHistoryRecord` 後端 API 保留相容，UI 不再呼叫）。「修改」：行程用 `openEditForm` 事件表單（`onSave` → `updateCase`）、純歷史用 inline `openHistoryEdit`（`onSaveHistoryRecord` → `updateHistoryRecord`）。「刪除」：`startDeleteRecord('event:'+id|'history:'+id)` 先以 `guard.request` 護欄，列內顯示「確定刪除這筆進度紀錄？」確認（`dialog.confirmDeleteRecord`；取消／刪除），確認後行程呼叫 `onDeleteCaseEvent` → Workbench `deleteCaseEvent`（`action: 'deleteCaseEvent'`），純歷史呼叫 `onDeleteHistoryRecord` → `deleteHistoryRecord`（`action: 'deleteHistoryRecord'`）；成功更新 snapshot，失敗用 `dialog.deleteError`。已結案案件不顯示操作按鈕（唯讀，重新開啟後可操作）。
+- **進度紀錄操作（修改／刪除）**：行程紀錄與純歷史紀錄每筆只有「修改」與「刪除」，**已移除完成／設為未完成按鈕與完成狀態視覺**（`completeCase`／`uncompleteCase`／`toggleHistoryRecord` 後端 API 保留相容，UI 不再呼叫）。「修改」：行程用 `openEditForm` 事件表單（`onSave` → `updateCase`；成功後 `setFormMode('none')`＋`setEditingEventId(null)` 關閉表單回到案件詳情）、純歷史用 inline `openHistoryEdit`（`onSaveHistoryRecord` → `updateHistoryRecord`；成功後 `setHistoryEditId(null)` 回到詳情）。「刪除」：`startDeleteRecord('event:'+id|'history:'+id)` 先以 `guard.request` 護欄，列內顯示「確定刪除這筆進度紀錄？」確認（`dialog.confirmDeleteRecord`；取消／刪除），確認後行程呼叫 `onDeleteCaseEvent` → Workbench `deleteCaseEvent`（`action: 'deleteCaseEvent'`），純歷史呼叫 `onDeleteHistoryRecord` → `deleteHistoryRecord`（`action: 'deleteHistoryRecord'`）；成功更新 snapshot，失敗用 `dialog.deleteError`。已結案案件不顯示操作按鈕（唯讀，重新開啟後可操作）。**進度內容改為一般文字**：行程備忘與純歷史條目都以 `.lv-history-body`＋`<p class="lv-history-line">` 逐行顯示（無 `.lv-history-bullets`／項目符號）；資料格式不變。
 - **新增下一步**：按上方「新增下一步」展開空白表單，為同一個案件再新增一筆預計事項或進度；儲存後新增一個行程，原本的活動與已完成行程都保留。
 - **進度紀錄收合**：非行程的歷史紀錄超過 5 筆時預設只顯示前 5 筆，下方有箭頭可展開全部或收合。
 - **結案**：進行中案件 sheet 有「結案」按鈕，確認區可填結案說明；送出後狀態改「已結案」、下一步改「—」、移除 `due`，並把下一步 callout 改成 `> [!success] 已結案`、在進度紀錄最上方加入 `### YYYY-MM-DD｜結案`。
@@ -39,7 +39,7 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
 | `lib/vault.js` | 純 Node、無第三方依賴的 Vault store：frontmatter 子集解析、月曆 snapshot、案件／客戶／例行／每日筆記讀取與寫回。 |
 | `client.js` | 瀏覽器模組：`window.__ModuleLoader__.load` 中註冊 locale、main 與 sidebar 入口；樣式以 `--dsw-alias-*` token 與本地 `--lv-*` 語意 token 寫在可讀 template literal 常數，無外部套件。 |
 | `test/vault.test.mjs` | 50 項 store 測試（temp copy，不改 repo 資料），含全天例行編輯保留 `allDay`、已移除 `endRecur`、task 分類與分類改名／合併／驗證、案件編號預設空白／選填／唯一性、`updateCaseMeta`（含標籤）、案件單一標籤、客戶多選標籤（JSON 陣列、legacy 字串、去重、更新保留）、`addCustomerVisit`／`updateCustomerVisit`／`deleteCustomerVisit`（拜訪紀錄格式／更新／刪除／驗證）、`deleteHistoryRecord`（純進度紀錄刪除／驗證）、`deleteCase`、`deleteCustomer`、`deleteRoutine`（含 override 清除）、`deleteCaseEvent`。 |
-| `test/client.test.mjs` | 14 項 bundle／HIG 靜態守則：註冊、locale 鍵一致、無 literal color、type／touch／對比 token 推導與 WCAG 對比計算、tab／dialog／dirty-close／inert、全天／重複與無結束日期、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／編輯三欄位＋標籤／刪除、tier 字母／下一行程、卡片↔清單與代辦水平分類看板、單選／多選標籤 combobox 與篩選器、客戶唯讀詳情（無電話／Email）與拜訪紀錄（修改／刪除、內容一般文字）、案件／關聯案件排序、進度紀錄只提供修改／刪除、錯誤持久化與 retry。 |
+| `test/client.test.mjs` | 15 項 bundle／HIG 靜態守則：註冊、locale 鍵一致、無 literal color、type／touch／對比 token 推導與 WCAG 對比計算、tab／dialog／dirty-close／inert、全天／重複與無結束日期、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／編輯三欄位＋標籤／刪除、tier 字母／下一行程、卡片↔清單與代辦水平分類看板、單選／多選標籤 combobox 與篩選器、客戶唯讀詳情（無電話／Email）與拜訪紀錄（修改／刪除、內容一般文字）、案件／關聯案件排序、進度紀錄只提供修改／刪除、進度內容一般文字與行程編輯儲存後關閉表單、錯誤持久化與 retry。 |
 | `locale/*.json` | Plugin Manager metadata（zh/en）；介面字串在 client.js 的字典中。 |
 
 ## Host API
@@ -96,7 +96,7 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
 - HIG refit 未在已登入的 DSH 畫面實拍；browse relay offline 且 DSH Web 需登入，因此視覺、VoiceOver/NVDA、200% 縮放與觸控裝置仍需手動驗證。詳見 [`../docs/APPLE_HIG_REVIEW.md`](../docs/APPLE_HIG_REVIEW.md)。
 - 只支援目前 Vault 用到的 flat YAML 子集，非完整 YAML parser；`.base` 只解析 `groupOrder`。
 - `repeatOn` 巢狀設定與 `rrule` 的 `COUNT` 未支援。
-- 本次以 `node --check`、50 項 Vault store 測試、14 項 client／HIG 靜態守則與 Host API 唯讀驗證為主；尚未在已登入的 DSH 畫面目視確認新版 UI。
+- 本次以 `node --check`、50 項 Vault store 測試、15 項 client／HIG 靜態守則與 Host API 唯讀驗證為主；尚未在已登入的 DSH 畫面目視確認新版 UI。
 
 ## 測試
 
