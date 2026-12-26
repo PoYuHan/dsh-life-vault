@@ -354,7 +354,7 @@ window.__ModuleLoader__.load({
 /* Card long-press, action menu and edit-case details */
 .lv-case.lv-hold-card, .lv-customer.lv-hold-card, .lv-routine-card.lv-hold-card { position: relative; }
 .lv-hold-card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
-.lv-hold-card.is-holding { animation: lv-card-shake .1s linear .15s infinite alternate; }
+.lv-hold-card.is-holding { animation: lv-card-shake .1s linear .07s infinite alternate; }
 .lv-hold-card.is-holding .lv-hold-ring { opacity: 0; animation: lv-ring-appear 0s linear .2s forwards; }
 .lv-hold-card.is-holding .lv-hold-ring rect { animation: lv-hold-ring .3s linear .2s forwards; }
 @keyframes lv-card-shake { from { transform: translateX(-1.4px) rotate(-.35deg); } to { transform: translateX(1.4px) rotate(.35deg); } }

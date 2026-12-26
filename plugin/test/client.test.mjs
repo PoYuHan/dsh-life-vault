@@ -284,7 +284,7 @@ test('cards support 0.5s long-press options, edit/delete and tier/next-event lab
   assert.match(source, /onContextMenu: handleContextMenu/);
   assert.match(source, /event\.key === 'ContextMenu'/);
   assert.match(source, /event\.shiftKey && event\.key === 'F10'/);
-  assert.match(source, /\.lv-hold-card\.is-holding \{ animation: lv-card-shake \.1s linear \.15s infinite alternate; \}/);
+  assert.match(source, /\.lv-hold-card\.is-holding \{ animation: lv-card-shake \.1s linear \.07s infinite alternate; \}/);
   assert.match(source, /\.lv-hold-card\.is-holding \.lv-hold-ring \{ opacity: 0; animation: lv-ring-appear 0s linear \.2s forwards; \}/);
   assert.match(source, /\.lv-hold-card\.is-holding \.lv-hold-ring rect \{ animation: lv-hold-ring \.3s linear \.2s forwards; \}/);
   assert.match(source, /@keyframes lv-ring-appear/);
