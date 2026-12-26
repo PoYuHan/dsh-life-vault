@@ -1276,48 +1276,152 @@ test('case tags are written to 標籤 frontmatter and edited through updateCaseM
   } finally { clean(dir); }
 });
 
-test('customer tags live in 標籤 frontmatter, accept the Chinese alias and survive updates', async () => {
+test('customer tags are stored as a 標籤 JSON array and accept tags/tag/標籤 aliases', async () => {
   const dir = makeCopy();
   try {
     const store = makeStore(dir);
+    // Isolate from demo sample tags: reset 王先生's 標籤 to empty.
+    const wangFileForTags = path.join(dir, '客戶', '王先生.md');
+    fs.writeFileSync(wangFileForTags, fs.readFileSync(wangFileForTags, 'utf8').replace(/^標籤:.*$/m, '標籤: []'), 'utf8');
+
+    // Default: no tags -> empty array and inline JSON array in frontmatter.
     let snapshot = await store.createCustomer({ name: '標籤客戶一', phone: '0912-000-111' });
     let customer = snapshot.customers.find(item => item.name === '標籤客戶一');
     assert.ok(customer);
-    assert.equal(customer.tag, '');
+    assert.deepEqual(customer.tags, []);
+    assert.equal(customer.tag, undefined);
     assert.deepEqual(customer.visits, []);
     let markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶一.md'), 'utf8');
-    assert.match(markdown, /^標籤: ""$/m);
+    assert.match(markdown, /^標籤: \[\]$/m);
     assert.match(markdown, /## 拜訪紀錄\n\n## 關聯案件/);
 
-    snapshot = await store.createCustomer({ name: '標籤客戶二', tag: '  VIP 客戶  ' });
+    // `tags` array: trim each entry, drop empty ones and dedupe while preserving order.
+    snapshot = await store.createCustomer({ name: '標籤客戶二', tags: [' 家族 ', '醫療', '家族', ''] });
     customer = snapshot.customers.find(item => item.name === '標籤客戶二');
-    assert.equal(customer.tag, 'VIP 客戶');
+    assert.deepEqual(customer.tags, ['家族', '醫療']);
     markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶二.md'), 'utf8');
-    assert.match(markdown, /^標籤: "VIP 客戶"$/m);
+    assert.match(markdown, /^標籤: \["家族","醫療"\]$/m);
 
-    snapshot = await store.createCustomer({ name: '標籤客戶三', 標籤: '中文標籤' });
-    assert.equal(snapshot.customers.find(item => item.name === '標籤客戶三').tag, '中文標籤');
+    // Legacy single `tag` string becomes a one-element array.
+    snapshot = await store.createCustomer({ name: '標籤客戶三', tag: '  VIP 客戶  ' });
+    customer = snapshot.customers.find(item => item.name === '標籤客戶三');
+    assert.deepEqual(customer.tags, ['VIP 客戶']);
+    markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶三.md'), 'utf8');
+    assert.match(markdown, /^標籤: \["VIP 客戶"\]$/m);
 
-    snapshot = await store.updateCustomer({ id: customer.id, phone: '0912-000-222' });
-    assert.equal(snapshot.customers.find(item => item.name === '標籤客戶二').tag, 'VIP 客戶');
-    markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶二.md'), 'utf8');
-    assert.match(markdown, /^標籤: "VIP 客戶"$/m);
+    // Chinese alias accepts an array too.
+    snapshot = await store.createCustomer({ name: '標籤客戶四', 標籤: ['中文', ' 標籤 ', '中文'] });
+    customer = snapshot.customers.find(item => item.name === '標籤客戶四');
+    assert.deepEqual(customer.tags, ['中文', '標籤']);
+    markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶四.md'), 'utf8');
+    assert.match(markdown, /^標籤: \["中文","標籤"\]$/m);
+    const taggedId = customer.id;
 
-    snapshot = await store.updateCustomer({ id: customer.id, 標籤: '  新標籤  ' });
-    assert.equal(snapshot.customers.find(item => item.name === '標籤客戶二').tag, '新標籤');
-    markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶二.md'), 'utf8');
-    assert.match(markdown, /^標籤: "新標籤"$/m);
+    // `tags` replaces the whole list.
+    snapshot = await store.updateCustomer({ id: taggedId, tags: ['新一', '新二'] });
+    customer = snapshot.customers.find(item => item.name === '標籤客戶四');
+    assert.deepEqual(customer.tags, ['新一', '新二']);
+    markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶四.md'), 'utf8');
+    assert.match(markdown, /^標籤: \["新一","新二"\]$/m);
 
+    // A single `tag` string normalizes to a one-element array.
+    snapshot = await store.updateCustomer({ id: taggedId, tag: '  單一標籤  ' });
+    customer = snapshot.customers.find(item => item.name === '標籤客戶四');
+    assert.deepEqual(customer.tags, ['單一標籤']);
+    markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶四.md'), 'utf8');
+    assert.match(markdown, /^標籤: \["單一標籤"\]$/m);
+
+    // Chinese `標籤` alias supports arrays and strings.
+    snapshot = await store.updateCustomer({ id: taggedId, 標籤: ['甲', '乙'] });
+    assert.deepEqual(snapshot.customers.find(item => item.name === '標籤客戶四').tags, ['甲', '乙']);
+    snapshot = await store.updateCustomer({ id: taggedId, 標籤: ' 中文單一 ' });
+    customer = snapshot.customers.find(item => item.name === '標籤客戶四');
+    assert.deepEqual(customer.tags, ['中文單一']);
+    markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶四.md'), 'utf8');
+    assert.match(markdown, /^標籤: \["中文單一"\]$/m);
+
+    // An update without any tag field preserves the existing tags.
+    snapshot = await store.updateCustomer({ id: taggedId, phone: '0912-000-222' });
+    customer = snapshot.customers.find(item => item.name === '標籤客戶四');
+    assert.equal(customer.phone, '0912-000-222');
+    assert.deepEqual(customer.tags, ['中文單一']);
+    markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶四.md'), 'utf8');
+    assert.match(markdown, /^標籤: \["中文單一"\]$/m);
+
+    // Empty `tags` or an empty string clear the list.
+    snapshot = await store.updateCustomer({ id: taggedId, tags: [] });
+    assert.deepEqual(snapshot.customers.find(item => item.name === '標籤客戶四').tags, []);
+    markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶四.md'), 'utf8');
+    assert.match(markdown, /^標籤: \[\]$/m);
+    snapshot = await store.updateCustomer({ id: taggedId, tags: ['甲'] });
+    snapshot = await store.updateCustomer({ id: taggedId, tag: '' });
+    assert.deepEqual(snapshot.customers.find(item => item.name === '標籤客戶四').tags, []);
+    markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶四.md'), 'utf8');
+    assert.match(markdown, /^標籤: \[\]$/m);
+
+    // Demo customers with a blank legacy 標籤 parse as [] and stay [] after other updates.
     const wang = snapshot.customers.find(item => item.name === '王先生');
-    assert.equal(wang.tag, '');
+    assert.deepEqual(wang.tags, []);
     snapshot = await store.updateCustomer({ id: wang.id, phone: wang.phone });
-    assert.equal(snapshot.customers.find(item => item.name === '王先生').tag, '');
+    assert.deepEqual(snapshot.customers.find(item => item.name === '王先生').tags, []);
 
+    // Too-long tags are rejected on create and update without touching files.
     const beforeTooLong = fs.readFileSync(path.join(dir, '客戶', '標籤客戶一.md'), 'utf8');
-    await rejectsCode(store.createCustomer({ name: '標籤客戶四', tag: 'x'.repeat(41) }), 'tag-too-long');
-    await rejectsCode(store.updateCustomer({ id: customer.id, tag: 'x'.repeat(41) }), 'tag-too-long');
-    assert.equal(fs.existsSync(path.join(dir, '客戶', '標籤客戶四.md')), false);
+    const wangBeforeTooLong = fs.readFileSync(path.join(dir, '客戶', '王先生.md'), 'utf8');
+    await rejectsCode(store.createCustomer({ name: '標籤客戶五', tags: ['ok', 'x'.repeat(41)] }), 'tag-too-long');
+    await rejectsCode(store.createCustomer({ name: '標籤客戶五', tag: 'x'.repeat(41) }), 'tag-too-long');
+    await rejectsCode(store.updateCustomer({ id: taggedId, tags: ['x'.repeat(41)] }), 'tag-too-long');
+    await rejectsCode(store.updateCustomer({ id: wang.id, 標籤: ['ok', 'x'.repeat(41)] }), 'tag-too-long');
+    assert.equal(fs.existsSync(path.join(dir, '客戶', '標籤客戶五.md')), false);
     assert.equal(fs.readFileSync(path.join(dir, '客戶', '標籤客戶一.md'), 'utf8'), beforeTooLong);
+    assert.equal(fs.readFileSync(path.join(dir, '客戶', '王先生.md'), 'utf8'), wangBeforeTooLong);
+    assert.deepEqual(store.snapshot().customers.find(item => item.name === '標籤客戶四').tags, []);
+  } finally { clean(dir); }
+});
+
+test('customer 標籤 parsing handles legacy text, inline JSON and invalid JSON-ish strings', async () => {
+  const dir = makeCopy();
+  try {
+    const customersDir = path.join(dir, '客戶');
+    const rawNote = (name, tagLine) => [
+      '---',
+      '姓名: ' + JSON.stringify(name),
+      '電話: "0912-000-000"',
+      'Email: ""',
+      '狀態: "C"',
+      tagLine,
+      '---',
+      '',
+      '# ' + name,
+      '',
+      '## 備註',
+      '',
+      '## 拜訪紀錄',
+      '',
+      '## 關聯案件',
+      '![[客戶案件.base#客戶案件]]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(path.join(customersDir, '舊式客戶.md'), rawNote('舊式客戶', '標籤: "VIP"'), 'utf8');
+    fs.writeFileSync(path.join(customersDir, 'JSON客戶.md'), rawNote('JSON客戶', '標籤: ["家族", "醫療"]'), 'utf8');
+    fs.writeFileSync(path.join(customersDir, '空白客戶.md'), rawNote('空白客戶', '標籤: ""'), 'utf8');
+    fs.writeFileSync(path.join(customersDir, '破損客戶.md'), rawNote('破損客戶', '標籤: "[未完成"'), 'utf8');
+    fs.writeFileSync(path.join(customersDir, '重複客戶.md'), rawNote('重複客戶', '標籤: [" 家族 ", "醫療", "家族", ""]'), 'utf8');
+
+    const store = makeStore(dir);
+    const snapshot = store.snapshot();
+    const byName = name => snapshot.customers.find(item => item.name === name);
+    assert.deepEqual(byName('舊式客戶').tags, ['VIP']);
+    assert.equal(byName('舊式客戶').tag, undefined);
+    assert.deepEqual(byName('JSON客戶').tags, ['家族', '醫療']);
+    assert.deepEqual(byName('空白客戶').tags, []);
+    assert.deepEqual(byName('破損客戶').tags, ['[未完成']);
+    assert.deepEqual(byName('重複客戶').tags, ['家族', '醫療']);
+
+    // Updating a legacy note without a tag field keeps its tags and rewrites them as an array.
+    const result = await store.updateCustomer({ id: '舊式客戶', phone: '0912-000-999' });
+    assert.deepEqual(result.customers.find(item => item.name === '舊式客戶').tags, ['VIP']);
+    assert.match(fs.readFileSync(path.join(customersDir, '舊式客戶.md'), 'utf8'), /^標籤: \["VIP"\]$/m);
   } finally { clean(dir); }
 });
 
@@ -1399,7 +1503,7 @@ test('new customers start with an empty 拜訪紀錄 section that visits fill in
     fs.writeFileSync(bareFile, '---\n姓名: "純備註客戶"\n---\n\n# 純備註客戶\n\n## 備註\n\n朋友介紹\n', 'utf8');
     snapshot = await store.addCustomerVisit({ id: '純備註客戶', date: '2026-12-29', title: '初次見面', note: '- 自我介紹' });
     const bare = snapshot.customers.find(item => item.name === '純備註客戶');
-    assert.equal(bare.tag, '');
+    assert.deepEqual(bare.tags, []);
     assert.deepEqual(bare.visits.map(item => [item.date, item.title, item.bullets]), [['2026-12-29', '初次見面', ['自我介紹']]]);
     markdown = fs.readFileSync(bareFile, 'utf8');
     assert.match(markdown, /朋友介紹\n\n## 拜訪紀錄\n\n### 2026-12-29｜初次見面\n- 自我介紹\n$/);

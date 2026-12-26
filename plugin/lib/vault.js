@@ -197,6 +197,9 @@ function formatFrontmatterLine(key, value) {
     const list = Array.isArray(value) ? value : [];
     return 'skipDates: [' + list.map(item => JSON.stringify(String(item))).join(', ') + ']';
   }
+  if (key === '標籤' && Array.isArray(value)) {
+    return '標籤: ' + JSON.stringify(value);
+  }
   if (Array.isArray(value)) {
     if (value.some(item => item && typeof item === 'object')) return key + ': ' + JSON.stringify(value);
     return key + ': [' + value.map(item => typeof item === 'string' && /^[A-Za-z0-9_]+$/.test(item) ? item : JSON.stringify(String(item))).join(', ') + ']';
@@ -601,12 +604,48 @@ function parseCustomer(name, text) {
     phone: textValue('電話').trim(),
     email: textValue('Email').trim() || textValue('email').trim() || textValue('電郵').trim(),
     status: textValue('狀態').trim(),
-    tag: textValue('標籤').trim(),
+    tags: parseCustomerTags(attrs.標籤),
     notes: readSectionText(doc.body, '備註'),
     visits: readCustomerVisits(doc.body),
     body: doc.body,
     raw: doc.raw,
   };
+}
+
+function normalizeTagList(raw) {
+  const values = Array.isArray(raw) ? raw : (typeof raw === 'string' ? [raw] : []);
+  const out = [];
+  const seen = new Set();
+  for (const value of values) {
+    if (typeof value !== 'string') continue;
+    const tag = value.trim();
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    out.push(tag);
+  }
+  return out;
+}
+
+function parseCustomerTags(value) {
+  if (Array.isArray(value)) return normalizeTagList(value);
+  if (typeof value !== 'string') return [];
+  const text = value.trim();
+  if (!text) return [];
+  if (text.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed) && parsed.every(item => typeof item === 'string')) return normalizeTagList(parsed);
+    } catch {}
+  }
+  return normalizeTagList([text]);
+}
+
+function normalizeCustomerTags(raw) {
+  const tags = normalizeTagList(raw);
+  if (tags.some(tag => tag.length > 40)) {
+    throw new VaultError('tag-too-long', '標籤最多 40 個字。');
+  }
+  return tags;
 }
 
 function readCustomers(root) {
@@ -632,7 +671,7 @@ function customerText(data) {
     '電話: ' + JSON.stringify(data.phone || ''),
     'Email: ' + JSON.stringify(data.email || ''),
     '狀態: ' + JSON.stringify(data.status || 'C'),
-    '標籤: ' + JSON.stringify(data.tag || ''),
+    '標籤: ' + JSON.stringify(data.tags || []),
     '---',
     '',
     '# ' + data.name,
@@ -997,7 +1036,7 @@ function buildSnapshot(root, now, requestedMonth) {
     phone: customer.phone,
     email: customer.email,
     status: customer.status,
-    tag: customer.tag,
+    tags: customer.tags,
     notes: customer.notes,
     visits: customer.visits,
     caseIds: [],
@@ -1360,14 +1399,13 @@ function createCustomerSync(root, input) {
   const email = typeof body.email === 'string' ? body.email.trim() : '';
   const status = typeof body.status === 'string' && body.status.trim() ? body.status.trim() : 'C';
   const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
-  const rawTag = body.tag !== undefined ? body.tag : body.標籤;
-  const tag = typeof rawTag === 'string' ? rawTag.trim() : '';
+  const rawTags = body.tags !== undefined ? body.tags : (body.tag !== undefined ? body.tag : body.標籤);
   if (!name) throw new VaultError('name-required', '請填寫客戶姓名。');
   if (name.length > 60) throw new VaultError('name-too-long', '客戶姓名最多 60 個字。');
   if (phone.length > 80) throw new VaultError('phone-too-long', '電話最多 80 個字。');
   if (email.length > 120) throw new VaultError('email-too-long', 'Email 最多 120 個字。');
   if (status.length > 30) throw new VaultError('status-too-long', '狀態最多 30 個字。');
-  if (tag.length > 40) throw new VaultError('tag-too-long', '標籤最多 40 個字。');
+  const tags = normalizeCustomerTags(rawTags);
   if (notes.length > 2000) throw new VaultError('notes-too-long', '備註最多 2000 個字。');
   const directory = path.join(root, CUSTOMER_DIR);
   const file = path.join(directory, safeFileStem(name, '客戶') + '.md');
@@ -1375,7 +1413,7 @@ function createCustomerSync(root, input) {
     throw new VaultError('customer-exists', '已經有同名客戶。');
   }
   fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(file, customerText({ name, phone, email, status, notes, tag }), 'utf8');
+  fs.writeFileSync(file, customerText({ name, phone, email, status, notes, tags }), 'utf8');
 }
 
 function updateCustomerSync(root, input) {
@@ -1395,14 +1433,15 @@ function updateCustomerSync(root, input) {
   const phone = pick('phone', existing.phone).trim();
   const email = pick('email', existing.email).trim();
   const status = pick('status', existing.status || 'C').trim() || 'C';
-  const tag = pick('tag', existing.tag || '', '標籤').trim();
+  const rawTags = body.tags !== undefined ? body.tags : (body.tag !== undefined ? body.tag : body.標籤);
+  const hasTagInput = rawTags !== undefined;
   const notes = pick('notes', existing.notes).trim();
   if (!name) throw new VaultError('name-required', '請填寫客戶姓名。');
   if (name.length > 60) throw new VaultError('name-too-long', '客戶姓名最多 60 個字。');
   if (phone.length > 80) throw new VaultError('phone-too-long', '電話最多 80 個字。');
   if (email.length > 120) throw new VaultError('email-too-long', 'Email 最多 120 個字。');
   if (status.length > 30) throw new VaultError('status-too-long', '狀態最多 30 個字。');
-  if (tag.length > 40) throw new VaultError('tag-too-long', '標籤最多 40 個字。');
+  const tags = normalizeCustomerTags(hasTagInput ? rawTags : existing.tags);
   if (notes.length > 2000) throw new VaultError('notes-too-long', '備註最多 2000 個字。');
 
   let targetFile = oldFile;
@@ -1427,7 +1466,7 @@ function updateCustomerSync(root, input) {
   }
 
   let raw = targetFile === oldFile ? oldText : fs.readFileSync(targetFile, 'utf8').replace(/\r\n?/g, '\n');
-  raw = setFrontmatterFields(raw, { 姓名: name, 電話: phone, Email: email, 狀態: status, 標籤: tag });
+  raw = setFrontmatterFields(raw, { 姓名: name, 電話: phone, Email: email, 狀態: status, 標籤: tags });
   const doc = parseFrontmatter(raw);
   let nextBody = doc.body.replace(/^# .*$/m, '# ' + name);
   nextBody = replaceSectionText(nextBody, '備註', notes);

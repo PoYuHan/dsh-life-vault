@@ -335,7 +335,9 @@ test('cases, customers and routines toggle between compact list views; todo list
   assert.match(source, /grid: \[/);
   assert.match(source, /list: \[/);
   assert.equal((source.match(/h\(ViewToggle, \{ view, onChange: setView, t \}\)/g) || []).length, 3);
-  assert.equal((source.match(/normalizeSearchText\(query\) \+ '\|' \+ view \+ '\|'/g) || []).length, 3);
+  assert.equal((source.match(/normalizeSearchText\(query\) \+ '\|' \+ tagFilter \+ '\|' \+ view \+ '\|'/g) || []).length, 1);
+  assert.equal((source.match(/normalizeSearchText\(query\) \+ '\|' \+ tagFilters\.join\('\|'\) \+ '\|' \+ view \+ '\|'/g) || []).length, 1);
+  assert.equal((source.match(/normalizeSearchText\(query\) \+ '\|' \+ view \+ '\|'/g) || []).length, 1);
 
   assert.match(source, /function CaseListRow\(\{ item, t, lang, today, onOpen, onHold, className \}\)/);
   assert.match(source, /const titleText = heading\.subtitle \? heading\.name \+ '｜' \+ heading\.subtitle : heading\.name;/);
@@ -371,7 +373,7 @@ test('cases, customers and routines toggle between compact list views; todo list
   assert.match(source, /\.lv-list-row \{[^}]*min-height: 64px/);
   assert.match(source, /\.lv-list-row \.lv-avatar \{[^}]*width: 36px; height: 36px; border-radius: 50%/);
   assert.match(source, /\.lv-list-row\.lv-hold-card \{ position: relative; \}/);
-  assert.match(source, /\.lv-list-title-row \{[^}]*display: flex; align-items: center/);
+  assert.match(source, /\.lv-list-title-row \{[^}]*display: flex; align-items: center; flex-wrap: wrap/);
   assert.match(source, /\.lv-list-side \{[^}]*display: flex; align-items: center; flex: none/);
   assert.match(source, /\.lv-list-chevron \{ flex: none; color: var\(--lv-text-3\); \}/);
   assert.match(source, /\.lv-tag-chip \{[^}]*border-radius: 999px/);
@@ -389,9 +391,10 @@ test('cases, customers and routines toggle between compact list views; todo list
   assert.match(source, /"todos\.boardAria":"Categorized todo list, scroll horizontally"/);
 });
 
-test('cases and customers share a free-text tag combobox with existing suggestions and create-new support', () => {
+test('cases use a single free-text tag; customers use a multi-tag combobox; both share existing tags', () => {
   const source = readSource();
   assert.match(source, /function TagCombobox\(\{ tags, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError \}\)/);
+  assert.match(source, /function TagMultiCombobox\(\{ tags, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError \}\)/);
   assert.match(source, /role: 'combobox'/);
   assert.match(source, /'aria-autocomplete': 'list'/);
   assert.match(source, /'aria-controls': open \? listboxId : undefined/);
@@ -405,9 +408,23 @@ test('cases and customers share a free-text tag combobox with existing suggestio
   assert.match(source, /tags\.placeholder/);
   assert.match(source, /tags\.hint/);
   assert.match(source, /tags\.listAria/);
-  assert.match(source, /onClick: handleFocus|onFocus: handleFocus/);
-  assert.match(source, /onClick: \(\) => \{\s*if \(!open\) openList\(\);/);
-  assert.equal((source.match(/h\(TagCombobox, \{/g) || []).length, 3);
+  assert.equal((source.match(/h\(TagCombobox, \{/g) || []).length, 2);
+  assert.equal((source.match(/h\(TagMultiCombobox, \{/g) || []).length, 1);
+
+  assert.match(source, /const selected = Array\.isArray\(value\) \? value\.filter\(Boolean\) : \[\];/);
+  assert.match(source, /const options = \[\s*\.\.\.selected\.map\(tag => \(\{ kind: 'selected', value: tag \}\)\),\s*\.\.\.matching\.map\(tag => \(\{ kind: 'tag', value: tag \}\)\),\s*\];/);
+  assert.match(source, /if \(typed && !allTags\.includes\(typed\)\) options\.push\(\{ kind: 'create', value: typed \}\);/);
+  assert.match(source, /\.lv-multi-tags \{[^}]*display: flex; flex-wrap: wrap/);
+  assert.match(source, /\.lv-tag-selected \{[^}]*border-radius: 999px/);
+  assert.match(source, /\.lv-tag-remove \{[^}]*width: 32px; height: 32px/);
+  assert.match(source, /h\('label', \{ className: 'lv-field-label', htmlFor: inputId \}, t\('tags\.label'\)\),\s*selected\.length \? h\('div', \{ className: 'lv-multi-tags' \}/);
+  assert.match(source, /onClick: \(\) => removeTag\(tag\)/);
+  assert.match(source, /onBlur: handleBlur, onChange: handleChange, onKeyDown: handleKeyDown/);
+  assert.match(source, /function handleBlur\(\) \{/);
+  assert.match(source, /event\.key === 'Backspace' && !query && selected\.length/);
+  assert.match(source, /tags\.multiHint/);
+  assert.match(source, /tags\.multiPlaceholder/);
+  assert.match(source, /tags\.remove/);
 
   assert.match(source, /function NewCaseDialog\(\{ customers, tagOptions, t, lang, today, onClose, onSave, onBack, onGoCustomers \}\)/);
   assert.match(source, /const \[tag, setTag\] = useState\(''\);/);
@@ -419,27 +436,35 @@ test('cases and customers share a free-text tag combobox with existing suggestio
   assert.match(source, /const initialTag = item\.tag \|\| '';/);
   assert.match(source, /inputId: 'lv-edit-case-tag'/);
   assert.match(source, /inputId: 'lv-customer-tag'/);
-
-  assert.match(source, /const tagOptions = Array\.from\(new Set\(\[\.\.\.cases, \.\.\.customers\]\.map\(item => String\(item\.tag \|\| ''\)\.trim\(\)\)\.filter\(Boolean\)\)\)\.sort/);
+  assert.match(source, /const tagOptions = Array\.from\(new Set\(\[\s*\.\.\.cases\.map\(item => String\(item\.tag \|\| ''\)\.trim\(\)\),\s*\.\.\.customers\.flatMap\(item => customerTags\(item\)\),\s*\]\.filter\(Boolean\)\)\)\.sort/);
   assert.match(source, /newCaseOpen \? h\(NewCaseDialog, \{\s*key: 'new-case', customers, tagOptions,/);
   assert.match(source, /editCase \? h\(EditCaseDialog, \{\s*key: editCase\.id, item: editCase, customers, tagOptions,/);
   assert.match(source, /tagOptions, startEditing: customerStartEdit/);
   assert.match(source, /newCustomerOpen \? h\(CustomerDialog, \{\s*key: 'new-customer', customer: null, linkedCases: \[\], tagOptions,/);
 
+  assert.match(source, /function customerTags\(customer\) \{/);
+  assert.match(source, /tags: customerTags\(customer\),/);
+  assert.match(source, /const \[tags, setTags\] = useState\(initial\.tags\);/);
+  assert.match(source, /tags\.join\('\\u0001'\) !== initial\.tags\.join\('\\u0001'\)/);
+  assert.match(source, /tags: tags\.map\(tag => tag\.trim\(\)\)\.filter\(Boolean\), notes/);
+  assert.match(source, /tags\.length \? h\('span', \{ className: 'lv-case-meta-row lv-tag-chips' \}, tags\.map\(tag => h\('span', \{ key: tag, className: 'lv-tag-chip', title: tag \}, tag\)\)\) : null/);
+  assert.match(source, /tags\.length \? h\('span', \{ className: 'lv-tag-chips' \}, tags\.map\(tag => h\('span', \{ key: tag, className: 'lv-tag-chip', title: tag \}, tag\)\)\) : null/);
+  assert.match(source, /tags\.length \? ' · ' \+ t\('tags\.label'\) \+ ' ' \+ tags\.join\('、'\) : ''/);
   assert.match(source, /tag \? h\('span', \{ className: 'lv-tag-chip', title: tag \}, tag\) : null/);
-  assert.match(source, /tag \? h\('span', \{ className: 'lv-case-meta-row' \}, h\('span', \{ className: 'lv-tag-chip', title: tag \}, tag\)\) : null/);
+  assert.match(source, /tag \? h\('span', \{ className: 'lv-tag-chip', title: tag \}, tag\) : null,\s*caseNumber \? h\('span', \{ className: 'lv-case-number'/);
   assert.match(source, /if \(item\.tag\) detailEntries\.push\(\{ label: t\('tags\.label'\), value: item\.tag \}\);/);
   assert.match(source, /searchMatches\(query, \[item\.title, item\.customer, item\.caseNumber, item\.tag\]\)/);
-  assert.match(source, /searchMatches\(query, \[item\.name, item\.phone, item\.email, item\.tag\]\)/);
-  assert.match(source, /item\.name \+ ' · ' \+ tierLabel \+ \(tag \? ' · ' \+ t\('tags\.label'\) \+ ' ' \+ tag : ''\)/);
-  assert.match(source, /\.lv-case-meta-row \{[^}]*display: flex/);
+  assert.match(source, /searchMatches\(query, \[item\.name, item\.phone, item\.email, \.\.\.customerTags\(item\)\]\)/);
+  assert.match(source, /\.lv-tag-chips \{[^}]*display: inline-flex/);
   assert.match(source, /\.lv-case-meta-row \.lv-case-number \{ margin-top: 0; flex: none; \}/);
   assert.match(source, /"tags\.label":"標籤"/);
   assert.match(source, /"tags\.label":"Tag"/);
   assert.match(source, /"tags\.create":"建立新標籤「\{tag\}」"/);
+  assert.match(source, /"tags\.multiHint"/);
+  assert.match(source, /"tags\.remove":"移除標籤「\{tag\}」"/);
 });
 
-test('customer card opens a read-only view with edit and add-visit actions; visits reuse the progress timeline above linked cases', () => {
+test('customer view hides phone/email, puts add-visit in the visits header, and keeps visits above linked cases', () => {
   const source = readSource();
   assert.match(source, /function CustomerDialog\(\{ customer, linkedCases, tagOptions, t, lang, today, startEditing, onClose, onSave, onAddVisit, onOpenCase \}\)/);
   assert.match(source, /const \[mode, setMode\] = useState\(editing \? \(startEditing \? 'edit' : 'view'\) : 'edit'\);/);
@@ -455,10 +480,11 @@ test('customer card opens a read-only view with edit and add-visit actions; visi
   assert.match(source, /Object\.assign\(\{ action: 'addCustomerVisit' \}, payload\)/);
   assert.match(source, /setNotice\(\{ kind: 'success', text: t\('notice\.visitAdded'\), nonce: Date\.now\(\) \}\)/);
 
-  assert.match(source, /const viewActions = h\('div', \{ className: 'lv-customer-actions' \},\s*h\('button', \{ type: 'button', className: 'lv-btn-primary', onClick: openVisit \},\s*h\(Icon, \{ name: 'plus', size: 16 \}\), t\('customers\.addVisit'\)\)\);/);
   assert.doesNotMatch(source, /function openEdit\(\)/);
   assert.doesNotMatch(source, /customers\.editAction/);
   assert.doesNotMatch(source, /onClick: openEdit/);
+  assert.doesNotMatch(source, /viewActions/);
+  assert.doesNotMatch(source, /lv-customer-actions/);
   assert.match(source, /else if \(menu\.kind === 'customer'\) \{ setCustomerStartEdit\(true\); setOpenCustomerId\(menu\.item\.id\); \}/);
   assert.match(source, /function openVisit\(\) \{\s*resetVisit\(\);\s*setMode\('visit'\);/);
   assert.match(source, /function cancelEdit\(\) \{\s*guard\.request\(\(\) => \{\s*if \(editing\) \{ resetForm\(\); setMode\('view'\); \} else onClose\(\);/);
@@ -467,35 +493,87 @@ test('customer card opens a read-only view with edit and add-visit actions; visi
 
   assert.match(source, /h\('div', \{ key, className: 'lv-detail' \+ \(extraClass \? ' ' \+ extraClass : ''\) \},\s*h\('dt', null, label\),\s*h\('dd', null, value\)\)/);
   assert.match(source, /className: 'lv-details-grid lv-customer-details'/);
-  assert.match(source, /detailCell\('tag', t\('tags\.label'\), viewTag \? h\('span', \{ className: 'lv-tag-chip', title: viewTag \}, viewTag\) : '—'\)/);
+  assert.doesNotMatch(source, /detailCell\('phone'/);
+  assert.doesNotMatch(source, /detailCell\('email'/);
+  assert.match(source, /detailCell\('tag', t\('tags\.label'\), viewTags\.length \? h\('span', \{ className: 'lv-tag-chips' \}, viewTags\.map\(tag => h\('span', \{ key: tag, className: 'lv-tag-chip', title: tag \}, tag\)\)\) : '—'\)/);
+  assert.match(source, /const viewTags = customerTags\(customer\);/);
+  assert.match(source, /detailCell\('notes', t\('customers\.notesLabel'\), customer\.notes \|\| '—', 'lv-detail--wide lv-detail--notes'\)/);
   assert.match(source, /t\('customers\.infoTitle'\)/);
   assert.match(source, /className: 'lv-history-section lv-visit-section'/);
-  assert.match(source, /h\('h3', \{ className: 'lv-mini-title', id: 'lv-customer-visits-title' \}, h\(Icon, \{ name: 'clock', size: 14 \}\), t\('customers\.visitsTitle'\)/);
+  assert.match(source, /h\('div', \{ className: 'lv-visit-head' \},\s*h\('h3', \{ className: 'lv-mini-title', id: 'lv-customer-visits-title' \}, h\(Icon, \{ name: 'clock', size: 14 \}\), t\('customers\.visitsTitle'\)/);
+  assert.match(source, /h\('button', \{ type: 'button', className: 'lv-btn-primary lv-visit-add', onClick: openVisit \},\s*h\(Icon, \{ name: 'plus', size: 16 \}\), t\('customers\.addVisit'\)\)\)/);
   assert.match(source, /h\('ol', \{ className: 'lv-history-list' \}, visits\.map\(\(visit, index\) => \{/);
   assert.match(source, /h\('div', \{ className: 'lv-history-date' \},/);
   assert.match(source, /h\('h4', \{ className: 'lv-history-title' \}, visit\.title \|\| t\('dialog\.historyTitle'\)\)/);
   assert.match(source, /h\('ul', \{ className: 'lv-history-bullets' \}, visit\.bullets\.map\(\(bullet, bulletIndex\) => h\('li', \{ key: bulletIndex \}, bullet\)\)\)/);
   assert.match(source, /t\('customers\.visitsEmpty'\)/);
-  assert.match(source, /else \{\s*body = h\('div', \{ className: 'lv-dialog-body' \},\s*guard\.confirming \? h\(DiscardConfirm, \{ t, guard \}\) : null,\s*viewActions,\s*info,\s*visitsNode,\s*linked,\s*sourceNote\);/);
+  assert.match(source, /else \{\s*body = h\('div', \{ className: 'lv-dialog-body' \},\s*guard\.confirming \? h\(DiscardConfirm, \{ t, guard \}\) : null,\s*info,\s*visitsNode,\s*linked,\s*sourceNote\);/);
   assert.match(source, /if \(mode === 'edit'\) \{\s*body = h\('div', \{ className: 'lv-dialog-body' \},\s*guard\.confirming \? h\(DiscardConfirm, \{ t, guard \}\) : null,\s*form,\s*sourceNote\);/);
   assert.match(source, /const backNode = \(mode === 'visit' \|\| \(mode === 'edit' && editing\)\)/);
 
   assert.match(source, /onOpen: \(id\) => \{ setCustomerStartEdit\(false\); setOpenCustomerId\(id\); \}/);
-  assert.match(source, /else if \(menu\.kind === 'customer'\) \{ setCustomerStartEdit\(true\); setOpenCustomerId\(menu\.item\.id\); \}/);
   assert.match(source, /key: openCustomer\.id \+ \(customerStartEdit \? ':edit' : ':view'\)/);
   assert.match(source, /tagOptions, startEditing: customerStartEdit, t, lang, today: snapshot\.today,/);
   assert.match(source, /onClose: closeCustomer, onSave: saveCustomer, onAddVisit: addCustomerVisit, onOpenCase: showCase/);
   assert.match(source, /h\('button', \{ type: 'button', className: 'lv-icon-btn lv-dialog-close', 'aria-label': t\('dialog\.close'\)/);
 
-  assert.match(source, /\.lv-customer-actions \{ display: flex; flex-wrap: wrap; gap: var\(--lv-space-2\); \}/);
+  assert.match(source, /\.lv-visit-head \{[^}]*display: flex; align-items: center; justify-content: space-between/);
+  assert.match(source, /\.lv-visit-head \.lv-mini-title \{ margin: 0; \}/);
+  assert.match(source, /\.lv-visit-add \{ flex: none; \}/);
   assert.match(source, /\.lv-detail--wide \{ grid-column: 1 \/ -1; \}/);
   assert.match(source, /\.lv-detail--notes dd \{ white-space: pre-wrap; overflow-wrap: anywhere; \}/);
-  assert.match(source, /"customers\.viewHint"/);
+  assert.match(source, /"customers\.viewHint":"檢視客戶資訊、拜訪紀錄與關聯案件；要修改請長按客戶卡片或清單列，選「修改」。"/);
   assert.match(source, /"customers\.addVisit":"新增拜訪紀錄"/);
   assert.match(source, /"customers\.addVisit":"Add visit record"/);
   assert.match(source, /"customers\.visitsTitle":"拜訪紀錄"/);
   assert.match(source, /"customers\.visitsTitle":"Visit records"/);
   assert.match(source, /"notice\.visitAdded":"已新增拜訪紀錄"/);
+});
+
+test('tag filters: cases single-select; customers multi-select with selected tags pinned above unselected', () => {
+  const source = readSource();
+  assert.match(source, /function TagFilter\(\{ tags, selected, onChange, counts, multi, t, inputId \}\)/);
+  assert.match(source, /'aria-haspopup': 'listbox'/);
+  assert.match(source, /'aria-expanded': open \? 'true' : 'false'/);
+  assert.match(source, /'aria-activedescendant': activeId/);
+  assert.match(source, /'aria-multiselectable': multi \? 'true' : undefined/);
+  assert.match(source, /const ordered = \[\.\.\.selectedList, \.\.\.allTags\.filter\(tag => !selectedList\.includes\(tag\)\)\];/);
+  assert.match(source, /const options = \[\{ kind: 'all', value: '' \}, \.\.\.ordered\.map\(tag => \(\{ kind: 'tag', value: tag, count: Number\(countsMap\[tag\] \|\| 0\) \}\)\)\];/);
+  assert.match(source, /if \(multi\) \{\s*const exists = selectedList\.includes\(option\.value\);\s*const next = exists \? selectedList\.filter\(tag => tag !== option\.value\) : \[\.\.\.selectedList, option\.value\];\s*onChange\(next\);/);
+  assert.match(source, /onChange\(selectedList\[0\] === option\.value \? \[\] : \[option\.value\]\);/);
+  assert.match(source, /onClick: \(\) => \{ if \(open\) \{ setOpen\(false\); setActive\(-1\); \} else openMenu\(\); \}/);
+  assert.match(source, /setActive\(selectedList\.length \? 1 : 0\);/);
+  assert.match(source, /filter\.buttonAria/);
+  assert.match(source, /filter\.noTags/);
+  assert.match(source, /filter\.multiHint/);
+  assert.match(source, /filter\.singleHint/);
+  assert.match(source, /filter\.empty/);
+  assert.match(source, /filter\.results/);
+
+  assert.match(source, /const \[tagFilter, setTagFilter\] = useState\(''\);/);
+  assert.match(source, /const tagBase = tagActive \? ordered\.filter\(item => String\(item\.tag \|\| ''\)\.trim\(\) === tagFilter\) : ordered;/);
+  assert.match(source, /h\(TagFilter, \{ tags: availableTags, selected: tagFilter \? \[tagFilter\] : \[\], onChange: \(next\) => setTagFilter\(next\[0\] \|\| ''\), counts: tagCounts, multi: false, t, inputId: 'lv-case-tag-filter' \}\)/);
+  assert.match(source, /const \[tagFilters, setTagFilters\] = useState\(\[\]\);/);
+  assert.match(source, /customers\.forEach\(item => customerTags\(item\)\.forEach\(tag => \{ tagCounts\[tag\] = \(tagCounts\[tag\] \|\| 0\) \+ 1; \}\)\);/);
+  assert.match(source, /const tagBase = tagActive \? ordered\.filter\(item => \{ const tags = customerTags\(item\); return tagFilters\.some\(tag => tags\.includes\(tag\)\); \}\) : ordered;/);
+  assert.match(source, /h\(TagFilter, \{ tags: availableTags, selected: tagFilters, onChange: setTagFilters, counts: tagCounts, multi: true, t, inputId: 'lv-customer-tag-filter' \}\)/);
+  assert.match(source, /tagActive \? fill\(t\('filter\.results'\), \{ n: visible\.length \}\) : ''/);
+  assert.match(source, /hint: tagActive \? t\('filter\.emptyHint'\) : \(searching \? null : t\('cases\.emptyHint'\)\)/);
+  assert.match(source, /hint: tagActive \? t\('filter\.emptyHint'\) : \(searching \? null : t\('customers\.emptyHint'\)\)/);
+
+  assert.match(source, /\.lv-tag-filter \{[^}]*position: relative/);
+  assert.match(source, /\.lv-tag-filter\.has-selection \.lv-tag-filter-btn \{[^}]*border-color: var\(--lv-accent-border\); background: var\(--lv-accent-soft\)/);
+  assert.match(source, /\.lv-tag-filter-panel \{[^}]*position: absolute; z-index: 40; top: calc\(100% \+ 4px\); right: 0; width: 264px/);
+  assert.match(source, /\.lv-tag-filter-option \{[^}]*min-height: var\(--lv-touch\)/);
+  assert.match(source, /\.lv-tag-filter-option\.is-selected \.lv-tag-filter-option-name \{[^}]*font-weight: var\(--lv-weight-semibold\)/);
+  assert.match(source, /@media \(max-width: 560px\) \{ \.lv-tag-filter-panel \{ right: auto; left: 0; \} \}/);
+  assert.match(source, /"filter\.label":"標籤篩選"/);
+  assert.match(source, /"filter\.all":"全部標籤"/);
+  assert.match(source, /"filter\.all":"All tags"/);
+  assert.match(source, /"filter\.multiHint":"可多選；符合任一已選標籤"/);
+  assert.match(source, /"filter\.singleHint":"單選"/);
+  assert.match(source, /"filter\.empty":"沒有符合所選標籤的項目"/);
+  assert.match(source, /"filter\.noTags":"還沒有標籤可篩選"/);
 });
 test('error feedback persists and can be retried', () => {
   const source = readSource();
