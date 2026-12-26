@@ -173,39 +173,42 @@ window.__ModuleLoader__.load({
 .lv-today-btn:active:not(:disabled) { background: var(--dsw-alias-interactive-bg-active); }
 .lv-month-meta { display: flex; align-items: center; gap: var(--lv-space-3); flex-wrap: wrap; }
 .lv-month-wrap { min-width: 0; overflow: visible; }
-.lv-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--lv-space-2); min-width: 0; margin: 0 0 var(--lv-space-2); color: var(--lv-text-2); font-size: var(--lv-font-caption); font-weight: var(--lv-weight-semibold); text-align: center; }
-.lv-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--lv-space-2); min-width: 0; }
-.lv-day { display: flex; flex-direction: column; min-width: 0; min-height: 132px; padding: var(--lv-space-2); border: 1px solid var(--lv-control-border); border-radius: var(--lv-radius-m); background: var(--lv-surface); color: var(--lv-text); cursor: pointer; transition: border-color .14s ease, background .14s ease; }
+.lv-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; min-width: 0; margin: 0 0 4px; color: var(--lv-text-2); font-size: var(--lv-font-caption); font-weight: var(--lv-weight-semibold); text-align: center; }
+.lv-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; min-width: 0; }
+.lv-day { display: flex; flex-direction: column; min-width: 0; min-height: 112px; padding: 4px 6px 6px; border: 1px solid var(--lv-control-border); border-radius: var(--lv-radius-m); background: var(--lv-surface); color: var(--lv-text); cursor: pointer; transition: border-color .14s ease, background .14s ease; }
 .lv-day:active { background: var(--dsw-alias-interactive-bg-active); }
-.lv-month .lv-day.is-today { border-color: var(--lv-accent); background: var(--lv-accent-soft); }
+.lv-month .lv-day.is-today { border-color: var(--lv-accent); background: var(--lv-surface); }
 .lv-month .lv-day.is-outside { background: transparent; border-color: var(--lv-divider); }
 .lv-month .lv-day.is-outside .lv-day-date { color: var(--lv-text-3); }
-.lv-day-head { display: flex; align-items: center; justify-content: space-between; gap: var(--lv-space-1); width: 100%; min-height: var(--lv-touch); padding: 0; border: 0; border-radius: var(--lv-radius-s); background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.lv-day-head { display: flex; align-items: center; justify-content: flex-start; gap: var(--lv-space-1); width: 100%; min-height: 30px; padding: 0; border: 0; border-radius: var(--lv-radius-s); background: transparent; color: inherit; text-align: left; cursor: pointer; }
 .lv-day-date { color: var(--lv-text); font-size: var(--lv-font-headline); font-weight: var(--lv-weight-semibold); line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lv-day-today { padding: 2px var(--lv-space-2); border-radius: 999px; background: var(--lv-accent-soft); color: var(--lv-accent-text); font-size: var(--lv-font-caption); font-weight: var(--lv-weight-semibold); white-space: nowrap; }
-.lv-day-tasks { display: flex; flex-direction: column; gap: 2px; min-height: 18px; margin-top: var(--lv-space-1); min-width: 0; }
+.lv-month .lv-day.is-today .lv-day-date { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 5px; border-radius: 999px; background: var(--lv-accent-text); color: var(--dsw-alias-label-primary-foreground); }
+.lv-day-tasks { display: flex; flex-direction: column; gap: 1px; min-height: 0; margin-top: 0; min-width: 0; }
 .lv-day-task { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lv-text-2); font-size: var(--lv-font-caption); line-height: var(--lv-leading-caption); }
 .lv-day-task.is-done { color: var(--lv-text-2); text-decoration: line-through; }
 .lv-day-more { color: var(--lv-text-2); font-size: var(--lv-font-caption); line-height: var(--lv-leading-caption); }
-.lv-day-more--button { display: flex; align-items: center; gap: var(--lv-space-1); width: 100%; min-height: var(--lv-touch); min-width: 0; padding: 2px var(--lv-space-1); border: 0; border-radius: var(--lv-radius-s); background: var(--lv-success-soft); color: var(--lv-text); font: inherit; font-size: var(--lv-font-caption); font-weight: var(--lv-weight-semibold); line-height: var(--lv-leading-caption); text-align: left; cursor: pointer; }
+.lv-day-more--button { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 22px; min-width: 0; padding: 2px 4px; border: 0; border-radius: var(--lv-radius-s); background: var(--lv-success-soft); color: var(--lv-text); font: inherit; font-size: var(--lv-font-caption); font-weight: var(--lv-weight-semibold); line-height: var(--lv-leading-caption); text-align: left; cursor: pointer; }
 .lv-day-more--button:active { background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 20%, transparent); }
 .lv-day-more-box { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 12px; height: 12px; border: 1px solid var(--lv-success-text); border-radius: 3px; color: var(--lv-success-text); }
 .lv-day-more--button.is-complete { color: var(--lv-success-text); background: var(--lv-success-soft); }
 .lv-day-more-count { flex: none; font-weight: var(--lv-weight-bold); }
 .lv-day-more-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lv-day-events { display: flex; flex-direction: column; gap: var(--lv-space-2); min-height: 0; margin-top: var(--lv-space-1); }
-.lv-event { display: flex; align-items: center; gap: var(--lv-space-1); width: 100%; min-width: 0; min-height: var(--lv-touch); padding: var(--lv-space-1) var(--lv-space-2); border: 1px solid var(--lv-control-border); border-radius: var(--lv-radius-s); background: var(--lv-fill); color: var(--lv-text); font-size: var(--lv-font-footnote); font-weight: var(--lv-weight-medium); line-height: var(--lv-leading-footnote); text-align: left; cursor: pointer; }
+.lv-day-events { display: flex; flex-direction: column; gap: 3px; min-height: 0; margin-top: 2px; }
+.lv-event { display: flex; align-items: center; gap: 3px; width: 100%; min-width: 0; min-height: 26px; padding: 2px 6px; border: 0; border-radius: var(--lv-radius-s); background: var(--lv-fill); color: var(--lv-text); font-size: var(--lv-font-footnote); font-weight: var(--lv-weight-medium); line-height: var(--lv-leading-footnote); text-align: left; cursor: pointer; }
 .lv-event:active { background: var(--lv-fill-strong); }
 .lv-event.is-overdue { background: var(--lv-danger-soft); }
 .lv-event.is-today { background: var(--lv-warning-soft); }
 .lv-event.is-done { background: var(--lv-success-soft); }
-.lv-event-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 14px; height: 14px; color: var(--lv-accent-text); }
+.lv-event-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 12px; height: 12px; color: var(--lv-accent-text); }
 .lv-event.is-overdue .lv-event-mark { color: var(--lv-danger-text); }
 .lv-event.is-today .lv-event-mark { color: var(--lv-warning-text); }
 .lv-event.is-done .lv-event-mark { color: var(--lv-success-text); }
-.lv-event-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lv-accent-text); }
-.lv-event-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lv-event-more { display: inline-flex; align-items: center; min-height: var(--lv-touch); padding: 0 var(--lv-space-1); border: 0; border-radius: var(--lv-radius-s); background: transparent; color: var(--lv-text-2); font: inherit; font-size: var(--lv-font-caption); font-weight: var(--lv-weight-medium); cursor: pointer; }
+.lv-event-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--lv-accent-text); }
+.lv-event-name { display: flex; align-items: baseline; gap: 3px; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+.lv-event-customer { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lv-text); font-weight: var(--lv-weight-semibold); }
+.lv-event-sep { flex: none; color: var(--lv-text-3); font-weight: var(--lv-weight-regular); }
+.lv-event-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lv-text-2); font-size: var(--lv-font-caption); font-weight: var(--lv-weight-regular); }
+.lv-event-more { display: inline-flex; align-items: center; align-self: flex-start; min-height: 20px; padding: 0 2px; border: 0; border-radius: var(--lv-radius-s); background: transparent; color: var(--lv-text-2); font: inherit; font-size: var(--lv-font-caption); font-weight: var(--lv-weight-medium); cursor: pointer; }
 .lv-event-more:active { background: var(--dsw-alias-interactive-bg-active); }
 
 /* Today to-do panel */
@@ -819,8 +822,7 @@ select.lv-input { appearance: auto; }
   .lv-month .lv-day { min-height: 76px; padding: 2px; border-radius: var(--lv-radius-s); align-items: center; }
   .lv-month .lv-day-head { min-height: var(--lv-touch); justify-content: center; gap: 0; }
   .lv-month .lv-day-date { display: inline-grid; place-items: center; min-width: 32px; height: 32px; border-radius: 999px; font-size: var(--lv-font-headline); }
-  .lv-month .lv-day.is-today .lv-day-date { background: var(--lv-accent-text); color: var(--dsw-alias-label-primary-foreground); }
-  .lv-month .lv-day-today { display: none; }
+  .lv-month .lv-day.is-today .lv-day-date { min-width: 32px; height: 32px; padding: 0; background: var(--lv-accent-text); color: var(--dsw-alias-label-primary-foreground); }
   .lv-month .lv-day-tasks { display: none; }
   .lv-month .lv-day-events { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 0; }
   .lv-month .lv-event { width: auto; min-height: 20px; padding: 2px; border: 0; background: transparent; pointer-events: none; }
@@ -895,6 +897,7 @@ select.lv-input { appearance: auto; }
   .lv-page { --lv-text-2: var(--dsw-alias-label-primary); --lv-text-3: var(--dsw-alias-label-primary); --lv-border: var(--dsw-alias-border-l3); --lv-border-strong: var(--dsw-alias-border-l4); --lv-divider: var(--dsw-alias-border-l2); --lv-fill: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent); --lv-accent-soft: color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, transparent); --lv-control-border: var(--dsw-alias-label-primary); --lv-danger-text: color-mix(in srgb, var(--dsw-alias-state-error-primary) 60%, var(--dsw-alias-label-primary)); --lv-success-text: color-mix(in srgb, var(--dsw-alias-state-success-primary) 45%, var(--dsw-alias-label-primary)); --lv-warning-text: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 38%, var(--dsw-alias-label-primary)); --lv-accent-text: color-mix(in srgb, var(--dsw-alias-state-business-primary) 65%, var(--dsw-alias-label-primary)); }
   .lv-page :where(button, a, input, select, textarea, [tabindex]):focus-visible { outline-width: 4px; }
   .lv-dialog, .lv-day-modal { border-color: var(--lv-border-strong); }
+  .lv-event { border: 1px solid var(--lv-control-border); }
   .lv-overlay, .lv-day-overlay { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--dsw-alias-bg-mask-3); }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -1978,8 +1981,10 @@ select.lv-input { appearance: auto; }
       const tasks = day.tasks || [];
       const isToday = day.date === today;
       const dueEvents = caseEventsForDate(cases, day.date);
-      const shown = dueEvents.slice(0, 2);
+      const shown = dueEvents.slice(0, 3);
       const rest = dueEvents.length - shown.length;
+      const hiddenEvents = dueEvents.slice(shown.length);
+      const hiddenSummary = hiddenEvents.map(entry => customerName(entry.item) + (entry.event.next && entry.event.next !== '—' ? ' · ' + entry.event.next : '')).join(' / ');
       const compactTasks = tasks.length > 2;
       const remainingTasks = tasks.reduce((count, task) => count + (task.done ? 0 : 1), 0);
       const taskTitleText = tasks.map(task => (task.time ? task.time + ' ' : '') + task.title).join(' · ');
@@ -1998,9 +2003,8 @@ select.lv-input { appearance: auto; }
           onKeyDown: (event) => onDayKeyDown(event, day.date),
           onClick: (event) => { event.stopPropagation(); onOpenDay(day.date); },
         },
-          h('span', { className: 'lv-day-date' }, dayNumber(day.date)),
-          isToday ? h('span', { className: 'lv-day-today' }, t('todayChip')) : null),
-        h('div', { className: 'lv-day-tasks' },
+          h('span', { className: 'lv-day-date' }, dayNumber(day.date))),
+        tasks.length ? h('div', { className: 'lv-day-tasks' },
           compactTasks
             ? h('button', {
                 type: 'button', tabIndex: -1,
@@ -2016,34 +2020,38 @@ select.lv-input { appearance: auto; }
             : tasks.map(task => h('span', {
                 key: task.id, className: 'lv-day-task' + (task.done ? ' is-done' : ''),
                 title: (task.time ? task.time + ' ' : '') + task.title,
-              }, (task.time ? task.time + ' ' : '') + task.title))),
-        h('div', { className: 'lv-day-events' },
+              }, (task.time ? task.time + ' ' : '') + task.title))) : null,
+        dueEvents.length ? h('div', { className: 'lv-day-events' },
           shown.map(entry => {
             const item = entry.item;
             const caseEvent = entry.event;
             const tone = entry.completed ? 'done' : toneFromDue(caseEvent.due, today);
             const timePrefix = caseEvent.allDay === false && caseEvent.startTime ? caseEvent.startTime + ' ' : '';
-            const nextLabel = caseEvent.next || '';
+            const nextLabel = caseEvent.next && caseEvent.next !== '—' ? caseEvent.next : (item.title || '');
+            const customer = customerName(item);
             const toneLabel = tone === 'overdue' ? t('legend.overdue') : tone === 'today' ? t('legend.today') : tone === 'done' ? t('dialog.actionCompleted') : '';
             return h('button', {
               key: entry.key, type: 'button', tabIndex: -1, className: 'lv-event is-' + tone + (entry.completed ? ' is-done' : ''),
-              title: timePrefix + nextLabel,
-              'aria-label': timePrefix + customerName(item) + ' · ' + nextLabel + (toneLabel ? ' · ' + toneLabel : ''),
+              title: timePrefix + customer + (nextLabel ? ' · ' + nextLabel : ''),
+              'aria-label': customer + (nextLabel ? ' · ' + nextLabel : '') + (timePrefix ? ' · ' + timePrefix.trim() : '') + (toneLabel ? ' · ' + toneLabel : ''),
               onClick: (event) => { event.stopPropagation(); onOpenCase(item.id, caseEvent.id); },
             },
               h('span', { className: 'lv-event-mark' + (tone === 'upcoming' ? ' is-dot' : ''), 'aria-hidden': 'true' },
-                tone === 'overdue' ? h(Icon, { name: 'alert', size: 11, strokeWidth: 2.1 })
-                  : tone === 'today' ? h(Icon, { name: 'clock', size: 11, strokeWidth: 2.1 })
-                  : tone === 'done' ? h(Icon, { name: 'check', size: 11, strokeWidth: 2.2 })
+                tone === 'overdue' ? h(Icon, { name: 'alert', size: 10, strokeWidth: 2.1 })
+                  : tone === 'today' ? h(Icon, { name: 'clock', size: 10, strokeWidth: 2.1 })
+                  : tone === 'done' ? h(Icon, { name: 'check', size: 10, strokeWidth: 2.2 })
                   : h('span', { className: 'lv-event-dot' })),
-              h('span', { className: 'lv-event-name' }, timePrefix + customerName(item)));
+              h('span', { className: 'lv-event-name' },
+                h('span', { className: 'lv-event-customer' }, customer),
+                nextLabel ? h('span', { className: 'lv-event-sep', 'aria-hidden': 'true' }, '·') : null,
+                nextLabel ? h('span', { className: 'lv-event-title' }, nextLabel) : null));
           }),
           rest > 0 ? h('button', {
             type: 'button', tabIndex: -1, className: 'lv-event-more',
-            title: customerName(dueEvents[2].item) + ' · ' + (dueEvents[2].event.next || ''),
-            'aria-label': fill(t('calendar.more'), { n: rest }) + ' · ' + customerName(dueEvents[2].item),
-            onClick: (event) => { event.stopPropagation(); onOpenCase(dueEvents[2].item.id, dueEvents[2].event.id); },
-          }, fill(t('calendar.more'), { n: rest })) : null));
+            title: hiddenSummary,
+            'aria-label': fill(t('calendar.more'), { n: rest }) + (hiddenSummary ? ' · ' + hiddenSummary : ''),
+            onClick: (event) => { event.stopPropagation(); onOpenDay(day.date); },
+          }, fill(t('calendar.more'), { n: rest })) : null) : null);
     }
 
     function MonthCalendar({ snapshot, t, lang, monthBusy, onPrevMonth, onNextMonth, onToday, onOpenCase, onOpenDay }) {

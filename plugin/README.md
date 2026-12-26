@@ -12,7 +12,7 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
 
 ## 畫面（頂部頁籤：行事曆／案件／代辦事項／客戶）
 
-- **行事曆**：左側整月月曆，上方 ‹ › 切換上個月／下個月，非本月時有「本月」按鈕；案件 `due` 以 chip 顯示在日期格（有時間時帶開始時間）。每格最上方：當日代辦 1–2 條時顯示文字，超過 2 條時只顯示 `+N`（N 為當日代辦總數）。點任一日期開啟置中 sheet 的「當日行程」：全天列、00:00–23:00 時間軸、重疊事件並排、點事件開案件或勾選代辦、可切前後一天與今天；行事曆上的行程卡片沒有長按選項（點擊仍開案件或勾選代辦）；新增動作改為 sheet 上方的 toolbar 按鈕（不再使用浮動 FAB）。右側固定顯示「今日代辦事項」，每列的分類標籤讀取該例行筆記的 `分類`（例如「每日例行」），不再固定顯示「例行」。摘要列顯示進行中案件、逾期、今日代辦、最近期限。窄版（≤720px）月曆改為精簡月曆格，消除水平捲動。
+- **行事曆**：左側整月月曆，上方 ‹ › 切換上個月／下個月，非本月時有「本月」按鈕。**日期格依 Apple 月曆標準精簡**：今天不再有文字 pill，改以 accent 實心圓（28px，`.lv-month .lv-day.is-today .lv-day-date`）標記日期，搭配格的 accent 邊框；`.lv-day` padding 4px 6px 6px、min-height 112px，`.lv-day-head` min-height 30px（日期上方留白大幅縮小）；`.lv-day-tasks` gap 1px、margin-top 0、min-height 0（無代辦時不渲染整個容器），`.lv-day-more--button` 22px，`.lv-day-events` gap 3px、margin-top 2px；`.lv-event` 26px 高、padding 2px 6px、無邊框（`--lv-fill`／語意 soft 底），`.lv-event-more` 20px 並改為開啟當日行程。**案件 chip 以客戶姓名優先**：`.lv-event-name` 為 flex；`.lv-event-customer`（semibold、text）先佔位，`.lv-event-sep`（·）與 `.lv-event-title`（flex:1 1 0、caption、text-2）只在空間夠時顯示並可省略；時間不再出現在 chip 前面（只在 `title` 與 aria-label，aria 也是客戶 → 標題 → 時間 → 狀態）；每格 `shown = dueEvents.slice(0, 3)`，其餘顯示「另有 N 件」並彙總 tooltip／aria，點擊開當日行程。`hiddenSummary` 取 hiddenEvents 的客戶＋標題。高對比媒體查詢補 `.lv-event` 1px 邊框。點任一日期開啟置中 sheet 的「當日行程」：全天列、00:00–23:00 時間軸、重疊事件並排、點事件開案件或勾選代辦、可切前後一天與今天；行事曆上的行程卡片沒有長按選項（點擊仍開案件或勾選代辦）；新增動作改為 sheet 上方的 toolbar 按鈕（不再使用浮動 FAB）。右側固定顯示「今日代辦事項」，每列的分類標籤讀取該例行筆記的 `分類`（例如「每日例行」），不再固定顯示「例行」。摘要列顯示進行中案件、逾期、今日代辦、最近期限。窄版（≤720px）月曆改為精簡月曆格，消除水平捲動。
 - **案件**：頁首有 `ViewToggle`（卡片檢視按鈕顯示「清單」、清單檢視顯示「卡片」，`view/listAria` 說明目標檢視），切換案件卡片與直列清單 `CaseListRow`（緊湊兩行：頭像、客戶｜案件標題＋標籤徽章、下一步／案件編號、期限或已結案、chevron；保留 HoldCard 長按、搜尋、離開動畫與 `useCardFlip`；卡片長按跑外框進度環，**清單列改用 `holdVariant: 'line'` 的底部底線進度**）；卡片與清單排序改用 `sortCasesByProximity(cases, today)`：**已結案放最下面**；未結案依到期日**離今天最近者排最前面**（`Math.abs(diffDays(today, due))` 小者在前；同距離時較早日期在前；無到期日的排在有到期日之後；再以標題排序）。不再依 `案件總覽.base` 的狀態 `groupOrder` 分組（`statusOrder` 仍讀入 snapshot 供相容）；案件挑選 dialog 也用同一排序。可新增案件。卡片標題固定為 `item.customer`（客戶名稱），副標為案件標題：若 `item.title` 是舊格式 `客戶｜類型（險種）` 會去掉 `｜` 前段只顯示後段；若 `title` 與客戶同名或空白則不顯示重複副標；若案件有 `案件編號`，副標下再顯示一行 `#案件編號`；再顯示狀態、下一步、到期日。案件搜尋同時比對 `title`、`customer`、`caseNumber`；新增行程的選案件 dialog 共用同一張卡片。**按住案件卡片 0.5 秒**（`CARD_HOLD_MS = 500`；前 0.07 秒無動畫、0.07 秒起卡片左右抖動、0.2–0.5 秒外框跑一圈）或右鍵／鍵盤選單鍵開啟選單：修改（客戶／標題／案件編號）、刪除（二次確認）。點卡片或行事曆事件開置中 sheet（手機為底部 sheet）：標題列為 `客戶名稱`＋豎線＋`案件標題`（與案件卡片共用 `caseCardText(item)`：舊 `客戶｜類型（險種）` 去客戶前綴、同名退回舊類型／險種、無副標只顯示客戶；**不使用**行程的 `next`）；最上方是「新增下一步／結案」操作列，接著是合併呈現的「進度紀錄」：本次行程容器排在最上面，顯示行程主題（`next`）、日期時間與本次進度備忘；「下一步」行動標題只會出現在這裡與表單中。
 - **新增案件**：表單只需選擇客戶、輸入標題、標籤（可選現有或直接輸入新標籤）、下一步、這次行程的敘述與日期／時間；`案件編號` 為選填、**預設空白**（不自動產生），需要時自行填寫；狀態預設洽談中；案件類型／險種已不再填寫。表單也提供可選案件編號欄位，重複時會聚焦該欄位顯示錯誤。客戶欄是可打字搜尋的 combobox：預設選第一位客戶，點擊／聚焦展開全部客戶並全選文字，輸入姓名、電話或 Email 即時篩選；↑↓ 移動、Enter 選取、Esc 先關閉選單、Tab 離開；選項 44px 高、顯示姓名與電話／狀態，選取後顯示勾勾；空白查詢顯示「找不到符合的客戶」；無客戶時停用並保留前往客戶頁提示。既有案件仍沿用原本標題顯示。
 - **修改**：「修改」按鈕常駐顯示（不再只在 hover 出現，觸控與鍵盤都找得到）；點擊後直接在該筆紀錄內展開編輯欄位（不另開視窗），儲存只更新該筆並原地覆寫，不新增紀錄。
@@ -39,7 +39,7 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
 | `lib/vault.js` | 純 Node、無第三方依賴的 Vault store：frontmatter 子集解析、月曆 snapshot、案件／客戶／例行／每日筆記讀取與寫回。 |
 | `client.js` | 瀏覽器模組：`window.__ModuleLoader__.load` 中註冊 locale、main 與 sidebar 入口；樣式以 `--dsw-alias-*` token 與本地 `--lv-*` 語意 token 寫在可讀 template literal 常數，無外部套件。 |
 | `test/vault.test.mjs` | 50 項 store 測試（temp copy，不改 repo 資料），含全天例行編輯保留 `allDay`、已移除 `endRecur`、task 分類與分類改名／合併／驗證、案件編號預設空白／選填／唯一性、`updateCaseMeta`（含標籤）、案件單一標籤、客戶多選標籤（JSON 陣列、legacy 字串、去重、更新保留）、`addCustomerVisit`／`updateCustomerVisit`／`deleteCustomerVisit`（拜訪紀錄格式／更新／刪除／驗證）、`deleteHistoryRecord`（純進度紀錄刪除／驗證）、`deleteCase`、`deleteCustomer`、`deleteRoutine`（含 override 清除）、`deleteCaseEvent`。 |
-| `test/client.test.mjs` | 15 項 bundle／HIG 靜態守則：註冊、locale 鍵一致、無 literal color、type／touch／對比 token 推導與 WCAG 對比計算、tab／dialog／dirty-close／inert、全天／重複與無結束日期、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／編輯三欄位＋標籤／刪除、tier 字母／下一行程、卡片↔清單、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與篩選器、客戶唯讀詳情（無電話／Email）與拜訪紀錄（修改／刪除、內容一般文字）、案件／關聯案件排序、進度紀錄只提供修改／刪除、進度內容一般文字與行程編輯儲存後關閉表單、錯誤持久化與 retry。 |
+| `test/client.test.mjs` | 16 項 bundle／HIG 靜態守則：註冊、locale 鍵一致、無 literal color、type／touch／對比 token 推導與 WCAG 對比計算、tab／dialog／dirty-close／inert、全天／重複與無結束日期、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／編輯三欄位＋標籤／刪除、tier 字母／下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與篩選器、客戶唯讀詳情（無電話／Email）與拜訪紀錄（修改／刪除、內容一般文字）、案件／關聯案件排序、進度紀錄只提供修改／刪除、進度內容一般文字與行程編輯儲存後關閉表單、錯誤持久化與 retry。 |
 | `locale/*.json` | Plugin Manager metadata（zh/en）；介面字串在 client.js 的字典中。 |
 
 ## Host API
@@ -96,7 +96,7 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
 - HIG refit 未在已登入的 DSH 畫面實拍；browse relay offline 且 DSH Web 需登入，因此視覺、VoiceOver/NVDA、200% 縮放與觸控裝置仍需手動驗證。詳見 [`../docs/APPLE_HIG_REVIEW.md`](../docs/APPLE_HIG_REVIEW.md)。
 - 只支援目前 Vault 用到的 flat YAML 子集，非完整 YAML parser；`.base` 只解析 `groupOrder`。
 - `repeatOn` 巢狀設定與 `rrule` 的 `COUNT` 未支援。
-- 本次以 `node --check`、50 項 Vault store 測試、15 項 client／HIG 靜態守則與 Host API 唯讀驗證為主；尚未在已登入的 DSH 畫面目視確認新版 UI。
+- 本次以 `node --check`、50 項 Vault store 測試、16 項 client／HIG 靜態守則與 Host API 唯讀驗證為主；尚未在已登入的 DSH 畫面目視確認新版 UI。
 
 ## 測試
 

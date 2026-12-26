@@ -136,7 +136,7 @@ test('HIG tokens keep text readable, touch targets 44px and typography on a ramp
   assert.match(css, /@media \(prefers-contrast: more\)/);
   assert.match(css, /--lv-control-border: var\(--dsw-alias-label-primary\)/);
   assert.match(css, /\.lv-case \{[^}]*border: 1px solid var\(--lv-control-border\)/);
-  assert.match(css, /is-today \.lv-day-date \{ background: var\(--lv-accent-text\); color: var\(--dsw-alias-label-primary-foreground\)/);
+  assert.match(css, /is-today \.lv-day-date \{[^}]*background: var\(--lv-accent-text\); color: var\(--dsw-alias-label-primary-foreground\)/);
   assert.match(css, /--lv-setup-mark|\.lv-setup-mark \{[^}]*background: var\(--lv-accent-text\)/);
   assert.match(css, /\.lv-month \.lv-event \{[^}]*border: 0/);
   assert.doesNotMatch(css, /lv-dialog::before/);
@@ -707,6 +707,44 @@ test('progress details are plain text lines; saving an edited event closes the f
   assert.match(source, /setEditingEventId\(source && source\.id \? source\.id : null\);\s*setHistoryEditId\(null\);\s*setConfirmDeleteId\(null\);/);
   assert.match(source, /setFormMode\('edit'\);/);
   assert.match(source, /if \(result && result\.ok\) \{\s*setHistoryEditId\(null\);\s*setHistoryDirty\(false\);\s*\}/);
+});
+test('month calendar leads chips with customer name, shows title when space allows, and uses compact Apple-style cells', () => {
+  const source = readSource();
+  assert.match(source, /const shown = dueEvents\.slice\(0, 3\);/);
+  assert.match(source, /const hiddenEvents = dueEvents\.slice\(shown\.length\);/);
+  assert.match(source, /const hiddenSummary = hiddenEvents\.map\(entry => customerName\(entry\.item\) \+ \(entry\.event\.next && entry\.event\.next !== '—' \? ' · ' \+ entry\.event\.next : ''\)\)\.join\(' \/ '\);/);
+  assert.match(source, /const nextLabel = caseEvent\.next && caseEvent\.next !== '—' \? caseEvent\.next : \(item\.title \|\| ''\);/);
+  assert.match(source, /const customer = customerName\(item\);/);
+  assert.match(source, /title: timePrefix \+ customer \+ \(nextLabel \? ' · ' \+ nextLabel : ''\)/);
+  assert.match(source, /'aria-label': customer \+ \(nextLabel \? ' · ' \+ nextLabel : ''\) \+ \(timePrefix \? ' · ' \+ timePrefix\.trim\(\) : ''\) \+ \(toneLabel \? ' · ' \+ toneLabel : ''\)/);
+  assert.match(source, /h\('span', \{ className: 'lv-event-name' \},\s*h\('span', \{ className: 'lv-event-customer' \}, customer\),\s*nextLabel \? h\('span', \{ className: 'lv-event-sep', 'aria-hidden': 'true' \}, '·'\) : null,\s*nextLabel \? h\('span', \{ className: 'lv-event-title' \}, nextLabel\) : null\)/);
+  assert.doesNotMatch(source, /h\('span', \{ className: 'lv-event-name' \}, timePrefix \+ customerName\(item\)\)/);
+  assert.doesNotMatch(source, /dueEvents\[2\]/);
+  assert.doesNotMatch(source, /lv-day-today/);
+  assert.match(source, /const dayLabel = longDate\(day\.date, lang\) \+ \(isToday \? \(lang\.indexOf\('zh'\) === 0 \? '，' : ', '\) \+ t\('todayChip'\) : ''\);/);
+  assert.match(source, /tasks\.length \? h\('div', \{ className: 'lv-day-tasks' \},/);
+  assert.match(source, /dueEvents\.length \? h\('div', \{ className: 'lv-day-events' \},/);
+  assert.match(source, /onClick: \(event\) => \{ event\.stopPropagation\(\); onOpenDay\(day\.date\); \},\s*\},\s*fill\(t\('calendar\.more'\), \{ n: rest \}\)\)/);
+
+  assert.match(source, /\.lv-weekdays \{[^}]*gap: 6px;[^}]*margin: 0 0 4px/);
+  assert.match(source, /\.lv-month \{[^}]*gap: 6px/);
+  assert.match(source, /\.lv-day \{[^}]*min-height: 112px; padding: 4px 6px 6px/);
+  assert.match(source, /\.lv-month \.lv-day\.is-today \{ border-color: var\(--lv-accent\); background: var\(--lv-surface\); \}/);
+  assert.match(source, /\.lv-day-head \{[^}]*justify-content: flex-start;[^}]*min-height: 30px/);
+  assert.match(source, /\.lv-month \.lv-day\.is-today \.lv-day-date \{[^}]*background: var\(--lv-accent-text\); color: var\(--dsw-alias-label-primary-foreground\)/);
+  assert.match(source, /\.lv-day-tasks \{[^}]*gap: 1px; min-height: 0; margin-top: 0/);
+  assert.match(source, /\.lv-day-more--button \{[^}]*min-height: 22px/);
+  assert.match(source, /\.lv-day-events \{[^}]*gap: 3px; min-height: 0; margin-top: 2px; \}/);
+  assert.match(source, /\.lv-event \{[^}]*min-height: 26px; padding: 2px 6px; border: 0; border-radius: var\(--lv-radius-s\)/);
+  assert.match(source, /\.lv-event-mark \{[^}]*width: 12px; height: 12px/);
+  assert.match(source, /\.lv-event-dot \{ width: 6px; height: 6px/);
+  assert.match(source, /\.lv-event-name \{ display: flex; align-items: baseline; gap: 3px; flex: 1 1 auto/);
+  assert.match(source, /\.lv-event-customer \{[^}]*flex: 0 1 auto;[^}]*font-weight: var\(--lv-weight-semibold\)/);
+  assert.match(source, /\.lv-event-sep \{[^}]*color: var\(--lv-text-3\)/);
+  assert.match(source, /\.lv-event-title \{[^}]*flex: 1 1 0;[^}]*color: var\(--lv-text-2\); font-size: var\(--lv-font-caption\)/);
+  assert.match(source, /\.lv-event-more \{[^}]*min-height: 20px/);
+  assert.match(source, /@media \(prefers-contrast: more\) \{[\s\S]*?\.lv-event \{ border: 1px solid var\(--lv-control-border\); \}/);
+  assert.match(source, /@media \(max-width: 720px\) \{[\s\S]*?\.lv-month \.lv-day\.is-today \.lv-day-date \{ min-width: 32px; height: 32px; padding: 0;/);
 });
 test('error feedback persists and can be retried', () => {
   const source = readSource();

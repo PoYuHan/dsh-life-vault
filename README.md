@@ -12,7 +12,7 @@
 
 ### 行事曆頁
 
-- **整月月曆**：左側顯示整個月（含前後月補齊的週），上方有 ‹ › 箭頭切換上個月／下個月，不在本月時可按「本月」回到今天所在月份。案件 `due` 顯示在對應日期的 chip（有時間時顯示開始時間），行事曆上的行程卡片沒有長按選項；每格最上方：當日代辦 1–2 條時直接顯示文字，超過 2 條時整格只顯示 `+N`（N 為當日代辦總數）。點任一日期打開置中 sheet 的「當日行程」：全天事件列、00:00–23:00 時間軸、重疊事件並排、點事件可開案件或勾選代辦，並可切換前後一天或回到今天。窄版（≤720px）月曆改為精簡月曆格，日期／事件記號仍可點擊開啟當日行程，頁面不再水平捲動。
+- **整月月曆**：左側顯示整個月（含前後月補齊的週），上方有 ‹ › 箭頭切換上個月／下個月，不在本月時可按「本月」回到今天所在月份。**日期格已依 Apple 月曆標準精簡**：今天不另外顯示「今天」文字，改成 accent 實心圓包住日期數字；日期到格子上緣的留白縮小，行程 chip 改為緊湊單行，代辦事項直接排在日期下方（1–2 條顯示文字，超過 2 條顯示 `+N` 項代辦事項）。**案件行程 chip 以客戶姓名開頭**（`.lv-event-customer` 優先保留），還有空間才接行程標題（`.lv-event-title`，次要色、可省略）；**時間不再塞在最前面**，只保留在滑鼠提示與輔助科技文字。每格最多直接顯示 3 件案件行程，超過顯示「另有 N 件」（點擊開啟當日行程）。行事曆上的行程卡片沒有長按選項。點任一日期打開置中 sheet 的「當日行程」：全天事件列、00:00–23:00 時間軸、重疊事件並排、點事件可開案件或勾選代辦，並可切換前後一天或回到今天。窄版（≤720px）月曆改為精簡月曆格，日期／事件記號仍可點擊開啟當日行程，頁面不再水平捲動。
 - **今日代辦事項**：右側固定顯示「今天」的例行任務，可勾選／取消；勾選會同步寫回 Obsidian 的 Full Calendar Remastered 單日 override 筆記。每列的分類標籤直接使用該例行筆記的 `分類`（例如「每日例行」），不再固定寫「例行」；切換到其他月份時，右側仍維持今日清單。
 - **案件摘要**：進行中案件、逾期件數、今日例行完成進度、最近的期限。
 
@@ -60,7 +60,7 @@
 | `plugin/client.js` | DSH Client 外掛：`main` 主面板、`sidebar.panellist` 入口、React 介面、zh/en 文案。 |
 | `plugin/index.js` | Host 端：在 DSH 的 webServer 註冊 same-origin JSON API，並解析 Vault 路徑。 |
 | `plugin/lib/vault.js` | Markdown 解析、月曆 snapshot 組裝、案件／客戶／例行寫回。 |
-| `plugin/test/` | Node 內建測試：Vault store（50 項）與 client 註冊／HIG 靜態守則（15 項）。 |
+| `plugin/test/` | Node 內建測試：Vault store（50 項）與 client 註冊／HIG 靜態守則（16 項）。 |
 | `docs/DEV_NOTES.md` | 架構、資料格式對齊決策與驗證紀錄。 |
 | `docs/APPLE_HIG_REVIEW.md` | 本次 Apple HIG 基線評審、修正對照、重審結果、替代方案與驗證限制。 |
 
@@ -84,9 +84,9 @@ node test/vault.test.mjs
 node test/client.test.mjs
 ```
 
-套件也有 `npm test`（含 `node --check`、50 項 Vault store 測試與 15 項 client／HIG 靜態守則）。測試使用 `demo-vault` 的暫存複本，不會改動正式 Vault。外掛需要 DSH `^0.3.0-rc.4`。
+套件也有 `npm test`（含 `node --check`、50 項 Vault store 測試與 16 項 client／HIG 靜態守則）。測試使用 `demo-vault` 的暫存複本，不會改動正式 Vault。外掛需要 DSH `^0.3.0-rc.4`。
 
-HIG 靜態守則會檢查：語意 token 與無 literal color、type ramp／44px 觸控 token／對比色推導、tabs＋tabpanel＋方向鍵、dirty-close／單一模態／inert、全天／重複且無結束日期、長按 0.5 秒選單與編輯刪除、tier 字母與下一行程、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與篩選器、客戶唯讀詳情與拜訪紀錄（可修改／刪除、內容一般文字）、案件／關聯案件排序、進度紀錄只提供修改／刪除、持久錯誤與 retry、reduced motion／transparency／contrast、safe area 等。實際視覺、VoiceOver/NVDA 與 200% 縮放仍待登入後的 DSH UI 手動確認。
+HIG 靜態守則會檢查：語意 token 與無 literal color、type ramp／44px 觸控 token／對比色推導、tabs＋tabpanel＋方向鍵、dirty-close／單一模態／inert、全天／重複且無結束日期、長按 0.5 秒選單與編輯刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與篩選器、客戶唯讀詳情與拜訪紀錄（可修改／刪除、內容一般文字）、案件／關聯案件排序、進度紀錄只提供修改／刪除、持久錯誤與 retry、reduced motion／transparency／contrast、safe area 等。實際視覺、VoiceOver/NVDA 與 200% 縮放仍待登入後的 DSH UI 手動確認。
 
 ## 目前限制
 
@@ -94,4 +94,4 @@ HIG 靜態守則會檢查：語意 token 與無 literal color、type ramp／44px
 - 未提供編輯每日筆記；案件／客戶／代辦事項可從卡片長按選單刪除；案件可改客戶／標題／案件編號／標籤；客戶卡片點擊是唯讀詳情（沒有修改按鈕，也不顯示電話／Email），需長按卡片／列選「修改」開啟表單（姓名／分類／多選標籤／電話／Email／備註）；拜訪紀錄只支援新增（尚未提供修改／刪除）；客戶多選標籤篩選採「符合任一已選標籤」；行事曆行程沒有長按選項；仍可直接用 Obsidian 或任何編輯器改 Markdown，再按「重新整理」。
 - 沒有自動檔案監看；在 Obsidian 改完後請按工作台「重新整理」，或重新開啟面板。
 - 尚未支援 RTL、完整 Base 查詢語言（只解析狀態看板 `groupOrder`）、`repeatOn` 巢狀設定與 `rrule` 的 `COUNT`。
-- 本次驗證以 Node 測試（Vault 50 項、client／HIG 15 項）、靜態 HIG 檢查與 Host route 直接對 Vault 複本／正式 Vault 讀取為主；browse relay 目前 offline，且 DSH Web 需要登入，因此**尚未**完成實際 UI 目視、螢幕閱讀器、200% 縮放與觸控裝置測試。詳見 [docs/APPLE_HIG_REVIEW.md](docs/APPLE_HIG_REVIEW.md) 的「驗證限制」。
+- 本次驗證以 Node 測試（Vault 50 項、client／HIG 16 項）、靜態 HIG 檢查與 Host route 直接對 Vault 複本／正式 Vault 讀取為主；browse relay 目前 offline，且 DSH Web 需要登入，因此**尚未**完成實際 UI 目視、螢幕閱讀器、200% 縮放與觸控裝置測試。詳見 [docs/APPLE_HIG_REVIEW.md](docs/APPLE_HIG_REVIEW.md) 的「驗證限制」。

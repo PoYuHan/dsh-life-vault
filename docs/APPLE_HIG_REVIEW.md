@@ -84,8 +84,8 @@
 - **Header**：Large Title、calm subtitle、日期 chip、44px refresh；移除 eyebrow 裝飾點。
 - **頁籤**：`tablist/tab/tabpanel`＋`aria-controls`＋roving tabindex＋左右／Home／End；icon＋label；active 用 accent-soft＋3px indicator＋accent-text；頁面保持 mounted，切頁保留搜尋狀態。
 - **摘要卡**：4 欄 → 2 欄 → 1 欄；移除左側裝飾條與漸層；金額／日期 tabular-nums；語意 icon 著色。
-- **月曆**：7 欄 `minmax(0,1fr)`，無水平捲動；roving date header（方向鍵／Home/End）＋aria-label 含今天與事件狀態；事件 chip 44px（compact 為 16px 圖示，整格可點）；大於 2 筆案件顯示 `+N`；legend 改 icon/形狀輔助。
-- **窄版月曆（≤720px）**：精簡為日期＋事件記號，無水平捲動；今天以實心圓＋日期呈現（不只顏色）；點日期開當日行程。
+- **月曆**：7 欄 `minmax(0,1fr)`，無水平捲動；roving date header（方向鍵／Home/End）＋aria-label 含今天與事件狀態；R3 時事件 chip 44px；**第十八／十九輪依回饋改為 26px 緊湊單行 chip、最多 3 筆＋「另有 N 件」，今天改為 accent 實心圓，見 item 21**（compact 為 16px 圖示，整格可點）；legend 改 icon/形狀輔助。
+- **窄版月曆（≤720px）**：精簡為日期＋事件記號，無水平捲動；今天以實心圓＋日期呈現（不只顏色，第十九輪起桌面也採同一實心圓）；點日期開當日行程。
 - **當日行程**：移除 3 個 Material FAB；改 sheet toolbar（新增案件／新增行程／新增代辦）；全天 chip、事件、nav、關閉皆 44px；sheet 桌面居中、手機底部；背景 inert＋scroll lock。
 - **案件／客戶／代辦**：卡片、空狀態、搜尋、sheet 表單；搜尋 `role=search`＋`type=search`＋44px clear＋Esc＋live result count；分類改原生 datalist。
 - **Setup**：簡化視覺、safe area、focus trap、必填與錯誤關聯。
@@ -267,8 +267,13 @@
    - **清單列長按回饋**：`HoldCard` 新增 `holdVariant`（預設 `ring`；`line` 用於 `CaseListRow`／`CustomerListRow`／`renderRoutineRow`）。清單列按住時不再畫整個列的外框 SVG 環，只在列底部顯示 2px accent 底線進度（`.lv-hold-line`／`.lv-hold-line-fill`，0.5 秒 `scaleX(0→1)` 線性，與 500ms 長按同步；左右各內縮 16px，≤430px 內縮 12px）；保留 0.07 秒起抖動、0.5 秒開選單、右鍵／鍵盤替代與「按住 0.5 秒」提示。卡片版（案件／客戶／代辦卡片）仍用外框進度環；分類標題長按改名仍用小型按鈕外框環。
    - **代辦清單重新設計（Apple HIG：Lists and Tables／inset grouped list）**：移除水平看板 `.lv-todo-board`、水平捲軸（`::-webkit-scrollbar`／`scrollbar-width`）、`scroll-snap`、←／→ 橫向捲動（`handleBoardKey`、`role=region`、`tabIndex`、`todos.boardAria`）。清單模式改為垂直 `.lv-todo-groups`（`flex-direction: column`、24px 組距）：每個分類一個 `.lv-todo-group`，上方 `.lv-todo-group-head` 是次要色 13px semibold 分類小標題（可長按改名／Enter／Space fallback、44px 觸控高）＋透明件數；下方 `.lv-list-view.lv-todo-group-list` 圓角分組容器（`--lv-border`、1px 邊＋`--lv-shadow-card`）；每列 `.lv-list-row.lv-routine-row` 高 64px、左側 36px `.lv-routine-icon` 圓形 accent-soft 圖示（`checklist`）、兩行主文（名稱＋時間／日期／重複方式）、右側 chevron，列間以 `::after` 內縮 64px（≤430px 52px）1px `--lv-divider` 分隔線，不再有外框環；垂直捲動，卡片模式不變；搜尋／離開動畫／FLIP／鍵盤焦點／長按刪除保留。設計依據：Apple HIG 對清單建議使用系統清單語彙（grouped inset list、分段標題、內縮分隔線、44px 觸控列、chevron、次要色後設資訊），語意 token 全部沿用 `--lv-*`／`--dsw-alias-*`，無 literal color；圖示以 accent-soft 低對比承載分類辨識，不單靠顏色傳遞狀態。
    - **驗證限制**：browse relay offline、DSH Web 未登入，本輪仍以 static 測試＋CSS／結構檢查驗證，未截圖／VoiceOver。
+21. **行事曆月檢視優化（第十九輪回饋）**：
+   - **客戶優先 chip**：月曆案件 chip 不再以時間開頭；`.lv-event-name` 改 flex，`.lv-event-customer`（semibold、primary text）先佔位，`.lv-event-sep`（·）與 `.lv-event-title`（flex:1 1 0、caption、secondary text）只在空間足夠時出現並可省略；`nextLabel` 取案件的行程標題（`caseEvent.next`，缺省退回案件標題）；時間只留在 `title` 與 aria-label（順序：客戶 → 行程標題 → 時間 → 狀態）。
+   - **緊湊 Apple 月曆日期格**：日期上方留白由 padding 8px＋44px head 縮至 padding 4px 6px 6px＋30px head；今天不再顯示「今天」文字 pill，改為 28px accent 實心圓日期＋格的 accent 邊框（aria-label 仍含今天）；無代辦／無事件時不渲染整個容器；`.lv-day-tasks` gap 1px、margin-top 0、min-height 0，`.lv-day-more--button` 22px；`.lv-day-events` gap 3px、margin-top 2px；`.lv-event` 26px、padding 2px 6px、無邊框、以 `--lv-fill`／語意 soft 底與 12px mark／6px dot 呈現；`.lv-event-more` 20px。月／週格線 gap 6px、weekdays gap 6px margin-bottom 4px。
+   - **容量與互動**：`shown = dueEvents.slice(0, 3)`（原 2），超過顯示「另有 N 件」；more 按鈕由開第三筆改為**開啟當日行程**，`hiddenSummary` 彙總隱藏項的客戶＋標題作為 tooltip／aria；代辦 1–2 條直接文字、>2 條顯示 `+N 項代辦事項`（22px 列內按鈕）；still 44px 可點入口為整格（點格開當日行程）與手機日期 head；高對比模式補 `.lv-event` 1px 邊框。
+   - **HIG 取捨（誠實記錄）**：月份檢視屬高密度資訊畫面，使用者要求縮小留白以容納更多項目，故桌面事件 chip 26px、日期 head 30px 低於一般 44px 觸控建議；主要操入口維持整格大型可點區與日檢視 sheet，事件 chip 為次要快捷（滑鼠／鍵盤），手機維持 16px 圖示與 44px day-head。列為已知取捨，未做 live 觸控／VoiceOver 實測；語意 token 與對比沿用既有 `--lv-*`／`--dsw-alias-*`，無 literal color。
 
-測試：vault **50/50**（新增 task category、改名／合併／驗證、案件編號預設空白／自訂／唯一／讀取、未使用屬性移除、`updateCaseMeta` 含標籤、案件單一標籤、客戶多選標籤（JSON 陣列／legacy／去重）、`addCustomerVisit` 拜訪紀錄格式／前置／驗證、`updateCustomerVisit`／`deleteCustomerVisit` 拜訪更新／刪除、`deleteHistoryRecord` 純進度刪除、`deleteCase`、`deleteCustomer`、`deleteRoutine` 主筆記＋override、`deleteCaseEvent` API 多行程／歷史／callout、`endRecur` 忽略與移除）、client **15/15**（tag、inline 改名、history、header、combobox、tier、hold、case number、長按時序 0.07／0.2–0.5、範圍僅案件／客戶／代辦、三欄編輯、例行刪除選單、tier 字母／下一行程、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與標籤篩選器、客戶唯讀詳情（無電話／Email）與拜訪時間軸／一般文字內容、案件／關聯案件排序、進度紀錄只提供修改／刪除、拜訪修改／刪除、進度內容一般文字與行程編輯儲存後關閉表單 static 斷言）。視覺／VoiceOver 仍未實測；請重新整理 DSH 頁面確認。
+測試：vault **50/50**（新增 task category、改名／合併／驗證、案件編號預設空白／自訂／唯一／讀取、未使用屬性移除、`updateCaseMeta` 含標籤、案件單一標籤、客戶多選標籤（JSON 陣列／legacy／去重）、`addCustomerVisit` 拜訪紀錄格式／前置／驗證、`updateCustomerVisit`／`deleteCustomerVisit` 拜訪更新／刪除、`deleteHistoryRecord` 純進度刪除、`deleteCase`、`deleteCustomer`、`deleteRoutine` 主筆記＋override、`deleteCaseEvent` API 多行程／歷史／callout、`endRecur` 忽略與移除）、client **16/16**（tag、inline 改名、history、header、combobox、tier、hold、case number、長按時序 0.07／0.2–0.5、範圍僅案件／客戶／代辦、三欄編輯、例行刪除選單、tier 字母／下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與標籤篩選器、客戶唯讀詳情（無電話／Email）與拜訪時間軸／一般文字內容、案件／關聯案件排序、進度紀錄只提供修改／刪除、拜訪修改／刪除、進度內容一般文字與行程編輯儲存後關閉表單 static 斷言）。視覺／VoiceOver 仍未實測；請重新整理 DSH 頁面確認。
 
 
 ## 6. 色彩與對比推導（DSH 0.3.0-rc.4 token 參考值）
@@ -296,7 +301,7 @@
 
 - `node --check`：`plugin/index.js`、`plugin/client.js`、`plugin/lib/vault.js` 通過（`npm test` 內建）。
 - `node test/vault.test.mjs`：50/50 pass（R3 時 30/30；第十二輪新增案件／客戶標籤與 `addCustomerVisit` 5 項；第十四輪新增客戶多標籤解析 1 項；第十六輪新增拜訪更新／刪除與純進度刪除 2 項；交付後新增 task category、分類改名／合併、案件編號、未使用屬性、`updateCaseMeta` 三欄、`deleteCase`／`deleteCustomer`／`deleteRoutine`／`deleteCaseEvent` API、`endRecur` 移除等 12 項）；含 editing all-day routine 保留 `allDay`（`endRecur` 已移除並測試忽略／清除）。
-- `node test/client.test.mjs`：15/15 pass；註冊、locale key parity、無 literal color、HIG token 守則、tabs／dialog／inert／dirty-close、routine 欄位與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）、長按範圍僅案件／客戶／代辦、三欄編輯、routine 刪除選單、tier 字母／關聯案件顯示、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與標籤篩選器、客戶唯讀詳情（無電話／Email）／拜訪時間軸＋一般文字內容／修改刪除、案件／關聯案件排序、進度紀錄只提供修改／刪除、進度內容一般文字與編輯行程儲存後返回詳情、錯誤持久化、light/dark WCAG 對比。
+- `node test/client.test.mjs`：16/16 pass；註冊、locale key parity、無 literal color、HIG token 守則、tabs／dialog／inert／dirty-close、routine 欄位與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）、長按範圍僅案件／客戶／代辦、三欄編輯、routine 刪除選單、tier 字母／關聯案件顯示、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與標籤篩選器、客戶唯讀詳情（無電話／Email）／拜訪時間軸＋一般文字內容／修改刪除、案件／關聯案件排序、進度紀錄只提供修改／刪除、進度內容一般文字與編輯行程儲存後返回詳情、錯誤持久化、light/dark WCAG 對比。
 - 靜態 token 檢查：所有 `var(--*)` 在 DSH theme CSS 或本檔有定義（missing = 0）。
 - 靜態 class 對照：CSS class 與 markup class 互相覆蓋（動態 class 例外已人工確認）。
 - Host store 唯讀快照參考（由 runtime 調查）：正式 Vault 有 4 案件、6 例行、35 日格；未寫入正式 Vault。
