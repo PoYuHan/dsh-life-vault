@@ -41,7 +41,7 @@
 ## 已驗證
 - `node --check`：`index.js`、`client.js`、`lib/vault.js` 全部通過（`npm test` 內建）。
 - `node test/vault.test.mjs`：**42/42 pass**，涵蓋月曆格、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/repeatInterval、`endRecur` 已移除（舊欄位忽略、更新時刪除）、全天例行編輯保留 `allDay`、task 分類、分類改名／合併／驗證、案件編號（預設空白／選填／唯一／讀取）、案件更新與驗證、`updateCaseMeta`（三欄）、`deleteCase`、`deleteCustomer`、`deleteRoutine`、`deleteCaseEvent`（API）。
-- `node test/client.test.mjs`：**8/8 pass**（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、全天／重複勾選位置與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／三欄編輯／刪除、tier 字母與下一行程、錯誤持久化與 retry）。
+- `node test/client.test.mjs`：**9/9 pass**（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、全天／重複勾選位置與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／三欄編輯／刪除、tier 字母與下一行程、卡片↔清單切換與代辦清單分類、錯誤持久化與 retry）。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
@@ -104,6 +104,15 @@
 - **案件修改只留三欄**：`EditCaseDialog` 移除狀態、險種／保單號／聯絡方式；`updateCaseMeta` 只處理 `title`／`customer`／`caseNumber`（含中文鍵），同步 H1，不動 events／history／details；狀態仍由結案／重開控制。移除 `KNOWN_DETAIL_LABELS`／`updateBasicDetailsBody`、相關 locale 與 CSS、status/details 錯誤碼。
 - **指南**：正式 Vault `00_使用說明.md` 同步（備份 `.tmp/vault-backup-20261226-tenth/`）。
 - 測試維持 vault **42/42**（改寫 4 個 updateCaseMeta 測試為三欄；移除 details append 測試、改新增 deleteRoutine 測試）、client **8/8**（更新時序／範圍／三欄／routine 靜態守則）。
+
+### 第十一輪：案件／客戶／代辦事項卡片↔清單切換（2026-12-26，同日）
+- **切換鈕**：新增 `ViewToggle`（`.lv-btn-secondary.lv-view-toggle`、44px、icon `list`／`grid`、文字「清單」／「卡片」；`aria-label`／`title` 為「切換為清單顯示」／「切換為卡片顯示」，表示按下後的目標檢視）。案件、客戶、代辦事項三頁各自持有 `view: 'cards' | 'list'`（預設 cards），搜尋框與新增按鈕之間放置；三頁搜尋簽章加入 `view` 讓 `useCardFlip` 切換時重算。
+- **案件清單**：`CaseListRow`（HoldCard；頭像、客戶、標題／`#案件編號`、下一步、狀態 badge／期限、chevron；保留長按修改／刪除、`data-flip-id`、離開動畫、aria 與 44px 列）；容器 `lv-list-view.lv-case-list`。
+- **客戶清單**：`CustomerListRow`（頭像、姓名、聯絡方式、案件數、分類字母、最近期限、chevron；長按保留）；容器 `lv-list-view.lv-customer-list`。
+- **代辦清單**：`renderRoutineRow`（名稱、時間、起始日期、重複方式、chevron；長按刪除保留）；每個 `lv-todo-category` 內清單容器 `lv-list-view.lv-todo-list`，**維持分類標題、件數、長按改名與搜尋分組**；leaving 清單同樣套 list 樣式。
+- **CSS**：`.lv-view-toggle`、`.lv-list-view`、`.lv-list-row`（4 欄 grid；routine 2 欄）、`.lv-list-main/title/sub/meta/side/next/chevron`、`.lv-case-number--inline`；hover（hover-capable）／active／focus 沿用全域；≤430px 縮小間距與頭像；沿用語意 token，無 literal color；HoldCard 列 `holdRadius:14`。
+- 測試：vault 維持 **42/42**；client **9/9**（新增 static test 驗證 ViewToggle、三頁 view state／簽章、ListRow、代辦分類清單、CSS 與 locale 鍵）。
+- 指南新增「卡片與清單切換」；同步正式 Vault（原檔備份 `.tmp/vault-backup-20261226-listview/`）。
 - 獨立重審：基線 60.2%（2 Blocker）→ R1 83.3%（殘留對比 Blocker）→ R2 定向 89.7% → **R3 最終 90.1%**（101 PASS／25 PARTIAL／0 FAIL／12 N/A；0 Blocker；D8 PASS；依 skill 門檻屬「符合 Apple HIG（程式／靜態規格層面）」）。補 D3 逐畫面規格＋D4 尺寸矩陣後估計 90.5–90.9%（未再獨立計分）。R2 後再補 compact 事件邊框、coarse 30 分鐘碰撞、fine 21 分鐘、setup mark 對比、fieldset focus、toast 關閉焦點 fallback。
 - logic-reviewer 另抓到 RoutineDialog `repeatCount` 空白被驗成 <1（會讓所有未填次數的既有例行無法儲存）、Routine 搜尋結果誤 aria-hidden、串接 modal 焦點與 dirty-close 漏網；均已修正並補回歸守則。
 - 安裝：2026-12-26 07:05 `plugin_manager install_bundle target=/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin` → `application: applied`；`list_plugins` row `include:dsh-life-vault-apple-hig` 為 enabled／active；`list_bundles` installed／enabled；profile package.json 與 node_modules link 已核對；與 `@local/dsh-life-vault`、`@local/dsh-life-vault-material-design` 並存（詳見 `APPLE_HIG_REVIEW.md` §9）。

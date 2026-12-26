@@ -326,6 +326,55 @@ test('cards support 0.5s long-press options, edit/delete and tier/next-event lab
   assert.doesNotMatch(source, /最有機會成交|關係最遠|Most likely to close|Distant relationship/);
 });
 
+test('cases, customers and routines toggle between cards and lists; routines stay grouped by category in list view', () => {
+  const source = readSource();
+  assert.match(source, /function ViewToggle\(\{ view, onChange, t \}\)/);
+  assert.match(source, /view\.listAria/);
+  assert.match(source, /view\.cardsAria/);
+  assert.match(source, /view\.list/);
+  assert.match(source, /view\.cards/);
+  assert.match(source, /onClick: \(\) => onChange\(isList \? 'cards' : 'list'\)/);
+  assert.match(source, /grid: \[/);
+  assert.match(source, /list: \[/);
+  assert.equal((source.match(/h\(ViewToggle, \{ view, onChange: setView, t \}\)/g) || []).length, 3);
+  assert.equal((source.match(/normalizeSearchText\(query\) \+ '\|' \+ view \+ '\|'/g) || []).length, 3);
+
+  assert.match(source, /function CaseListRow\(\{ item, t, lang, today, onOpen, onHold, className \}\)/);
+  assert.match(source, /className: 'lv-list-row lv-case-row'/);
+  assert.match(source, /className: \(isList \? 'lv-list-view lv-case-list' : 'lv-case-grid'\)/);
+  assert.match(source, /h\(CaseListRow, \{ key: item\.id, item, t, lang, today, onOpen: onOpenCase, onHold: onHoldCase, className: hitClass \}\)/);
+
+  assert.match(source, /function CustomerListRow\(\{ item, cases, t, lang, today, onOpen, onHold, className \}\)/);
+  assert.match(source, /className: 'lv-list-row lv-customer-row'/);
+  assert.match(source, /className: \(isList \? 'lv-list-view lv-customer-list' : 'lv-customer-grid'\)/);
+  assert.match(source, /h\(CustomerListRow, \{ key: item\.id, item, cases, t, lang, today, onOpen, onHold: onHoldCustomer, className: hitClass \}\)/);
+
+  assert.match(source, /const renderRoutineRow = \(routine, extraClass, key\) => \{/);
+  assert.match(source, /className: 'lv-list-row lv-routine-row'/);
+  assert.match(source, /className: isList \? 'lv-list-view lv-todo-list' : 'lv-todo-routines'/);
+  assert.match(source, /const renderRoutine = isList \? renderRoutineRow : renderRoutineCard;/);
+  assert.match(source, /categories\.map\(category => \{/);
+  assert.match(source, /className: 'lv-todo-category'/);
+  assert.match(source, /items\.map\(routine => renderRoutine\(routine, hitClass, routine\.id\)\)/);
+  assert.match(source, /renderRoutine\(routine, 'lv-search-leaving', 'out-' \+ routine\.id\)/);
+
+  assert.match(source, /\.lv-view-toggle \{[^}]*flex: none/);
+  assert.match(source, /\.lv-list-view \{[^}]*border-radius: var\(--lv-radius-l\)/);
+  assert.match(source, /\.lv-list-row \{[^}]*grid-template-columns: auto minmax\(0, 1fr\) auto auto/);
+  assert.match(source, /\.lv-list-row\.lv-hold-card \{ position: relative; \}/);
+  assert.match(source, /\.lv-routine-row\.lv-list-row \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto/);
+  assert.match(source, /\.lv-list-side \{[^}]*align-items: flex-end/);
+  assert.match(source, /\.lv-case-number--inline \{ display: inline; margin-top: 0; \}/);
+  assert.match(source, /\.lv-routine-row \.lv-routine-repeat \{ justify-self: end; \}/);
+  assert.match(source, /@media \(hover: hover\) \{\s*\.lv-list-row:hover \{ background: var\(--lv-surface-hover\); \}/);
+  assert.match(source, /"view\.list":"清單"/);
+  assert.match(source, /"view\.cards":"卡片"/);
+  assert.match(source, /"view\.listAria":"切換為清單顯示"/);
+  assert.match(source, /"view\.cardsAria":"切換為卡片顯示"/);
+  assert.match(source, /"view\.list":"List"/);
+  assert.match(source, /"view\.cards":"Cards"/);
+});
+
 test('error feedback persists and can be retried', () => {
   const source = readSource();
   assert.match(source, /if \(!notice \|\| notice\.kind === 'error'\) return undefined/);
