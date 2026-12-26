@@ -112,6 +112,10 @@ test('HIG tokens keep text readable, touch targets 44px and typography on a ramp
   assert.match(css, /\.lv-category-rename \{/);
   assert.match(css, /\.lv-category-trigger \{[^}]*min-height: var\(--lv-touch\)/);
   assert.match(css, /\.lv-category-pencil \{[^}]*opacity: 0/);
+  assert.match(css, /\.lv-category-trigger\.is-pressing::after \{[^}]*animation: lv-hold-progress 1s linear/);
+  assert.match(css, /@keyframes lv-hold-progress/);
+  assert.match(css, /\.lv-category-trigger \{[^}]*touch-action: manipulation/);
+  assert.match(css, /\.lv-category-trigger \{[^}]*user-select: none/);
   assert.match(css, /\.lv-category-trigger:hover \.lv-category-pencil/);
   assert.match(css, /\.lv-dialog-title--case \{[^}]*display: flex/);
   assert.match(css, /\.lv-dialog-title-sep \{[^}]*inline-size: 1px/);
@@ -209,6 +213,14 @@ test('navigation, dialogs and forms implement HIG interaction and accessibility'
   assert.match(source, /lv-history-action-btn--status lv-history-action-btn--undo/);
   assert.match(source, /lv-history-action-btn--status lv-history-action-btn--done/);
   assert.doesNotMatch(source, /t\('todo\.routine'\)/);
+  assert.match(source, /const CATEGORY_HOLD_MS = 1000;/);
+  assert.match(source, /categoryPressTimerRef/);
+  assert.match(source, /onPointerDown: \(event\) => beginCategoryPress\(event, category\)/);
+  assert.match(source, /onPointerMove: handleCategoryPressMove/);
+  assert.match(source, /onClick: \(event\) => \{ if \(event\.detail === 0\) startRename\(category\); \}/);
+  assert.match(source, /event\.key !== 'Enter' && event\.key !== ' '/);
+  assert.match(source, /' is-pressing'/);
+  assert.match(source, /todos\.renameCategoryHold/);
   assert.match(source, /const CUSTOMER_TIERS = \['A', 'B', 'C', 'D'\]/);
   assert.match(source, /function customerTier\(value\)/);
   assert.match(source, /className: 'lv-status lv-tier lv-tier--' \+ tier\.toLowerCase\(\)/);

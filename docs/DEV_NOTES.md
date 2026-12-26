@@ -107,6 +107,10 @@
 - **分類改名自動儲存**：移除「儲存分類／取消」按鈕與 `todos.renameCategorySave`／`todos.renamingCategory` key。輸入框 `onBlur` 以 `categorySkipBlurRef` 區分 Enter／Esc 造成的程式化 blur：正常 blur 呼叫 `commitCategoryRename(false)`，以目前內容自動儲存（空白→還原關閉；與原值相同→關閉；成功不搶焦點）；Enter 先 blur 再 `commitCategoryRename(true)`，成功後 `pendingFocusCategory` 聚焦新分類標題；Esc 取消並還原焦點；儲存失敗保留輸入框、`role=alert` 錯誤並聚焦；以 `editingCategoryRef` 避免切換到其他分類時舊請求回來關掉新編輯。
 - **客戶分類 A–D**：`CUSTOMER_TIERS = ['A','B','C','D']`、`customerTier()`（非 A–D 舊值如 `活躍` 正規化為 C）、`customerTierLabel()`（靜態 `t('customers.tierA'..D)`）。`CustomerCard` 以客戶分類 pill 取代狀態文字：A 綠（success-soft/text/border）、B 藍（accent）、C 琥珀（warning）、D 灰（fill/text-2/border-strong）；`title` 與 `aria-label` 使用完整標籤。`CustomerDialog` 的狀態文字輸入改為 `select`（A/B/C/D），初始值正規化、儲存寫回 `狀態` 欄位 A/B/C/D；`customers.statusLabel` 換成 `customers.tierLabel`。對比測試新增 D 的 `text-2` on `fill` ≥4.5。
 - 測試仍 31／7；client 新增 tier、auto-save static 守則與 D 對比。
+
+### 第六輪回饋（2026-12-26，同日）
+- **分類改名改為長按 1 秒**：查 Apple HIG Context menus 只說 touch and hold，未規定秒數；UIKit `UILongPressGestureRecognizer.minimumPressDuration` 預設為 `0.5` 秒。依使用者指定採 **1 秒**（`CATEGORY_HOLD_MS = 1000`）。`pointerdown` 起 timer；`pointerup`／`pointerleave`／`pointercancel`／移動 >10px 取消；到時 `startRename`；`.is-pressing` 顯示鉛筆＋1s 進度底線（`lv-hold-progress`、`--lv-accent`）；快速點擊不進入（`onClick` 只在 `event.detail === 0` 時作為 AT fallback）；鍵盤 Enter／Space 立即進入；`title` 改為「按住 1 秒修改分類…」（`todos.renameCategoryHold`）；`touch-action: manipulation`、`user-select:none`、`-webkit-touch-callout:none`。
+- 測試仍 31／7；client 新增 hold 常數、timer、pointer handlers、keyboard fallback、progress CSS 等 static 守則。
 - **案件卡片（第三輪回饋）**：因新增案件已不選 `類型`／`險種`、`title` 改由使用者自訂，`CaseCard` 由 `splitTitle(item)` 改為 `caseCardText(item)`：標題＝`customerName(item)`；副標＝`caseCardSubtitle`（舊格式 `客戶｜…` 去客戶前綴取後段；自訂 `title` 且不同客戶名時直接顯示；`title` 等於客戶名或空白時退回 `類型（險種）`，都沒有就不渲染 `.lv-case-sub`，避免「陳小姐／陳小姐」重複）。`aria-label` 與 `.lv-case-name` title 同步；案件頁與新增行程 picker 共用；搜尋加入 `type`／`category`。
 
 ## 歷史：v0.7.0（2026-12-25）
