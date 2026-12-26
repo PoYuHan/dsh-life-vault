@@ -528,14 +528,14 @@ test('customer view hides phone/email, puts add-visit in the visits header, and 
   assert.match(source, /h\('ol', \{ className: 'lv-history-list' \}, visits\.map\(\(visit, index\) => \{/);
   assert.match(source, /h\('div', \{ className: 'lv-history-date' \},\s*h\('strong', null, date \? monthDay\(date, lang\) : '—'\),\s*h\('span', null, date \? weekdayShort\(date, lang\) : ''\)\)/);
   assert.match(source, /h\('div', \{ className: 'lv-history-main' \},\s*h\('div', \{ className: 'lv-history-row' \},\s*h\('div', \{ className: 'lv-history-main-head' \},\s*h\('h4', \{ className: 'lv-history-title' \}, visit\.title \|\| t\('dialog\.historyTitle'\)\)\)/);
-  assert.match(source, /h\('li', \{ key, className: 'lv-history-item lv-visit-item' \},/);
+  assert.match(source, /h\('li', \{ key, className: 'lv-history-item lv-history-event-item lv-visit-item' \},/);
   assert.match(source, /h\('div', \{ className: 'lv-visit-body' \}, visit\.bullets\.map\(\(bullet, bulletIndex\) => h\('p', \{ key: bulletIndex, className: 'lv-visit-line' \}, bullet\)\)\)/);
   assert.match(source, /h\('button', \{ key: 'edit', type: 'button', className: 'lv-history-action-btn', disabled: deletingVisit, onClick: \(\) => guard\.request\(\(\) => openVisitEdit\(visit\)\) \},\s*h\(Icon, \{ name: 'pencil', size: 13 \}\), t\('dialog\.actionEdit'\)\)/);
   assert.match(source, /h\('button', \{ key: 'delete', type: 'button', className: 'lv-history-action-btn lv-history-action-btn--delete', disabled: deletingVisit, onClick: \(\) => startDeleteVisit\(visit\) \},\s*h\(Icon, \{ name: 'trash', size: 13 \}\), t\('menu\.delete'\)\)/);
   const visitsStart = source.indexOf('const visitsNode =');
   const visitsEnd = source.indexOf('const orderedLinked', visitsStart);
   const visitsSrc = visitsStart >= 0 && visitsEnd > visitsStart ? source.slice(visitsStart, visitsEnd) : '';
-  assert.match(visitsSrc, /lv-history-item lv-visit-item/);
+  assert.match(visitsSrc, /lv-history-item lv-history-event-item lv-visit-item/);
   assert.match(visitsSrc, /lv-history-main/);
   assert.match(visitsSrc, /lv-history-title/);
   assert.doesNotMatch(visitsSrc, /lv-history-bullets/);
@@ -662,6 +662,16 @@ test('progress records expose only edit/delete; visits can be edited and deleted
   assert.match(source, /trash: \[/);
   assert.match(source, /\.lv-history-action-btn--delete \{[^}]*border-color: var\(--lv-danger-border\); color: var\(--lv-danger-text\)/);
   assert.match(source, /\.lv-history-confirm-btn \{[^}]*background: var\(--lv-danger-soft\); color: var\(--lv-danger-text\)/);
+  // Edit/delete stay hidden until the record row is hovered or focused; buttons match the title line height so details never shift down.
+  assert.match(source, /className: 'lv-history-item lv-history-event-item', key: 'history-' \+ record\.id/);
+  assert.match(source, /@media \(hover: hover\) and \(pointer: fine\) \{\s*\.lv-history-event-item \.lv-history-event-actions:not\(\.is-confirming\) \{ opacity: 0; pointer-events: none; transition: opacity \.12s ease; \}/);
+  assert.match(source, /\.lv-history-event-item:hover \.lv-history-event-actions,\s*\.lv-history-event-item:focus-within \.lv-history-event-actions \{ opacity: 1; pointer-events: auto; \}/);
+  assert.match(source, /--lv-leading-body: 1\.55;\n  --lv-history-line: 1\.453125rem;/);
+  assert.match(source, /\.lv-history-action-btn, \.lv-history-confirm-btn \{[^}]*height: var\(--lv-history-line\);[^}]*min-height: 0/);
+  assert.match(source, /\.lv-history-event-actions \.lv-btn-small \{[^}]*height: var\(--lv-history-line\);[^}]*min-height: 0/);
+  assert.match(source, /\.lv-history-title \{[^}]*font-size: var\(--lv-font-body\); font-weight: var\(--lv-weight-semibold\); line-height: var\(--lv-leading-body\)/);
+  assert.match(source, /@media \(max-width: 560px\) \{\s*\.lv-history-item \{ gap: var\(--lv-space-2\); \}\s*\.lv-history-row \{ gap: var\(--lv-space-1\) var\(--lv-space-2\); \}/);
+  assert.doesNotMatch(source, /@media \(max-width: 560px\) \{\s*\.lv-history-row \{ grid-template-columns: minmax\(0, 1fr\); \}/);
 
   assert.match(source, /const \[visitInitial, setVisitInitial\] = useState\(\{ date: today, title: '', note: '', allDay: true, startTime: '09:00', endTime: '10:00' \}\);/);
   assert.match(source, /const \[editingVisitId, setEditingVisitId\] = useState\(null\);/);

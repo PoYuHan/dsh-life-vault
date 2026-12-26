@@ -190,6 +190,12 @@
 - **測試／文件**：vault **59/59** 不變；client **21/21**（改寫日 sheet static test：FAB／側面板／embedded／focus root／dirty guard／預覽與自動捲動／拖曳開面板（含面板開啟時拖曳與 guard）；HIG test 改驗 FAB 56px、segmented 44px、預覽框、面板 CSS；項數不變）；locale **452** keys（新增 `day.fabAria`、`panel.aria/switchAria/closeAria`，移除 `day.actionsAria`）；README、plugin README、使用說明（+／面板／預覽／拖曳開面板）、HIG 審查（item 24、D3/D4、限制）、DEV_NOTES；正式 Vault 僅同步指南（備份 `.tmp/vault-backup-20261226-day-panel/vault`）。
 - 未實拍／VoiceOver；桌機並排（面板開啟時仍可拖曳時間格）、≤900px 面板全覆蓋（覆蓋時需先關面板才能拖曳）；拖曳僅滑鼠／觸控筆，觸控用「+」；預覽只反映當日非全天時段。
 
+### 第二十三輪：進度／拜訪紀錄操作列滑過才顯示、與標題同高（2026-12-27）
+- **共用 hover 規則**：純歷史紀錄列與客戶拜訪列補上 `lv-history-event-item`（事件列原有；拜訪為 `lv-history-item lv-history-event-item lv-visit-item`），三種列共用 `.lv-history-event-item .lv-history-event-actions:not(.is-confirming)`：在 `@media (hover: hover) and (pointer: fine)` 下 `opacity: 0; pointer-events: none; transition: opacity .12s ease`，`.lv-history-event-item:hover`／`:focus-within` 時 `opacity: 1; pointer-events: auto`；`.is-confirming` 不受影響；觸控／無 hover 維持常顯。
+- **按鈕與標題同高**：`.lv-history-action-btn`／`.lv-history-confirm-btn` 與 `.lv-history-event-actions .lv-btn-small` 由 `min-height: var(--lv-touch)` 改為 `height: calc(var(--lv-font-body) * var(--lv-leading-body))`（與 `.lv-history-title` 同高、`min-height: 0`、12px 字、膠囊圓角、padding 8px），列高由標題行決定，按鈕顯示或隱藏都不會把 `.lv-history-body`／`.lv-visit-body` 往下擠；`.lv-history-row` 維持 `minmax(0,1fr) auto`，≤560px 取消單欄改成縮 gap，操作欄留在標題右側。
+- **測試／文件**：vault **59/59** 不變；client **21/21**（更新拜訪／歷史列 class 斷言；新增 hover/focus CSS、compact height、標題同高 token、≤560px 不再單欄的 static 檢查；項數不變）；locale **452** keys 不變；README、plugin README、使用說明、HIG 審查（item 25、D3、限制）、DEV_NOTES；正式 Vault 僅同步指南（備份 `.tmp/vault-backup-20261227-history-hover/vault`）。
+- HIG 取捨：按鈕視覺高度約 23px，低於 44px 觸控建議（依使用者要求與標題同高）；桌面 hover 才顯示、鍵盤 focus-within 可達，觸控維持常顯；尚未在已登入 UI／VoiceOver 實測。
+
 ## 交付後調整（2026-12-26，安裝後）
 - **今日代辦分類標籤**：`tasksForDate` 的 routine task（含 override）加入 `category: master.category`；行事曆右側 `TodoPanel` 的 `.lv-task-tag` 改讀 `task.category || t('todos.uncategorized')`，不再硬編碼「例行」，因此顯示「每日例行」等實際 `分類`；移除未用 locale key `todo.routine`。
 - **代辦事項分類改名**：新增 Host action `renameRoutineCategory` 與 `renameRoutineCategorySync`；把 `分類 === from` 的全部 `例行/*.md` 改寫 `分類: to`，`to` 已存在時自然合併，`from: 未分類` 包含缺 `分類` 欄位的筆記；驗證空白／40 字／找不到（`category-required`／`category-too-long`／`category-not-found`）。UI：分類標題（`h3`）內是 44px 標題按鈕，平常不顯示圖示，hover／focus-visible／active 才以 opacity 顯示鉛筆圖示；點擊後原地 inline form，Enter／儲存、Esc／取消；錯誤 `role=alert`、`aria-invalid`／`aria-describedby` 並聚焦輸入；成功後 focus 回新分類標題按鈕、顯示「已將分類…」toast；不新增 modal、不再常駐編輯鈕。歷史紀錄的「修改」按鈕圖示也改用同一鉛筆 icon。

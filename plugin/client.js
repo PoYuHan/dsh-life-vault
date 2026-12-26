@@ -66,6 +66,7 @@ window.__ModuleLoader__.load({
   --lv-leading-headline: 1.4;
   --lv-font-body: 0.9375rem;
   --lv-leading-body: 1.55;
+  --lv-history-line: 1.453125rem;
   --lv-font-callout: 0.875rem;
   --lv-leading-callout: 1.45;
   --lv-font-footnote: 0.8125rem;
@@ -695,7 +696,13 @@ select.lv-input { appearance: auto; }
 .lv-history-empty { margin: 0; color: var(--lv-text-2); font-size: var(--lv-font-callout); line-height: var(--lv-leading-callout); }
 .lv-history-event-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; gap: var(--lv-space-2); flex: none; }
 .lv-history-event-actions.is-confirming { flex-wrap: wrap; }
-.lv-history-action-btn, .lv-history-confirm-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--lv-space-1); min-height: var(--lv-touch); padding: 0 var(--lv-space-3); border: 1px solid var(--lv-control-border); border-radius: var(--lv-radius-m); background: var(--lv-raised); color: var(--lv-text); font: inherit; font-size: var(--lv-font-footnote); font-weight: var(--lv-weight-semibold); cursor: pointer; white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) {
+  .lv-history-event-item .lv-history-event-actions:not(.is-confirming) { opacity: 0; pointer-events: none; transition: opacity .12s ease; }
+  .lv-history-event-item:hover .lv-history-event-actions,
+  .lv-history-event-item:focus-within .lv-history-event-actions { opacity: 1; pointer-events: auto; }
+}
+.lv-history-action-btn, .lv-history-confirm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; height: var(--lv-history-line); min-height: 0; padding: 0 var(--lv-space-2); border: 1px solid var(--lv-control-border); border-radius: 999px; background: var(--lv-raised); color: var(--lv-text); font: inherit; font-size: var(--lv-font-caption); font-weight: var(--lv-weight-semibold); line-height: 1; cursor: pointer; white-space: nowrap; }
+.lv-history-event-actions .lv-btn-small { box-sizing: border-box; height: var(--lv-history-line); min-height: 0; padding: 0 var(--lv-space-2); border-radius: 999px; font-size: var(--lv-font-caption); line-height: 1; }
 .lv-history-action-btn:active:not(:disabled), .lv-history-confirm-btn:active:not(:disabled) { background: var(--dsw-alias-interactive-bg-active); }
 .lv-history-action-btn--delete { border-color: var(--lv-danger-border); color: var(--lv-danger-text); }
 .lv-history-confirm-btn { border-color: var(--lv-danger-border); background: var(--lv-danger-soft); color: var(--lv-danger-text); }
@@ -920,8 +927,9 @@ select.lv-input { appearance: auto; }
   .lv-tab span { font-size: var(--lv-font-caption); }
 }
 @media (max-width: 560px) {
-  .lv-history-row { grid-template-columns: minmax(0, 1fr); }
-  .lv-history-event-actions { justify-content: flex-start; }
+  .lv-history-item { gap: var(--lv-space-2); }
+  .lv-history-row { gap: var(--lv-space-1) var(--lv-space-2); }
+  .lv-history-event-actions { gap: var(--lv-space-1); }
 }
 @media (max-width: 360px) {
   .lv-history-event-actions { flex-wrap: wrap; }
@@ -3998,7 +4006,7 @@ select.lv-input { appearance: auto; }
               h('button', { key: 'delete', type: 'button', className: 'lv-history-action-btn lv-history-action-btn--delete', disabled: historyBusy || deletingRecord || closing, onClick: () => startDeleteRecord('history:' + record.id) },
                 h(Icon, { name: 'trash', size: 13 }), t('menu.delete')),
             ];
-        return h('li', { className: 'lv-history-item', key: 'history-' + record.id },
+        return h('li', { className: 'lv-history-item lv-history-event-item', key: 'history-' + record.id },
           dateCol,
           h('div', { className: 'lv-history-main' },
             h('div', { className: 'lv-history-row' },
@@ -5743,7 +5751,7 @@ select.lv-input { appearance: auto; }
                     h('button', { key: 'delete', type: 'button', className: 'lv-history-action-btn lv-history-action-btn--delete', disabled: deletingVisit, onClick: () => startDeleteVisit(visit) },
                       h(Icon, { name: 'trash', size: 13 }), t('menu.delete')),
                   ];
-              return h('li', { key, className: 'lv-history-item lv-visit-item' },
+              return h('li', { key, className: 'lv-history-item lv-history-event-item lv-visit-item' },
                 h('div', { className: 'lv-history-date' },
                   h('strong', null, date ? monthDay(date, lang) : '—'),
                   h('span', null, date ? weekdayShort(date, lang) : '')),
