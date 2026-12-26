@@ -526,7 +526,6 @@ function parseCase(name, text) {
     file: name,
     title: textValue('title').trim() || id,
     caseNumber: textValue('案件編號').trim(),
-    type: textValue('類型').trim(),
     customer: textValue('客戶').trim(),
     status,
     next,
@@ -550,27 +549,6 @@ function readCases(root) {
     cases.push(parseCase(name, fs.readFileSync(file, 'utf8')));
   }
   return cases;
-}
-
-function nextCaseNumber(cases, now) {
-  const prefix = todayInTaipei(now).replace(/-/g, '') + '-';
-  const used = new Set();
-  for (const item of cases || []) {
-    const value = String(item && item.caseNumber || '').trim();
-    if (value) used.add(value);
-  }
-  let seq = 1;
-  for (const value of used) {
-    if (!value.startsWith(prefix)) continue;
-    const suffix = value.slice(prefix.length);
-    if (/^\d+$/.test(suffix)) seq = Math.max(seq, Number(suffix) + 1);
-  }
-  let candidate = prefix + String(seq).padStart(3, '0');
-  while (used.has(candidate)) {
-    seq += 1;
-    candidate = prefix + String(seq).padStart(3, '0');
-  }
-  return candidate;
 }
 
 function readSectionText(body, name) {
@@ -638,13 +616,10 @@ function customerText(data) {
   const notes = data.notes ? String(data.notes).replace(/\s+$/, '') : '';
   const lines = [
     '---',
-    'title: ' + JSON.stringify(data.name),
     '姓名: ' + JSON.stringify(data.name),
     '電話: ' + JSON.stringify(data.phone || ''),
     'Email: ' + JSON.stringify(data.email || ''),
-    '狀態: ' + JSON.stringify(data.status || '活躍'),
-    'tags:',
-    '  - 客戶',
+    '狀態: ' + JSON.stringify(data.status || 'C'),
     '---',
     '',
     '# ' + data.name,
@@ -1043,7 +1018,6 @@ function buildSnapshot(root, now, requestedMonth) {
   return {
     version: 3,
     vaultName: path.basename(root),
-    suggestedCaseNumber: nextCaseNumber(cases, now),
     generatedAt: now.toISOString(),
     today,
     month,
@@ -1314,7 +1288,7 @@ function createCustomerSync(root, input) {
   const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g, ' ') : '';
   const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
   const email = typeof body.email === 'string' ? body.email.trim() : '';
-  const status = typeof body.status === 'string' && body.status.trim() ? body.status.trim() : '活躍';
+  const status = typeof body.status === 'string' && body.status.trim() ? body.status.trim() : 'C';
   const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
   if (!name) throw new VaultError('name-required', '請填寫客戶姓名。');
   if (name.length > 60) throw new VaultError('name-too-long', '客戶姓名最多 60 個字。');
@@ -1344,7 +1318,7 @@ function updateCustomerSync(root, input) {
   const name = pick('name', existing.name).trim().replace(/\s+/g, ' ');
   const phone = pick('phone', existing.phone).trim();
   const email = pick('email', existing.email).trim();
-  const status = pick('status', existing.status || '活躍').trim() || '活躍';
+  const status = pick('status', existing.status || 'C').trim() || 'C';
   const notes = pick('notes', existing.notes).trim();
   if (!name) throw new VaultError('name-required', '請填寫客戶姓名。');
   if (name.length > 60) throw new VaultError('name-too-long', '客戶姓名最多 60 個字。');
@@ -1375,7 +1349,7 @@ function updateCustomerSync(root, input) {
   }
 
   let raw = targetFile === oldFile ? oldText : fs.readFileSync(targetFile, 'utf8').replace(/\r\n?/g, '\n');
-  raw = setFrontmatterFields(raw, { title: name, 姓名: name, 電話: phone, Email: email, 狀態: status });
+  raw = setFrontmatterFields(raw, { 姓名: name, 電話: phone, Email: email, 狀態: status });
   const doc = parseFrontmatter(raw);
   let nextBody = doc.body.replace(/^# .*$/m, '# ' + name);
   nextBody = replaceSectionText(nextBody, '備註', notes);
@@ -1387,7 +1361,6 @@ function createCaseSync(root, input, now) {
   const body = input && typeof input === 'object' ? input : {};
   const customerName = typeof body.customer === 'string' ? body.customer.trim() : '';
   const customTitle = typeof body.title === 'string' ? body.title.trim().replace(/\s+/g, ' ') : '';
-  const caseNumberProvided = Object.prototype.hasOwnProperty.call(body, 'caseNumber') || Object.prototype.hasOwnProperty.call(body, '案件編號');
   const rawCaseNumber = typeof body.caseNumber === 'string' ? body.caseNumber : (typeof body.案件編號 === 'string' ? body.案件編號 : '');
   const caseNumber = rawCaseNumber.trim().replace(/\s+/g, ' ');
   const type = typeof body.type === 'string' ? body.type.trim().replace(/\s+/g, ' ') : '';
@@ -1413,10 +1386,11 @@ function createCaseSync(root, input, now) {
   if (note.length > 2000) throw new VaultError('note-too-long', '行程敘述最多 2000 個字。');
   const customer = readCustomers(root).find(item => item.name === customerName);
   if (!customer) throw new VaultError('customer-not-found', '找不到對應的客戶資料。');
-  const existingCases = readCases(root);
-  const finalCaseNumber = caseNumberProvided ? caseNumber : nextCaseNumber(existingCases, now);
-  if (finalCaseNumber && existingCases.some(item => item.caseNumber === finalCaseNumber)) {
-    throw new VaultError('case-number-exists', '案件編號已存在：' + finalCaseNumber);
+  if (caseNumber) {
+    const existingCases = readCases(root);
+    if (existingCases.some(item => item.caseNumber === caseNumber)) {
+      throw new VaultError('case-number-exists', '案件編號已存在：' + caseNumber);
+    }
   }
   const directory = path.join(root, CASE_DIR);
   fs.mkdirSync(directory, { recursive: true });
@@ -1440,12 +1414,9 @@ function createCaseSync(root, input, now) {
   const lines = [
     '---',
     'title: ' + JSON.stringify(title),
-    '案件編號: ' + JSON.stringify(finalCaseNumber),
-    '類型: ' + JSON.stringify(type),
+    '案件編號: ' + JSON.stringify(caseNumber),
     '客戶: ' + JSON.stringify(customerName),
     '狀態: ' + JSON.stringify(status),
-    'tags:',
-    '  - 案件',
     '---',
     '',
     '# ' + title,

@@ -9,8 +9,6 @@ properties:
     displayName: 案件
   note.案件編號:
     displayName: 案件編號
-  note.類型:
-    displayName: 類型
   note.客戶:
     displayName: 客戶
   note.狀態:
@@ -27,7 +25,6 @@ views:
     order:
       - file.name
       - 案件編號
-      - 類型
       - 客戶
       - 狀態
       - 下一步
@@ -44,7 +41,6 @@ views:
     order:
       - file.name
       - 案件編號
-      - 類型
       - 客戶
       - 狀態
       - 下一步
@@ -69,7 +65,6 @@ views:
     order:
       - 客戶
       - 案件編號
-      - 類型
       - 下一步
       - due
       - formula.提醒
@@ -82,7 +77,6 @@ views:
     order:
       - file.name
       - 案件編號
-      - 類型
       - 客戶
       - 狀態
       - 下一步

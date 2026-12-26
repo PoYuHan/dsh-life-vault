@@ -202,10 +202,11 @@ test('navigation, dialogs and forms implement HIG interaction and accessibility'
   assert.match(source, /raw\.indexOf\('｜'\) !== -1 && title\.sub/);
   assert.match(source, /className: 'lv-case-name', title: heading\.name/);
   assert.match(source, /heading\.subtitle \? h\('span', \{ className: 'lv-case-sub', title: heading\.subtitle \}/);
-  assert.match(source, /legacyType \+ '（' \+ legacyCategory \+ '）'/);
-  assert.match(source, /searchMatches\(query, \[item\.title, item\.customer, item\.type, item\.category, item\.caseNumber\]\)/);
-  assert.match(source, /suggestedCaseNumber: snapshot\.suggestedCaseNumber/);
-  assert.match(source, /const initialCaseNumber = suggestedCaseNumber \|\| '';/);
+  assert.match(source, /searchMatches\(query, \[item\.title, item\.customer, item\.caseNumber\]\)/);
+  assert.match(source, /const \[caseNumber, setCaseNumber\] = useState\(''\);/);
+  assert.doesNotMatch(source, /suggestedCaseNumber/);
+  assert.doesNotMatch(source, /item\.type/);
+  assert.doesNotMatch(source, /legacyType/);
   assert.match(source, /caseNumber: cleanCaseNumber/);
   assert.match(source, /setErrorField\('caseNumber'\)/);
   assert.match(source, /'aria-invalid': invalid\('caseNumber'\)/);

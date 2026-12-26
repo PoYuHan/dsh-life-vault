@@ -109,10 +109,16 @@
 - 測試仍 31／7；client 新增 tier、auto-save static 守則與 D 對比。
 
 ### 第七輪：案件編號與 Obsidian 對接（2026-12-26，同日）
-- **案件編號（選填）**：`案件/*.md` 新增 frontmatter `案件編號`；`parseCase` 讀 `caseNumber`，snapshot 根層加 `suggestedCaseNumber`。`createCaseSync`：未帶 `caseNumber`／`案件編號` 時自動 `nextCaseNumber(cases, now)`＝`YYYYMMDD-NNN`（以台北建立日、掃描現有 `案件編號` 取同日最大序 +1；例 `20261226-001`）；明確帶空字串則不編號；驗證 60 字與唯一性（`case-number-too-long`／`case-number-exists`）。理賠案件同流程。
+- **案件編號（選填）**：`案件/*.md` 新增 frontmatter `案件編號`；`parseCase` 讀 `caseNumber`。初版（第七輪）曾自動產生 `YYYYMMDD-NNN` 與 snapshot `suggestedCaseNumber`；**第八輪依回饋改為預設空白、不自動產生**（見下），保留 60 字與唯一性驗證（`case-number-too-long`／`case-number-exists`）。
 - **UI**：`NewCaseDialog` 新增「案件編號（選填）」輸入（16px、maxLength 60、hint，預設帶 `suggestedCaseNumber`，可改／可清空；dirty 判斷納入）；`CaseCard` 副標下顯示 `#案件編號`（caption、tabular-nums）；`CaseDialog` 基本資料第一列顯示案件編號；案件頁／picker 搜尋與卡片 aria 納入案件編號。舊案件沒有案號仍正常。
 - **Obsidian 對接（Apple HIG 為主）**：更新正式 Vault 與 `demo-vault`：`00_使用說明.md`（三類檔案欄位、案件編號、客戶 A–D、routine 完整 schema、手動/Plugin 分工）、`範本/案件範本.md`（`title` 為案件標題、`案件編號` 選填、`類型` 保留）、`範本/客戶範本.md`（`狀態: C`）、新增 `範本/代辦事項範本.md`、`案件總覽.base`／`客戶案件.base` 加入 `案件編號` 欄位與 kanban order。正式 Vault 既有客戶非 A–D 的 `狀態`（活躍）正規化為 `C`（3 筆）、`分類: 例行` 正規化為 `每日例行`（5 筆）；舊案件 `類型`／`狀態` 保留；原檔備份在 `.tmp/vault-backup-20261226/`。
 - 測試 32／7；client 新增案件編號欄位、卡片、dialog、搜尋、CSS static 守則；vault 新增案號 comprehensive test。HIG 分數（90.1%）仍為 R3 快照，未重跑。
+
+### 第八輪：案件編號預設空白＋移除未使用屬性（2026-12-26，同日）
+- **案件編號**：取消自動產生與 `suggestedCaseNumber`（`nextCaseNumber` 移除）；表單 `caseNumber` 初始為 `''`、hint 改「選填；留空表示尚未編號。」；Host `createCase` 不再自動補號，空白即 `案件編號: ""`；重複／>60 字仍拒絕、錯誤聚焦欄位。
+- **移除未使用屬性（Obsidian ↔ Plugin 以 Apple HIG 為主）**：案件移除 `類型`、`tags`；客戶移除 `title`（與 `姓名` 重複）、`tags`；Plugin 不再寫入／解析／使用 `type`（案件頭像改由標題是否含「理賠」判斷 claim）、案件搜尋改 `title`/`customer`/`caseNumber`、客戶寫入改只留 `姓名`/`電話`/`Email`/`狀態`（預設 C）。案件 `狀態`、`下一步`/`due`/`events`/時間同步欄位保留（Plugin、Base、Full Calendar 使用）；例行主筆記欄位全部被 Plugin 使用，override 的 `timezone`/`endDate` 為 Full Calendar 格式所需，保留。
+- **實際檔案清理**：正式 Vault 5 件案件移除 `類型`/`tags`、補空白 `案件編號: ""`；4 位客戶移除 `title`/`tags`；`案件範本.md`／`客戶範本.md`／`案件總覽.base`／`客戶案件.base`／`00_使用說明.md` 同步移除 `類型` 與 tags、加入空白案件編號；`demo-vault` 同步。清理前原檔備份於 `.tmp/vault-backup-20261226-cleanup/`。
+- 測試仍 32／7（改寫案號 test：預設空白、無 suggestedCaseNumber、自訂／重複／長度／讀取／更新保留；新增 raw 無 `類型`/`tags`、客戶 raw 無 `title`/`tags` 斷言）。
 
 ### 第六輪回饋（2026-12-26，同日）
 - **分類改名改為長按 0.5 秒＋整圈外框環**：查 Apple HIG Context menus 只說 touch and hold，未規定秒數；UIKit `UILongPressGestureRecognizer.minimumPressDuration` 預設為 `0.5` 秒。初版依使用者指定用 1 秒＋底部進度條；回饋後改為 **0.5 秒**（`CATEGORY_HOLD_MS = 500`）並以 **SVG `rect` 沿整個按鈕外框跑一圈**（`.lv-hold-ring`，inset -3px，`pathLength=100`、`stroke-dasharray:100`、`stroke-dashoffset:100→0`、`.5s linear`）取代底部條；`.is-pressing` 顯示鉛筆與環、背景 `--lv-fill`。`pointerdown` 起 timer；`pointerup`／`pointerleave`／`pointercancel`／移動 >10px 取消；到時 `startRename`；快速點擊不進入（`onClick` 只在 `event.detail === 0` 時作為 AT fallback）；鍵盤 Enter／Space 立即進入；`title` 為「按住 0.5 秒修改分類…」（`todos.renameCategoryHold`）；`touch-action: manipulation`、`user-select:none`、`-webkit-touch-callout:none`。
