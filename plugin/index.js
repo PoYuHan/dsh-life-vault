@@ -242,6 +242,11 @@ export function apply(ctx, config) {
             sendJson(res, 200, { ok: true, snapshot });
             return;
           }
+          if (body.action === 'deleteHistoryRecord') {
+            const snapshot = await store.deleteHistoryRecord(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
           if (body.action === 'toggleHistoryRecord') {
             const snapshot = await store.toggleHistoryRecord(body);
             sendJson(res, 200, { ok: true, snapshot });
@@ -274,6 +279,16 @@ export function apply(ctx, config) {
           }
           if (body.action === 'addCustomerVisit') {
             const snapshot = await store.addCustomerVisit(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'updateCustomerVisit') {
+            const snapshot = await store.updateCustomerVisit(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'deleteCustomerVisit') {
+            const snapshot = await store.deleteCustomerVisit(body);
             sendJson(res, 200, { ok: true, snapshot });
             return;
           }

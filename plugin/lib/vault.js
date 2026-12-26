@@ -370,6 +370,25 @@ function updateHistoryRecordInBody(body, recordId, changes) {
   return lines.join('\n');
 }
 
+function updateVisitRecordInBody(body, visitId, date, title, bullets) {
+  const normalized = String(body).replace(/\r\n?/g, '\n');
+  const block = parseHistoryBlocks(normalized, '拜訪紀錄', 'visit-').find(item => item.id === visitId);
+  if (!block) return null;
+  const lines = normalized.split('\n');
+  const replacement = ['### ' + date + '｜' + title, ...bullets.map(bullet => '- ' + bullet), ''];
+  lines.splice(block.start, block.end - block.start, ...replacement);
+  return lines.join('\n');
+}
+
+function removeHistoryBlockInBody(body, sectionName, idPrefix, recordId) {
+  const normalized = String(body).replace(/\r\n?/g, '\n');
+  const block = parseHistoryBlocks(normalized, sectionName, idPrefix).find(item => item.id === recordId);
+  if (!block) return null;
+  const lines = normalized.split('\n');
+  lines.splice(block.start, block.end - block.start);
+  return lines.join('\n');
+}
+
 function readHistory(body) {
   return parseHistoryBlocks(body).map(block => ({
     id: block.id,
@@ -1495,6 +1514,47 @@ function addCustomerVisitSync(root, input, now) {
   return buildSnapshot(root, now, body.month);
 }
 
+function updateCustomerVisitSync(root, input, now) {
+  const body = input && typeof input === 'object' ? input : {};
+  const id = typeof body.id === 'string' ? body.id : '';
+  const directory = path.join(root, CUSTOMER_DIR);
+  const fileName = listFiles(directory, '.md').find(file => file.slice(0, -3) === id);
+  if (!fileName) throw new VaultError('customer-not-found', '找不到這位客戶，請重新整理後再試。');
+  const visitId = typeof body.visitId === 'string' ? body.visitId.trim() : '';
+  if (!visitId) throw new VaultError('bad-request', '缺少拜訪紀錄編號。');
+  const date = typeof body.date === 'string' ? body.date.trim() : '';
+  const titleRaw = body.title !== undefined ? body.title : body.主題;
+  const title = typeof titleRaw === 'string' ? titleRaw.trim().replace(/\s+/g, ' ') : '';
+  const note = typeof body.note === 'string' ? body.note.trim() : '';
+  if (!isValidDate(date)) throw new VaultError('date-invalid', '請選擇有效的拜訪日期。');
+  if (!title) throw new VaultError('title-required', '請填寫拜訪主題。');
+  if (title.length > 160) throw new VaultError('title-too-long', '拜訪主題最多 160 個字。');
+  if (note.length > 2000) throw new VaultError('note-too-long', '備忘最多 2000 個字。');
+  const file = path.join(directory, fileName);
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+  const bullets = note.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean);
+  const updated = updateVisitRecordInBody(text, visitId, date, title, bullets);
+  if (updated === null) throw new VaultError('visit-not-found', '找不到這筆拜訪紀錄。');
+  fs.writeFileSync(file, updated, 'utf8');
+  return buildSnapshot(root, now, body.month);
+}
+
+function deleteCustomerVisitSync(root, input, now) {
+  const body = input && typeof input === 'object' ? input : {};
+  const id = typeof body.id === 'string' ? body.id : '';
+  const directory = path.join(root, CUSTOMER_DIR);
+  const fileName = listFiles(directory, '.md').find(file => file.slice(0, -3) === id);
+  if (!fileName) throw new VaultError('customer-not-found', '找不到這位客戶，請重新整理後再試。');
+  const visitId = typeof body.visitId === 'string' ? body.visitId.trim() : '';
+  if (!visitId) throw new VaultError('bad-request', '缺少拜訪紀錄編號。');
+  const file = path.join(directory, fileName);
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+  const updated = removeHistoryBlockInBody(text, '拜訪紀錄', 'visit-', visitId);
+  if (updated === null) throw new VaultError('visit-not-found', '找不到這筆拜訪紀錄。');
+  fs.writeFileSync(file, updated, 'utf8');
+  return buildSnapshot(root, now, body.month);
+}
+
 function createCaseSync(root, input, now) {
   const body = input && typeof input === 'object' ? input : {};
   const customerName = typeof body.customer === 'string' ? body.customer.trim() : '';
@@ -2180,6 +2240,22 @@ export function createVaultStore(options = {}) {
     return buildSnapshot(root, clock(), body.month);
   }
 
+  function deleteHistoryRecordSync(input) {
+    const body = input && typeof input === 'object' ? input : {};
+    const file = path.join(root, CASE_DIR, findCaseName(body.id));
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+    const original = parseFrontmatter(text);
+    if (original.attrs.狀態 === '已結案') {
+      throw new VaultError('case-closed', '這件案件已結案，不能再刪除進度紀錄。');
+    }
+    const recordId = typeof body.recordId === 'string' ? body.recordId.trim() : '';
+    if (!recordId) throw new VaultError('bad-request', '缺少進度紀錄編號。');
+    const updated = removeHistoryBlockInBody(text, '進度紀錄', 'hist-', recordId);
+    if (updated === null) throw new VaultError('record-not-found', '找不到這筆進度紀錄。');
+    fs.writeFileSync(file, updated, 'utf8');
+    return buildSnapshot(root, clock(), body.month);
+  }
+
   function toggleHistoryRecordSync(input) {
     const body = input && typeof input === 'object' ? input : {};
     const file = path.join(root, CASE_DIR, findCaseName(body.id));
@@ -2233,6 +2309,7 @@ export function createVaultStore(options = {}) {
     completeCase: input => enqueue(() => completeCaseSync(input)),
     uncompleteCase: input => enqueue(() => uncompleteCaseSync(input)),
     updateHistoryRecord: input => enqueue(() => updateHistoryRecordSync(input)),
+    deleteHistoryRecord: input => enqueue(() => deleteHistoryRecordSync(input)),
     toggleHistoryRecord: input => enqueue(() => toggleHistoryRecordSync(input)),
     closeCase: input => enqueue(() => closeCaseSync(input)),
     reopenCase: input => enqueue(() => reopenCaseSync(input)),
@@ -2250,6 +2327,14 @@ export function createVaultStore(options = {}) {
     addCustomerVisit: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
       return addCustomerVisitSync(root, body, clock());
+    }),
+    updateCustomerVisit: input => enqueue(() => {
+      const body = input && typeof input === 'object' ? input : {};
+      return updateCustomerVisitSync(root, body, clock());
+    }),
+    deleteCustomerVisit: input => enqueue(() => {
+      const body = input && typeof input === 'object' ? input : {};
+      return deleteCustomerVisitSync(root, body, clock());
     }),
     createCase: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};

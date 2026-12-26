@@ -1533,3 +1533,151 @@ test('addCustomerVisit validates customer, date, title and note without touching
     assert.deepEqual(store.snapshot().customers.find(item => item.name === '王先生').visits, []);
   } finally { clean(dir); }
 });
+
+test('customer visits can be updated and deleted in place', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const wangFile = path.join(dir, '客戶', '王先生.md');
+    // Isolate from the demo dummy visits: clear 王先生's visit section first.
+    fs.writeFileSync(wangFile, fs.readFileSync(wangFile, 'utf8').replace(/(## 拜訪紀錄\n)[\s\S]*?(?=## 關聯案件)/, '$1\n'), 'utf8');
+    const before = store.snapshot();
+    const chenFile = path.join(dir, '客戶', '陳小姐.md');
+    const chenBefore = fs.readFileSync(chenFile, 'utf8');
+    const otherVisitsBefore = before.customers.find(item => item.name === '陳小姐').visits;
+    const casesBefore = before.cases.map(item => [item.id, item.events, item.history, item.next, item.due]);
+
+    let snapshot = await store.addCustomerVisit({ id: '王先生', date: '2026-12-26', title: '首次拜訪', note: '- 說明需求\n- 下次帶建議書' });
+    snapshot = await store.addCustomerVisit({ id: '王先生', date: '2026-12-28', title: '第二次拜訪', note: '* 簽約\n- 收保費' });
+    let wang = snapshot.customers.find(item => item.name === '王先生');
+    assert.deepEqual(wang.visits.map(item => [item.date, item.title, item.bullets]), [
+      ['2026-12-28', '第二次拜訪', ['簽約', '收保費']],
+      ['2026-12-26', '首次拜訪', ['說明需求', '下次帶建議書']],
+    ]);
+    const newest = wang.visits[0];
+    const oldest = wang.visits[1];
+
+    snapshot = await store.updateCustomerVisit({
+      id: '王先生',
+      visitId: newest.id,
+      date: '2026-12-29',
+      title: '  第二次  拜訪（更新） ',
+      note: '- 簽約\n* 收保費\n\n  - 追加：保單健檢  ',
+    });
+    wang = snapshot.customers.find(item => item.name === '王先生');
+    assert.equal(wang.visits.length, 2);
+    assert.equal(wang.visits[0].date, '2026-12-29');
+    assert.equal(wang.visits[0].title, '第二次 拜訪（更新）');
+    assert.deepEqual(wang.visits[0].bullets, ['簽約', '收保費', '追加：保單健檢']);
+    assert.match(wang.visits[0].id, /^visit-/);
+    assert.deepEqual(wang.visits[1], oldest);
+    let markdown = fs.readFileSync(wangFile, 'utf8');
+    assert.match(markdown, /## 拜訪紀錄\n\n### 2026-12-29｜第二次 拜訪（更新）\n- 簽約\n- 收保費\n- 追加：保單健檢\n\n### 2026-12-26｜首次拜訪\n- 說明需求\n- 下次帶建議書\n\n## 關聯案件\n!\[\[客戶案件\.base#客戶案件\]\]/);
+
+    const updatedVisit = wang.visits[0];
+    const unchangedMarkdown = markdown;
+    await rejectsCode(store.updateCustomerVisit({ id: '王先生', visitId: 'visit-missing', date: '2026-12-29', title: '拜訪' }), 'visit-not-found');
+    await rejectsCode(store.updateCustomerVisit({ id: '王先生', date: '2026-12-29', title: '拜訪' }), 'bad-request');
+    await rejectsCode(store.updateCustomerVisit({ id: '王先生', visitId: updatedVisit.id, date: '', title: '拜訪' }), 'date-invalid');
+    await rejectsCode(store.updateCustomerVisit({ id: '王先生', visitId: updatedVisit.id, date: '2026-02-30', title: '拜訪' }), 'date-invalid');
+    await rejectsCode(store.updateCustomerVisit({ id: '王先生', visitId: updatedVisit.id, date: '2026-12-29', title: '   ' }), 'title-required');
+    await rejectsCode(store.updateCustomerVisit({ id: '王先生', visitId: updatedVisit.id, date: '2026-12-29', title: 'x'.repeat(161) }), 'title-too-long');
+    await rejectsCode(store.updateCustomerVisit({ id: '王先生', visitId: updatedVisit.id, date: '2026-12-29', title: '拜訪', note: 'x'.repeat(2001) }), 'note-too-long');
+    await rejectsCode(store.updateCustomerVisit({ id: '不存在', visitId: updatedVisit.id, date: '2026-12-29', title: '拜訪' }), 'customer-not-found');
+    await rejectsCode(store.deleteCustomerVisit({ id: '王先生', visitId: 'visit-missing' }), 'visit-not-found');
+    await rejectsCode(store.deleteCustomerVisit({ id: '王先生' }), 'bad-request');
+    await rejectsCode(store.deleteCustomerVisit({ id: '不存在', visitId: updatedVisit.id }), 'customer-not-found');
+    assert.equal(fs.readFileSync(wangFile, 'utf8'), unchangedMarkdown);
+
+    snapshot = await store.deleteCustomerVisit({ id: '王先生', visitId: oldest.id });
+    wang = snapshot.customers.find(item => item.name === '王先生');
+    assert.deepEqual(wang.visits, [updatedVisit]);
+    markdown = fs.readFileSync(wangFile, 'utf8');
+    assert.match(markdown, /## 拜訪紀錄\n\n### 2026-12-29｜第二次 拜訪（更新）\n- 簽約\n- 收保費\n- 追加：保單健檢\n\n## 關聯案件\n!\[\[客戶案件\.base#客戶案件\]\]/);
+    assert.doesNotMatch(markdown, /首次拜訪/);
+
+    snapshot = await store.deleteCustomerVisit({ id: '王先生', visitId: updatedVisit.id });
+    wang = snapshot.customers.find(item => item.name === '王先生');
+    assert.deepEqual(wang.visits, []);
+    markdown = fs.readFileSync(wangFile, 'utf8');
+    assert.match(markdown, /## 備註\n\n## 拜訪紀錄\n\n## 關聯案件\n!\[\[客戶案件\.base#客戶案件\]\]/);
+    assert.doesNotMatch(markdown, /### /);
+    await rejectsCode(store.deleteCustomerVisit({ id: '王先生', visitId: updatedVisit.id }), 'visit-not-found');
+
+    const after = store.snapshot();
+    assert.equal(fs.readFileSync(chenFile, 'utf8'), chenBefore);
+    assert.deepEqual(after.customers.find(item => item.name === '陳小姐').visits, otherVisitsBefore);
+    assert.deepEqual(after.cases.map(item => [item.id, item.events, item.history, item.next, item.due]), casesBefore);
+    assert.equal(after.customers.find(item => item.name === '王先生').name, '王先生');
+    assert.deepEqual(after.customers.find(item => item.name === '王先生').caseIds, ['理賠-王先生-意外骨折']);
+  } finally { clean(dir); }
+});
+
+test('deleteHistoryRecord removes a plain progress record and keeps events, callout and other records', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    // A demo case with only plain, non-event progress records: delete a middle record in place.
+    const demoId = '理賠-郭先生-門診手術';
+    const demoFile = path.join(dir, '案件', demoId + '.md');
+    const demoBefore = store.snapshot().cases.find(item => item.id === demoId);
+    const middle = demoBefore.history.find(record => record.title === '送出理賠');
+    assert.ok(middle);
+    assert.equal(middle.eventId, '');
+    const markdownBefore = fs.readFileSync(demoFile, 'utf8');
+    const prefixBefore = markdownBefore.slice(0, markdownBefore.indexOf('## 進度紀錄'));
+    let snapshot = await store.deleteHistoryRecord({ id: demoId, recordId: middle.id });
+    let updated = snapshot.cases.find(item => item.id === demoId);
+    assert.equal(updated.history.length, demoBefore.history.length - 1);
+    assert.ok(!updated.history.some(record => record.id === middle.id));
+    assert.deepEqual(updated.history, demoBefore.history.filter(record => record.id !== middle.id));
+    let markdown = fs.readFileSync(demoFile, 'utf8');
+    assert.equal(markdown.slice(0, markdown.indexOf('## 進度紀錄')), prefixBefore);
+    assert.doesNotMatch(markdown, /送出理賠/);
+    assert.doesNotMatch(markdown, /DEMO-R-1031/);
+    assert.match(markdown, /### 2026-12-21｜保險公司通知補件\n- 收據為影本，需補正本與手術明細\n- 已通知郭先生，約 12\/22 前寄回或送交理賠部\n\n### 2026-12-15｜收到客戶資料\n/);
+    assert.match(markdown, /### 2026-12-14｜客戶通知\n/);
+    await rejectsCode(store.deleteHistoryRecord({ id: demoId, recordId: middle.id }), 'record-not-found');
+    await rejectsCode(store.deleteHistoryRecord({ id: demoId }), 'bad-request');
+    await rejectsCode(store.deleteHistoryRecord({ id: demoId, recordId: '   ' }), 'bad-request');
+    await rejectsCode(store.deleteHistoryRecord({ id: '不存在', recordId: middle.id }), 'case-not-found');
+
+    // A newly created case carries a linked event record and a plain 建立案件 record; deleting the plain one keeps events and the linked record.
+    snapshot = await store.createCase({ customer: '陳小姐', title: '刪除進度測試', next: '第一步', due: '2026-12-24' });
+    const createdId = snapshot.cases.find(item => item.title === '刪除進度測試').id;
+    const createdFile = path.join(dir, '案件', createdId + '.md');
+    snapshot = await store.addCaseEvent({ id: createdId, next: '第二步', due: '2026-12-26', note: '先做這個' });
+    let current = snapshot.cases.find(item => item.id === createdId);
+    const plain = current.history.find(record => record.title === '建立案件');
+    const linked = current.history.find(record => record.eventId !== '');
+    assert.ok(plain);
+    assert.equal(plain.eventId, '');
+    assert.ok(linked);
+    assert.equal(linked.title, '新增下一步');
+    const eventsBefore = current.events;
+    const nextBefore = current.next;
+    const dueBefore = current.due;
+    assert.equal(eventsBefore.length, 2);
+
+    snapshot = await store.deleteHistoryRecord({ id: createdId, recordId: plain.id });
+    current = snapshot.cases.find(item => item.id === createdId);
+    assert.equal(current.history.length, 1);
+    assert.deepEqual(current.history[0], linked);
+    assert.deepEqual(current.events, eventsBefore);
+    assert.equal(current.next, nextBefore);
+    assert.equal(current.due, dueBefore);
+    markdown = fs.readFileSync(createdFile, 'utf8');
+    assert.doesNotMatch(markdown, /建立案件/);
+    assert.match(markdown, /^events:/m);
+    assert.equal((markdown.match(/<!-- lv-event:/g) || []).length, 1);
+    assert.match(markdown, /> \*\*第一步\*\*　·　到期日：2026-12-24/);
+    assert.match(markdown, /### 2026-12-22｜新增下一步\n<!-- lv-event:ev-[a-z0-9-]+ -->\n- 先做這個\n- 下一步：第二步（2026-12-26）\n$/);
+    await rejectsCode(store.deleteHistoryRecord({ id: createdId, recordId: plain.id }), 'record-not-found');
+
+    // Closed cases refuse deletion and failed calls leave the note untouched.
+    const closedRecord = store.snapshot().cases.find(item => item.id === '理賠-林太太-住院醫療').history[0];
+    await rejectsCode(store.deleteHistoryRecord({ id: '理賠-林太太-住院醫療', recordId: closedRecord.id }), 'case-closed');
+    await rejectsCode(store.deleteHistoryRecord({ id: createdId }), 'bad-request');
+    assert.equal(fs.readFileSync(createdFile, 'utf8'), markdown);
+  } finally { clean(dir); }
+});
