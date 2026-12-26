@@ -193,7 +193,7 @@
 
 ### 5.4 最終定向複查（R3；2026-12-26 00:23 版）與交付判定
 
-`hig-reauditor` 最後一次 targeted 複查（`client.js` 3746 行，含改名與最後 Minor；`npm test` vault 30/30＋client 7/7）：
+`hig-reauditor` 最後一次 targeted 複查（`client.js` 3746 行，含改名與最後 Minor；`npm test` 當時 vault 30/30＋client 7/7，交付後 vault 31/31）：
 
 - **原 3 個 FAIL（C5／T11／A2）與 B1 維持閉合；B2 前次已解；0 Blocker；無新 FAIL。**
 - 最後修正均核對：compact 事件框已移除（`border: 0`）；coarse 碰撞 30 分鐘與 44px 一致；`.lv-setup-mark` 改 accent-text＋foreground（5.79／9.63）；每週 fieldset `tabIndex:-1`；success toast unmount 焦點 fallback；`dialogFocusReturn` 保留；改名後 client id／NS／PANEL_ID／API、index ROUTE、package、patch、tests 全部一致（HIG CSS/JS 未改動）。
@@ -240,6 +240,16 @@
 
 以上 D3／D4 表格為實作對照與文件規格；獨立重審在 R3 時未將 D3／D4 重新計分（仍列 PARTIAL），因此不并入 90.1% 的已核實分數，只作後續交付與實測依據。
 
+### 5.7 交付後功能調整（2026-12-26，HIG 分數未重跑）
+
+安裝後依使用者回饋追加三項調整，HIG 90.1% 的分數對應的是 commit `06a4e34` 以前的程式與文件；以下調整已做 HIG 自檢與靜態測試，但**未再獨立計分**：
+
+1. **今日代辦分類標籤**：`tasksForDate` 的 routine task 帶 `category`；行事曆右側 `.lv-task-tag` 改顯示實際 `分類`（例如「每日例行」），不再固定「例行」；label 12px text-2 on surface 對比 5.56（pass），移除未用 `todo.routine` key。
+2. **分類改名**：分類標題旁新增 44px icon button；inline 表單使用 16px `.lv-input`、44px 按鈕、sr-only label、`aria-invalid`／`aria-describedby`、`role=alert`、錯誤 focus、Esc 取消、成功 focus 回新分類編輯鈕；錯誤文字用 danger-text on bg（light 7.48／dark 7.68，pass）；未引入新 modal。
+3. **進度紀錄操作列**：`.lv-history-row` 改 grid（1fr + auto；≤560px 單欄）；完成／設為未完成同為 9.25rem 等寬 44px 按鈕，`修改` 固定右欄；`.is-confirming` 才允許 wrap；≤360px 才允許 actions wrap。文字 ≥12px、對比沿用既有 text/semantic token；未新增 raw color。
+
+測試：vault **31/31**（新增 task category 與改名／合併／未分類／驗證）、client **7/7**（新增 tag、inline 改名、history 等寬與 grid static 斷言）。視覺／VoiceOver 仍未實測；請重新整理 DSH 頁面確認。
+
 
 ## 6. 色彩與對比推導（DSH 0.3.0-rc.4 token 參考值）
 
@@ -265,7 +275,7 @@
 ### 已執行
 
 - `node --check`：`plugin/index.js`、`plugin/client.js`、`plugin/lib/vault.js` 通過（`npm test` 內建）。
-- `node test/vault.test.mjs`：30/30 pass；含 editing all-day routine 保留 `allDay`／`endRecur`。
+- `node test/vault.test.mjs`：31/31 pass（R3 時 30/30；交付後新增 task category 與分類改名／合併／驗證 1 項）；含 editing all-day routine 保留 `allDay`／`endRecur`。
 - `node test/client.test.mjs`：7/7 pass；註冊、locale key parity、無 literal color、HIG token 守則、tabs／dialog／inert／dirty-close、routine 欄位、錯誤持久化、light/dark WCAG 對比。
 - 靜態 token 檢查：所有 `var(--*)` 在 DSH theme CSS 或本檔有定義（missing = 0）。
 - 靜態 class 對照：CSS class 與 markup class 互相覆蓋（動態 class 例外已人工確認）。

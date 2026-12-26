@@ -262,6 +262,11 @@ export function apply(ctx, config) {
             sendJson(res, 200, { ok: true, snapshot });
             return;
           }
+          if (body.action === 'renameRoutineCategory') {
+            const snapshot = await store.renameRoutineCategory(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
           failure(res, 400, 'bad-request', '不支援的操作。');
           return;
         }

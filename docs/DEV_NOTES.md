@@ -40,7 +40,7 @@
 
 ## 已驗證
 - `node --check`：`index.js`、`client.js`、`lib/vault.js` 全部通過（`npm test` 內建）。
-- `node test/vault.test.mjs`：30/30 pass，涵蓋月曆格、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/endRecur/repeatInterval、全天例行編輯保留 `allDay`、案件更新與驗證。
+- `node test/vault.test.mjs`：31/31 pass，涵蓋月曆格、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/endRecur/repeatInterval、全天例行編輯保留 `allDay`、task 分類、分類改名／合併／驗證、案件更新與驗證。
 - `node test/client.test.mjs`：7/7 pass（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、allDay／endRecur、錯誤持久化與 retry）。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
@@ -84,11 +84,18 @@
 - 線框與互動：tabs 加 icon、tabpanel／aria-controls／roving／方向鍵；搜尋改 `role=search`＋`type=search`＋結果 live count；日檢視移除 Material FAB，改 toolbar 動作；sheet 單一化＋背景 inert＋scroll lock；月曆 roving 與窄版精簡格。
 - 資料安全：所有表單 dirty-close（放棄變更確認）、逐欄錯誤與 focus、錯誤 toast 持續＋Retry、代辦表單保留 `allDay` 並新增 `endRecur`、分類改原生 datalist。
 - 系統偏好：Reduce Motion（含 WAAPI）、Reduce Transparency、Increase Contrast、safe area、`dvh`。
-- 新增 `docs/APPLE_HIG_REVIEW.md`；測試 30（vault）＋7（client／HIG 靜態守則）；詳見該文件與 commit。
+- 新增 `docs/APPLE_HIG_REVIEW.md`；HIG 重審時測試 30（vault）＋7（client／HIG 靜態守則），交付後新增分類改名測試成 31＋7；詳見該文件與 commit。
 - 獨立重審：基線 60.2%（2 Blocker）→ R1 83.3%（殘留對比 Blocker）→ R2 定向 89.7% → **R3 最終 90.1%**（101 PASS／25 PARTIAL／0 FAIL／12 N/A；0 Blocker；D8 PASS；依 skill 門檻屬「符合 Apple HIG（程式／靜態規格層面）」）。補 D3 逐畫面規格＋D4 尺寸矩陣後估計 90.5–90.9%（未再獨立計分）。R2 後再補 compact 事件邊框、coarse 30 分鐘碰撞、fine 21 分鐘、setup mark 對比、fieldset focus、toast 關閉焦點 fallback。
 - logic-reviewer 另抓到 RoutineDialog `repeatCount` 空白被驗成 <1（會讓所有未填次數的既有例行無法儲存）、Routine 搜尋結果誤 aria-hidden、串接 modal 焦點與 dirty-close 漏網；均已修正並補回歸守則。
 - 安裝：2026-12-26 07:05 `plugin_manager install_bundle target=/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin` → `application: applied`；`list_plugins` row `include:dsh-life-vault-apple-hig` 為 enabled／active；`list_bundles` installed／enabled；profile package.json 與 node_modules link 已核對；與 `@local/dsh-life-vault`、`@local/dsh-life-vault-material-design` 並存（詳見 `APPLE_HIG_REVIEW.md` §9）。
 - 尚未實拍／VoiceOver／200%／觸控實測；browse relay offline、DSH Web 需登入。未加認證的 HTTP 探測對 `/api/life-vault-apple-hig`、`/api/life-vault` 與不存在的路徑都回 401，因此無法以此證明 route；route 註冊僅由 Host `apply` active 推得。live checkout 的 `main` 未被改動。
+
+## 交付後調整（2026-12-26，安裝後）
+- **今日代辦分類標籤**：`tasksForDate` 的 routine task（含 override）加入 `category: master.category`；行事曆右側 `TodoPanel` 的 `.lv-task-tag` 改讀 `task.category || t('todos.uncategorized')`，不再硬編碼「例行」，因此顯示「每日例行」等實際 `分類`；移除未用 locale key `todo.routine`。
+- **代辦事項分類改名**：新增 Host action `renameRoutineCategory` 與 `renameRoutineCategorySync`；把 `分類 === from` 的全部 `例行/*.md` 改寫 `分類: to`，`to` 已存在時自然合併，`from: 未分類` 包含缺 `分類` 欄位的筆記；驗證空白／40 字／找不到（`category-required`／`category-too-long`／`category-not-found`）。UI 在分類標題右側加 44px 編輯鈕，點擊後原地 inline form，Enter／儲存、Esc／取消；錯誤 `role=alert`、`aria-invalid`／`aria-describedby` 並聚焦輸入；成功後 focus 回新分類編輯鈕、顯示「已將分類…」toast；不新增 modal。
+- **進度紀錄操作列**：`.lv-history-row` 改為 `grid-template-columns: minmax(0, 1fr) auto`（≤560px 單欄），`.lv-history-event-actions` 預設 `nowrap`（確認中 `.is-confirming` 才 wrap）；「完成」與「設為未完成」都加 `.lv-history-action-btn--status { inline-size: 9.25rem }` 等寬，「修改」固定在右欄同一位置，不再因完成／未完成文字長短而垂直堆疊；≤360px 才允許 actions wrap。
+- **測試**：vault 31/31（新增 task category 與 rename／merge／未分類／驗證）、client 7/7（新增標籤、inline 改名、history grid／等寬／is-confirming static 守則）；`npm test` 通過。
+- **HIG 註記**：上述為 R3 判讀後的交付後功能調整；新增控件沿用 44px、16px 輸入、aria 關聯／focus、錯誤文字對比；獨立 HIG 分數 90.1% 未重跑（快照對應 commit `06a4e34` 前的程式與文件）。
 
 ## 歷史：v0.7.0（2026-12-25）
 - 月曆格代辦按鈕：>2 條時改為剩餘未完成數；與案件 chip 同尺寸的綠色底按鈕，顯示 +N 項代辦事項，完成時顯示 +0 並打勾，隨右側勾選即時更新。

@@ -941,6 +941,7 @@ function tasksForDate(date, routines, overrideLookup, dailyByDate) {
         time: override.allDay ? null : (override.startTime || master.startTime || null),
         endTime: override.allDay ? null : (override.endTime || master.endTime || null),
         done: override.completed,
+        category: master.category,
         routineId: master.id,
         routineFile: master.file,
         overrideFile: override.file,
@@ -955,6 +956,7 @@ function tasksForDate(date, routines, overrideLookup, dailyByDate) {
       time: master.allDay ? null : (master.startTime || null),
       endTime: master.allDay ? null : (master.endTime || null),
       done: false,
+      category: master.category,
       routineId: master.id,
       routineFile: master.file,
     });
@@ -1541,6 +1543,23 @@ function createRoutineSync(root, body, now) {
   fs.writeFileSync(path.join(directory, fileName), lines.join('\n'), 'utf8');
 }
 
+function renameRoutineCategorySync(root, body) {
+  const fromRaw = typeof body.from === 'string' ? body.from.trim().replace(/\s+/g, ' ') : '';
+  const toRaw = typeof body.to === 'string' ? body.to.trim().replace(/\s+/g, ' ') : '';
+  if (!fromRaw) throw new VaultError('category-required', '請選擇要修改的分類。');
+  if (!toRaw) throw new VaultError('category-required', '請填寫新的分類名稱。');
+  if (toRaw.length > 40) throw new VaultError('category-too-long', '分類最多 40 個字。');
+  const routines = readRoutines(root);
+  const targets = routines.masters.filter(master => (master.category || '未分類') === fromRaw);
+  if (!targets.length) throw new VaultError('category-not-found', '找不到這個分類。');
+  if (fromRaw === toRaw) return;
+  for (const master of targets) {
+    const file = path.join(root, ROUTINE_DIR, master.file);
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+    fs.writeFileSync(file, setFrontmatterFields(text, { 分類: toRaw }), 'utf8');
+  }
+}
+
 function updateRoutineSync(root, body, now) {
   const id = typeof body.id === 'string' ? body.id : '';
   if (!id) throw new VaultError('bad-request', '缺少代辦事項編號。');
@@ -1972,6 +1991,11 @@ export function createVaultStore(options = {}) {
     updateRoutine: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
       updateRoutineSync(root, body, clock());
+      return buildSnapshot(root, clock(), body.month);
+    }),
+    renameRoutineCategory: input => enqueue(() => {
+      const body = input && typeof input === 'object' ? input : {};
+      renameRoutineCategorySync(root, body);
       return buildSnapshot(root, clock(), body.month);
     }),
   };

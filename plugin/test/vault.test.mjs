@@ -792,3 +792,38 @@ test('editing an all-day routine without changing allDay preserves it and endRec
     assert.doesNotMatch(markdown, /^endTime:/m);
   } finally { clean(dir); }
 });
+
+test('routine tasks carry category and renameRoutineCategory updates or merges the whole group', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    let snapshot = store.snapshot();
+    const routineTasks = snapshot.todayDay.tasks.filter(task => task.kind === 'routine');
+    assert.ok(routineTasks.length > 0);
+    assert.ok(routineTasks.every(task => task.category === '每日例行'));
+    assert.equal(snapshot.routines.filter(item => item.category === '每日例行').length, 5);
+
+    snapshot = await store.renameRoutineCategory({ from: '每日例行', to: '晨間例行' });
+    assert.equal(snapshot.routines.some(item => item.category === '每日例行'), false);
+    assert.equal(snapshot.routines.filter(item => item.category === '晨間例行').length, 5);
+    assert.equal(snapshot.todayDay.tasks.find(task => task.title === '晨會').category, '晨間例行');
+    const markdown = fs.readFileSync(path.join(dir, '例行', '晨會.md'), 'utf8');
+    assert.match(markdown, /分類:\s*"?晨間例行"?/);
+
+    snapshot = await store.createRoutine({ title: '行政提醒', category: '行政', allDay: true, fcrDaily: true, startRecur: '2026-12-21' });
+    assert.equal(snapshot.routines.filter(item => item.category === '行政').length, 1);
+    snapshot = await store.renameRoutineCategory({ from: '行政', to: '晨間例行' });
+    assert.equal(snapshot.routines.some(item => item.category === '行政'), false);
+    assert.equal(snapshot.routines.filter(item => item.category === '晨間例行').length, 6);
+
+    snapshot = await store.createRoutine({ title: '未分類提醒', allDay: true, fcrDaily: true, startRecur: '2026-12-21' });
+    assert.equal(snapshot.routines.find(item => item.title === '未分類提醒').category, '未分類');
+    snapshot = await store.renameRoutineCategory({ from: '未分類', to: '其他' });
+    assert.equal(snapshot.routines.find(item => item.title === '未分類提醒').category, '其他');
+
+    await rejectsCode(store.renameRoutineCategory({ from: '', to: 'x' }), 'category-required');
+    await rejectsCode(store.renameRoutineCategory({ from: '不存在', to: 'x' }), 'category-not-found');
+    await rejectsCode(store.renameRoutineCategory({ from: '其他', to: '' }), 'category-required');
+    await rejectsCode(store.renameRoutineCategory({ from: '其他', to: 'x'.repeat(41) }), 'category-too-long');
+  } finally { clean(dir); }
+});

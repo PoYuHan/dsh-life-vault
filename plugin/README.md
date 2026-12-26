@@ -12,7 +12,7 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
 
 ## 畫面（頂部頁籤：行事曆／案件／代辦事項／客戶）
 
-- **行事曆**：左側整月月曆，上方 ‹ › 切換上個月／下個月，非本月時有「本月」按鈕；案件 `due` 以 chip 顯示在日期格（有時間時帶開始時間）。每格最上方：當日代辦 1–2 條時顯示文字，超過 2 條時只顯示 `+N`（N 為當日代辦總數）。點任一日期開啟置中 sheet 的「當日行程」：全天列、00:00–23:00 時間軸、重疊事件並排、點事件開案件或勾選代辦、可切前後一天與今天；新增動作改為 sheet 上方的 toolbar 按鈕（不再使用浮動 FAB）。右側固定顯示「今日代辦事項」。摘要列顯示進行中案件、逾期、今日代辦、最近期限。窄版（≤720px）月曆改為精簡月曆格，消除水平捲動。
+- **行事曆**：左側整月月曆，上方 ‹ › 切換上個月／下個月，非本月時有「本月」按鈕；案件 `due` 以 chip 顯示在日期格（有時間時帶開始時間）。每格最上方：當日代辦 1–2 條時顯示文字，超過 2 條時只顯示 `+N`（N 為當日代辦總數）。點任一日期開啟置中 sheet 的「當日行程」：全天列、00:00–23:00 時間軸、重疊事件並排、點事件開案件或勾選代辦、可切前後一天與今天；新增動作改為 sheet 上方的 toolbar 按鈕（不再使用浮動 FAB）。右側固定顯示「今日代辦事項」，每列的分類標籤讀取該例行筆記的 `分類`（例如「每日例行」），不再固定顯示「例行」。摘要列顯示進行中案件、逾期、今日代辦、最近期限。窄版（≤720px）月曆改為精簡月曆格，消除水平捲動。
 - **案件**：卡片先照 `案件總覽.base` 狀態看板的 `groupOrder` 排序，同狀態再依 `due`，已結案最後；可新增案件。點卡片或行事曆事件開置中 sheet（手機為底部 sheet）：最上方是「新增下一步／結案」操作列，接著是合併呈現的「進度紀錄」：本次行程容器排在最上面，顯示行程主題、日期時間與本次進度備忘。
 - **新增案件**：表單只需選擇客戶、輸入標題、下一步、這次行程的敘述與日期／時間；案件類型、險種與狀態不強制填寫，之後由業務自行補齊。既有案件仍沿用原本標題與類型／險種顯示。
 - **修改**：「修改」按鈕常駐顯示（不再只在 hover 出現，觸控與鍵盤都找得到）；點擊後直接在該筆紀錄內展開編輯欄位（不另開視窗），儲存只更新該筆並原地覆寫，不新增紀錄。
@@ -23,6 +23,7 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
 - **重新開啟**：已結案案件 sheet 有「重新開啟案件」按鈕，再次確認後狀態設為第一個未結案狀態、下一步「重新開啟案件」、`due` 為今天，callout 改回 `> [!info] 下一步` 並新增重新開啟紀錄。
 - **客戶**：卡片顯示姓名、狀態、電話／Email、關聯案件數與最近期限；可新增／編輯客戶，改名時同步更新關聯案件的 `客戶` 欄位。客戶 sheet 列出關聯案件，點擊開啟案件。
 - **代辦事項**：讀取 `例行/*.md` 主筆記，依 `分類` frontmatter 分組；卡片顯示時間、日期區間與重複方式。可按「＋」新增或點卡片編輯名稱、分類（原生 datalist，可選既有分類或輸入新分類）、全天／時間、重複方式（每天或每週指定星期）、重複間隔、開始／結束日期；儲存直接改寫 `例行/` 主筆記。編輯既有全天項目時保留 `allDay: true`。
+- **分類改名**：分類標題右側有編輯按鈕（44px）；點擊後在標題列原地輸入新名稱，Enter／「儲存分類」送出、Esc／「取消」還原。儲存會更新該分類所有 `例行/*.md` 的 `分類`；改成既有分類時合併；「未分類」也可改名；驗證空白與 40 字上限，錯誤以 `role=alert` 顯示並聚焦輸入框，成功後焦點回到新分類的編輯按鈕並顯示成功 toast。
 
 ## 檔案
 
@@ -31,7 +32,7 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
 | `index.js` | Host 入口；`inject = ['webServer']`，註冊 `/api/life-vault-apple-hig` 並處理 GET（可帶 `?month=YYYY-MM`）／POST；路徑解析：config `vaultPath` → `DSH_LIFE_VAULT_APPLE_HIG_PATH`／`DSH_LIFE_VAULT_PATH` → 已存設定 → 正式 Vault → demo-vault。 |
 | `lib/vault.js` | 純 Node、無第三方依賴的 Vault store：frontmatter 子集解析、月曆 snapshot、案件／客戶／例行／每日筆記讀取與寫回。 |
 | `client.js` | 瀏覽器模組：`window.__ModuleLoader__.load` 中註冊 locale、main 與 sidebar 入口；樣式以 `--dsw-alias-*` token 與本地 `--lv-*` 語意 token 寫在可讀 template literal 常數，無外部套件。 |
-| `test/vault.test.mjs` | 30 項 store 測試（temp copy，不改 repo 資料），含全天例行編輯保留 `allDay`／`endRecur`。 |
+| `test/vault.test.mjs` | 31 項 store 測試（temp copy，不改 repo 資料），含全天例行編輯保留 `allDay`／`endRecur`、task 分類與分類改名／合併／驗證。 |
 | `test/client.test.mjs` | 7 項 bundle／HIG 靜態守則：註冊、locale 鍵一致、無 literal color、type／touch／對比 token 推導與 WCAG 對比計算、tab／dialog／dirty-close／inert、allDay／endRecur、錯誤持久化與 retry。 |
 | `locale/*.json` | Plugin Manager metadata（zh/en）；介面字串在 client.js 的字典中。 |
 
@@ -59,6 +60,7 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
   - `{ action: 'createCase', customer, title?, next, due, note?, allDay?, startTime?, endTime?, type?, category?, status? }` → 建立案件；有 `title` 時直接使用自訂標題並可省略 `type`/`category`，沒有 `title` 時沿用舊的 `客戶｜類型（險種）` 格式。`note` 會存成第一個行程的備註；客戶必須存在，回傳新 snapshot。
   - `{ action: 'createRoutine', title, category?, allDay?, startTime?, endTime?, fcrDaily?, daysOfWeek?, repeatInterval?, startRecur?, endRecur? }` → 建立 `例行/<名稱>.md` 重複任務主筆記。
   - `{ action: 'updateRoutine', id, ...同上欄位 }` → 更新 `例行/` 主筆記；保留原檔名（override 的 `recurringEventId` 不會斷）。
+  - `{ action: 'renameRoutineCategory', from, to, month? }` → 把 `分類 === from` 的所有 `例行/*.md` 主筆記改成 `to`（`to` 已存在時即合併；`from: '未分類'` 包含沒有 `分類` 欄位的筆記）；空值回 `category-required`、超過 40 字回 `category-too-long`、找不到回 `category-not-found`。
   - 成功皆回 `{ ok: true, snapshot }`（寫入後重新讀取）；失敗回 `{ ok: false, error: { code, message } }`。
 
 寫入是 process 內的序列化佇列。檔名由 server 對目錄列表配對，呼叫端不直接傳任意路徑。
@@ -78,7 +80,7 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
 - HIG refit 未在已登入的 DSH 畫面實拍；browse relay offline 且 DSH Web 需登入，因此視覺、VoiceOver/NVDA、200% 縮放與觸控裝置仍需手動驗證。詳見 [`../docs/APPLE_HIG_REVIEW.md`](../docs/APPLE_HIG_REVIEW.md)。
 - 只支援目前 Vault 用到的 flat YAML 子集，非完整 YAML parser；`.base` 只解析 `groupOrder`。
 - `repeatOn` 巢狀設定與 `rrule` 的 `COUNT` 未支援。
-- 本次以 `node --check`、30 項 Vault store 測試、7 項 client／HIG 靜態守則與 Host API 唯讀驗證為主；尚未在已登入的 DSH 畫面目視確認新版 UI。
+- 本次以 `node --check`、31 項 Vault store 測試、7 項 client／HIG 靜態守則與 Host API 唯讀驗證為主；尚未在已登入的 DSH 畫面目視確認新版 UI。
 
 ## 測試
 
