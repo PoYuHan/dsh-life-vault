@@ -518,7 +518,7 @@ window.__ModuleLoader__.load({
 .lv-day-chip.is-overdue .lv-day-chip-check { color: var(--lv-danger-text); }
 .lv-day-chip.is-done .lv-day-chip-check { color: var(--lv-success-text); }
 .lv-day-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.lv-day-grid { display: flex; min-height: 0; }
+.lv-day-grid { position: relative; display: flex; min-height: 0; }
 .lv-day-hours { flex: none; min-width: 56px; width: auto; padding-top: 0; }
 .lv-day-hour-label { box-sizing: border-box; padding-right: var(--lv-space-2); text-align: right; color: var(--lv-text-2); font-size: var(--lv-font-caption); line-height: 1; font-variant-numeric: tabular-nums; }
 .lv-day-track { position: relative; flex: 1; min-width: 0; border-left: 1px solid var(--lv-border); background: var(--lv-raised); }
@@ -969,8 +969,14 @@ select.lv-input { appearance: auto; }
 .lv-day-fab { position: absolute; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 6; display: inline-grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 1px solid var(--lv-accent-border); border-radius: 50%; background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-primary-inverted); box-shadow: 0 6px 18px color-mix(in srgb, var(--lv-accent) 34%, transparent); cursor: pointer; transition: transform .14s ease, background-color .14s ease; }
 .lv-day-fab:hover { background: var(--dsw-alias-button-primary-hover); }
 .lv-day-fab:active { transform: scale(.94); }
-.lv-day-preview { position: absolute; left: 0; right: 0; z-index: 3; display: flex; align-items: flex-start; box-sizing: border-box; padding: 2px 8px; border: 1.5px dashed var(--lv-accent); border-radius: var(--lv-radius-s); background: color-mix(in srgb, var(--lv-accent) 14%, transparent); color: var(--lv-accent-text); pointer-events: none; overflow: hidden; }
-.lv-day-preview-label { font-size: var(--lv-font-caption); font-weight: var(--lv-weight-semibold); line-height: var(--lv-leading-caption); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lv-day-preview { position: absolute; left: 0; right: 0; z-index: 3; box-sizing: border-box; border: 1.5px dashed var(--lv-accent); border-radius: var(--lv-radius-s); background: color-mix(in srgb, var(--lv-accent) 14%, transparent); pointer-events: none; }
+.lv-day-preview-handle { position: absolute; left: 0; right: 0; z-index: 5; height: 14px; pointer-events: auto; cursor: ns-resize; touch-action: none; }
+.lv-day-preview-handle--start { top: -5px; }
+.lv-day-preview-handle--end { bottom: -5px; }
+.lv-day-preview-handle::after { content: ''; position: absolute; left: 50%; top: 50%; width: 28px; height: 3px; border-radius: 999px; background: var(--lv-accent); opacity: 0; transform: translate(-50%, -50%); transition: opacity .12s ease; }
+.lv-day-preview-handle:hover::after, .lv-day-preview-handle:active::after { opacity: 1; }
+.lv-day-axis-callout { position: absolute; left: 0; z-index: 6; display: inline-flex; align-items: center; justify-content: center; min-height: 22px; max-width: none; padding: 2px 8px; border: 1px solid var(--lv-control-border); border-radius: 999px; background: var(--lv-surface); color: var(--lv-text); font-size: var(--lv-font-caption); font-weight: var(--lv-weight-semibold); line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; transform: translateY(-50%); box-shadow: 0 2px 6px color-mix(in srgb, var(--lv-text) 16%, transparent); transition: font-size .12s ease, padding .12s ease, background-color .12s ease; }
+.lv-day-axis-callout.is-active { min-height: 32px; padding: 4px 12px; border-color: var(--lv-accent-border); background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-primary-inverted); font-size: var(--lv-font-headline); box-shadow: 0 4px 14px color-mix(in srgb, var(--lv-accent) 42%, transparent); }
 @keyframes lv-panel-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
 @media (max-width: 900px) {
   .lv-day-modal.has-sidepanel { flex-direction: column; width: 100%; height: min(94vh, 94dvh); max-height: min(94vh, 94dvh); }
@@ -2414,7 +2420,13 @@ select.lv-input { appearance: auto; }
       const panelGuardRef = useRef(null);
       const sidePanelRef = useRef(null);
       const hadPanelRef = useRef(false);
+      const resizeRef = useRef(null);
+      const scrollLoopRef = useRef(null);
+      const pointerRef = useRef({ y: 0, t: 0, vy: 0, frameT: 0 });
+      const timeSyncNonceRef = useRef(0);
       const [drag, setDrag] = useState(null);
+      const [resizeEdge, setResizeEdge] = useState(null);
+      const [timeSync, setTimeSync] = useState(null);
       const [panelMode, setPanelMode] = useState(null);
       const [panelInitial, setPanelInitial] = useState(null);
       const [preview, setPreview] = useState(null);
@@ -2425,6 +2437,12 @@ select.lv-input { appearance: auto; }
         });
       }, []);
       useDialogLifecycle(panelRef, onClose, !panelMode);
+      useEffect(() => () => {
+        if (scrollLoopRef.current) cancelAnimationFrame(scrollLoopRef.current);
+        scrollLoopRef.current = null;
+        resizeRef.current = null;
+        dragRef.current = null;
+      }, []);
       useEffect(() => {
         if (panelMode) { hadPanelRef.current = true; return; }
         if (!hadPanelRef.current) return;
@@ -2434,6 +2452,7 @@ select.lv-input { appearance: auto; }
       }, [panelMode]);
       useEffect(() => {
         if (!panelMode || !day || !preview || preview.date !== day.date || preview.allDay !== false) return;
+        if (dragRef.current || resizeRef.current) return;
         const scroller = scrollRef.current;
         const block = previewRef.current;
         if (!scroller || !block) return;
@@ -2566,13 +2585,106 @@ select.lv-input { appearance: auto; }
         const minutes = Number(parts[0]) * 60 + Number(parts[1]);
         return h('div', { className: 'lv-day-now', style: { top: (minutes / 60 * HOUR_HEIGHT) + 'px' }, 'aria-hidden': 'true' });
       })() : null;
-      function minuteFromPointer(event) {
+      function minuteFromClientYRaw(clientY) {
         const node = trackRef.current;
         if (!node) return 9 * 60;
         const rect = node.getBoundingClientRect();
         if (!rect.height) return 9 * 60;
-        const ratio = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
-        return Math.min(23 * 60 + 45, Math.max(0, Math.round(ratio * 24 * 60 / DRAG_SNAP) * DRAG_SNAP));
+        const ratio = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
+        return ratio * 24 * 60;
+      }
+      function minuteFromClientY(clientY) {
+        return Math.min(23 * 60 + 45, Math.max(0, Math.round(minuteFromClientYRaw(clientY) / DRAG_SNAP) * DRAG_SNAP));
+      }
+      function minuteFromPointer(event) {
+        return minuteFromClientY(event.clientY);
+      }
+      function nowMs() {
+        return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+      }
+      function recordPointer(clientY) {
+        const now = nowMs();
+        const state = pointerRef.current;
+        if (state.t) {
+          const dt = Math.max(1, now - state.t);
+          const vy = (clientY - state.y) / dt;
+          state.vy = state.vy * 0.65 + vy * 0.35;
+        }
+        state.y = clientY;
+        state.t = now;
+      }
+      function edgeScrollSpeed(clientY) {
+        const scroller = scrollRef.current;
+        if (!scroller) return 0;
+        const rect = scroller.getBoundingClientRect();
+        if (!rect.height) return 0;
+        const zone = Math.min(72, Math.max(40, rect.height * 0.22));
+        const topDist = clientY - rect.top;
+        const bottomDist = rect.bottom - clientY;
+        let direction = 0;
+        let factor = 0;
+        if (topDist < zone) { direction = -1; factor = (zone - topDist) / zone; }
+        else if (bottomDist < zone) { direction = 1; factor = (zone - bottomDist) / zone; }
+        if (!direction) return 0;
+        const inside = Math.min(1, factor);
+        const base = factor <= 1
+          ? 5.5 * Math.pow(inside, 1.8)
+          : Math.min(46, 5.5 + (factor - 1) * 24);
+        const boost = 1 + Math.min(2.4, Math.abs(pointerRef.current.vy || 0) * 0.55);
+        return direction * base * boost;
+      }
+      function applyCreateAtPointer(clientY) {
+        const current = dragRef.current;
+        if (!current) return;
+        current.end = minuteFromClientY(clientY);
+        setDrag({ start: current.start, end: current.end });
+      }
+      function applyResizeAtPointer(clientY) {
+        const current = resizeRef.current;
+        if (!current) return;
+        const raw = minuteFromClientYRaw(clientY) + current.offset;
+        const snapped = Math.round(raw / 5) * 5;
+        if (current.edge === 'start') current.start = Math.max(0, Math.min(current.end - 5, snapped));
+        else current.end = Math.min(23 * 60 + 55, Math.max(current.start + 5, snapped));
+        setPreview(prev => prev ? Object.assign({}, prev, {
+          startTime: formatMinute(current.start),
+          endTime: formatMinute(current.end),
+        }) : prev);
+      }
+      function applyPointerTime() {
+        if (dragRef.current) applyCreateAtPointer(pointerRef.current.y);
+        else if (resizeRef.current) applyResizeAtPointer(pointerRef.current.y);
+      }
+      function autoScrollStep(now) {
+        scrollLoopRef.current = null;
+        if (!dragRef.current && !resizeRef.current) return;
+        const scroller = scrollRef.current;
+        const state = pointerRef.current;
+        if (scroller) {
+          if (state.t && now - state.t > 40) state.vy *= 0.86;
+          const dt = state.frameT ? Math.min(40, Math.max(8, now - state.frameT)) : 16.67;
+          state.frameT = now;
+          const speed = edgeScrollSpeed(state.y);
+          if (speed) {
+            const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+            const before = scroller.scrollTop;
+            const next = Math.max(0, Math.min(max, before + speed * (dt / 16.67)));
+            if (next !== before) {
+              scroller.scrollTop = next;
+              applyPointerTime();
+            }
+          }
+        }
+        scrollLoopRef.current = requestAnimationFrame(autoScrollStep);
+      }
+      function startAutoScroll() {
+        if (scrollLoopRef.current) return;
+        pointerRef.current.frameT = nowMs();
+        scrollLoopRef.current = requestAnimationFrame(autoScrollStep);
+      }
+      function stopAutoScroll() {
+        if (scrollLoopRef.current) cancelAnimationFrame(scrollLoopRef.current);
+        scrollLoopRef.current = null;
       }
       function formatMinute(minutes) {
         const safe = Math.min(23 * 60 + 55, Math.max(0, minutes));
@@ -2584,7 +2696,9 @@ select.lv-input { appearance: auto; }
         if (event.target && typeof event.target.closest === 'function' && event.target.closest('button')) return;
         const start = minuteFromPointer(event);
         dragRef.current = { start, pointerId: event.pointerId };
+        pointerRef.current = { y: event.clientY, t: nowMs(), vy: 0, frameT: 0 };
         setDrag({ start, end: start });
+        startAutoScroll();
         if (event.currentTarget && typeof event.currentTarget.setPointerCapture === 'function') {
           try { event.currentTarget.setPointerCapture(event.pointerId); } catch (error) {}
         }
@@ -2592,11 +2706,13 @@ select.lv-input { appearance: auto; }
       }
       function handleTrackPointerMove(event) {
         if (!dragRef.current || event.pointerId !== dragRef.current.pointerId) return;
-        setDrag({ start: dragRef.current.start, end: minuteFromPointer(event) });
+        recordPointer(event.clientY);
+        applyCreateAtPointer(event.clientY);
       }
       function handleTrackPointerUp(event) {
         const currentDrag = dragRef.current;
         if (!currentDrag || event.pointerId !== currentDrag.pointerId) return;
+        stopAutoScroll();
         dragRef.current = null;
         setDrag(null);
         const pointerMinute = minuteFromPointer(event);
@@ -2611,8 +2727,64 @@ select.lv-input { appearance: auto; }
         runWithPanelGuard(() => openPanel('event', { allDay: false, startTime: formatMinute(start), endTime: formatMinute(end) }));
       }
       function handleTrackPointerCancel() {
+        stopAutoScroll();
         dragRef.current = null;
         setDrag(null);
+      }
+      function startResize(event, edge) {
+        if (event.pointerType === 'touch') return;
+        if (!hasPreview) return;
+        if (event.button !== undefined && event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const start = previewStartMin;
+        const end = previewEndMin;
+        if (start === null || end === null || end <= start) return;
+        const pointerExact = minuteFromClientYRaw(event.clientY);
+        const edgeMinute = edge === 'start' ? start : end;
+        resizeRef.current = {
+          pointerId: event.pointerId, edge, offset: edgeMinute - pointerExact,
+          start, end, origStart: start, origEnd: end,
+        };
+        pointerRef.current = { y: event.clientY, t: nowMs(), vy: 0, frameT: 0 };
+        setResizeEdge(edge);
+        startAutoScroll();
+        if (event.currentTarget && typeof event.currentTarget.setPointerCapture === 'function') {
+          try { event.currentTarget.setPointerCapture(event.pointerId); } catch (error) {}
+        }
+      }
+      function handleResizePointerMove(event) {
+        if (!resizeRef.current || event.pointerId !== resizeRef.current.pointerId) return;
+        event.preventDefault();
+        recordPointer(event.clientY);
+        applyResizeAtPointer(event.clientY);
+      }
+      function handleResizePointerUp(event) {
+        const current = resizeRef.current;
+        if (!current || event.pointerId !== current.pointerId) return;
+        event.preventDefault();
+        event.stopPropagation();
+        recordPointer(event.clientY);
+        applyResizeAtPointer(event.clientY);
+        stopAutoScroll();
+        resizeRef.current = null;
+        setResizeEdge(null);
+        if (event.currentTarget && typeof event.currentTarget.releasePointerCapture === 'function') {
+          try { event.currentTarget.releasePointerCapture(event.pointerId); } catch (error) {}
+        }
+        if (current.start !== current.origStart || current.end !== current.origEnd) {
+          timeSyncNonceRef.current += 1;
+          setTimeSync({ nonce: timeSyncNonceRef.current, startTime: formatMinute(current.start), endTime: formatMinute(current.end) });
+        }
+      }
+      function handleResizePointerCancel() {
+        const current = resizeRef.current;
+        stopAutoScroll();
+        resizeRef.current = null;
+        setResizeEdge(null);
+        if (current && (current.start !== current.origStart || current.end !== current.origEnd)) {
+          setPreview(prev => prev ? Object.assign({}, prev, { startTime: formatMinute(current.origStart), endTime: formatMinute(current.origEnd) }) : prev);
+        }
       }
       function runWithPanelGuard(action) {
         if (!panelMode) { action(); return; }
@@ -2624,6 +2796,7 @@ select.lv-input { appearance: auto; }
         const start = range && range.startTime ? timeSelectValue(range.startTime) : '09:00';
         const rangeAllDay = range && range.allDay !== undefined ? Boolean(range.allDay) : true;
         setPreview(null);
+        setTimeSync(null);
         setPanelInitial({
           date: (range && range.date) || day.date,
           allDay: rangeAllDay,
@@ -2633,13 +2806,17 @@ select.lv-input { appearance: auto; }
         setPanelMode(mode);
       }
       function closePanel() {
+        stopAutoScroll();
+        resizeRef.current = null;
+        setResizeEdge(null);
         panelGuardRef.current = null;
         setPanelMode(null);
         setPreview(null);
+        setTimeSync(null);
       }
       function requestPanelMode(mode) {
         if (mode === panelMode) return;
-        const run = () => { setPreview(null); setPanelMode(mode); };
+        const run = () => { stopAutoScroll(); resizeRef.current = null; setResizeEdge(null); setPreview(null); setTimeSync(null); setPanelMode(mode); };
         const guard = panelGuardRef.current;
         if (guard && typeof guard.request === 'function') guard.request(run);
         else run();
@@ -2672,6 +2849,21 @@ select.lv-input { appearance: auto; }
       const previewStartMin = preview && preview.date === day.date && preview.allDay === false ? minutesFromTime(preview.startTime) : null;
       const previewEndMin = preview && preview.date === day.date && preview.allDay === false ? minutesFromTime(preview.endTime) : null;
       const hasPreview = !drag && previewStartMin !== null && previewEndMin !== null && previewEndMin > previewStartMin;
+      const calloutRange = drag
+        ? { start: Math.min(drag.start, drag.end), end: Math.max(drag.start, drag.end) }
+        : (hasPreview ? { start: previewStartMin, end: previewEndMin } : null);
+      const calloutActive = Boolean(drag || resizeEdge);
+      let calloutEdgeMin = 0;
+      if (drag) calloutEdgeMin = drag.end;
+      else if (resizeEdge === 'start') calloutEdgeMin = previewStartMin;
+      else if (resizeEdge === 'end') calloutEdgeMin = previewEndMin;
+      else if (hasPreview) calloutEdgeMin = (previewStartMin + previewEndMin) / 2;
+      const calloutTop = calloutRange ? Math.max(20, Math.min(24 * HOUR_HEIGHT - 20, calloutEdgeMin / 60 * HOUR_HEIGHT)) : 0;
+      const axisCallout = calloutRange ? h('div', {
+        className: 'lv-day-axis-callout' + (calloutActive ? ' is-active' : ''),
+        style: { top: calloutTop + 'px' },
+        'aria-hidden': 'true',
+      }, h('span', { className: 'lv-day-axis-callout-time' }, formatMinute(calloutRange.start) + '–' + formatMinute(calloutRange.end))) : null;
       const track = h('div', {
         className: 'lv-day-track lv-day-track--selectable',
         ref: trackRef,
@@ -2687,10 +2879,14 @@ select.lv-input { appearance: auto; }
           className: 'lv-day-preview', ref: previewRef,
           style: { top: (previewStartMin / 60 * HOUR_HEIGHT) + 'px', height: Math.max(24, (previewEndMin - previewStartMin) / 60 * HOUR_HEIGHT) + 'px' },
           'aria-hidden': 'true',
-        }, h('span', { className: 'lv-day-preview-label' }, preview.startTime + '–' + preview.endTime)) : null,
+        },
+          h('div', { key: 'handle-start', className: 'lv-day-preview-handle lv-day-preview-handle--start', 'data-edge': 'start',
+            onPointerDown: (event) => startResize(event, 'start'), onPointerMove: handleResizePointerMove, onPointerUp: handleResizePointerUp, onPointerCancel: handleResizePointerCancel }),
+          h('div', { key: 'handle-end', className: 'lv-day-preview-handle lv-day-preview-handle--end', 'data-edge': 'end',
+            onPointerDown: (event) => startResize(event, 'end'), onPointerMove: handleResizePointerMove, onPointerUp: handleResizePointerUp, onPointerCancel: handleResizePointerCancel })) : null,
         drag ? h('div', { className: 'lv-day-drag', style: { top: dragTop + 'px', height: dragHeight + 'px' }, 'aria-hidden': 'true' }) : null,
         timed.map(renderTimed));
-      const grid = h('div', { className: 'lv-day-grid' }, hoursColumn, track);
+      const grid = h('div', { className: 'lv-day-grid' }, hoursColumn, track, axisCallout);
       const fab = !panelMode ? h('button', {
         type: 'button', ref: fabRef, className: 'lv-day-fab',
         'aria-label': t('day.fabAria'), title: t('day.fabAria'),
@@ -2712,7 +2908,7 @@ select.lv-input { appearance: auto; }
                 embedded: true, guardRef: panelGuardRef, focusRootRef: sidePanelRef,
                 customers: (snapshot && snapshot.customers) || [], cases: (snapshot && snapshot.cases) || [],
                 t, lang, initial: panelInitial, onClose: closePanel, onSave: onSaveEvent,
-                onTimePreview: handleTimePreview,
+                onTimePreview: handleTimePreview, timeSync,
               })
             : h(RoutineDialog, {
                 key: 'panel-routine:' + day.date,
@@ -2720,7 +2916,7 @@ select.lv-input { appearance: auto; }
                 routine: null, categories: Array.isArray(routineCategories) ? routineCategories : [], t, lang, today: day.date,
                 onClose: closePanel,
                 onSave: async (payload) => { const result = await onSaveRoutine(payload); if (result && result.ok) closePanel(); return result; },
-                onTimePreview: handleTimePreview,
+                onTimePreview: handleTimePreview, timeSync,
               }))) : null;
       return h('div', { className: 'lv-day-overlay', onMouseDown: (event) => { if (event.target === event.currentTarget) runWithPanelGuard(onClose); } },
         h('div', {
@@ -3019,7 +3215,7 @@ select.lv-input { appearance: auto; }
         h('datalist', { id: listId }, categories.map(item => h('option', { key: item, value: item }))));
     }
 
-    function RoutineDialog({ routine, categories, t, lang, today, onClose, onSave, onBack, embedded, guardRef, focusRootRef, onTimePreview }) {
+    function RoutineDialog({ routine, categories, t, lang, today, onClose, onSave, onBack, embedded, guardRef, focusRootRef, onTimePreview, timeSync }) {
       const panelRef = useRef(null);
       const editing = Boolean(routine);
       const initial = routine || {
@@ -3068,6 +3264,13 @@ select.lv-input { appearance: auto; }
       if (guardRef) guardRef.current = guard;
       useDialogLifecycle(focusRootRef || panelRef, () => (guard.confirming ? guard.keepEditing() : guard.request(onClose)), true, !embedded);
       useEffect(() => { if (onTimePreview) onTimePreview({ date: startRecur, allDay, startTime, endTime }); }, [startRecur, allDay, startTime, endTime, onTimePreview]);
+      useEffect(() => {
+        if (!timeSync || !timeSync.startTime) return;
+        setStartTime(timeSelectValue(timeSync.startTime));
+        setEndTime(timeSelectValue(timeSync.endTime || timeAfterOneHour(timeSync.startTime)));
+        setError('');
+        setErrorField('');
+      }, [timeSync && timeSync.nonce]);
 
       function clearError() {
         if (error) { setError(''); setErrorField(''); }
@@ -4914,7 +5117,7 @@ select.lv-input { appearance: auto; }
             : h('li', { key: 'empty', className: 'lv-combobox-empty', role: 'option', 'aria-disabled': 'true' }, t('tags.empty')))) : null);
     }
 
-    function AddEventDialog({ customers, cases, t, lang, initial, onClose, onSave, embedded, guardRef, focusRootRef, onTimePreview }) {
+    function AddEventDialog({ customers, cases, t, lang, initial, onClose, onSave, embedded, guardRef, focusRootRef, onTimePreview, timeSync }) {
       const panelRef = useRef(null);
       const initialDate = initial && initial.date ? initial.date : '';
       const initialAllDay = initial && initial.allDay !== undefined ? Boolean(initial.allDay) : true;
@@ -4940,6 +5143,13 @@ select.lv-input { appearance: auto; }
       if (guardRef) guardRef.current = guard;
       useDialogLifecycle(focusRootRef || panelRef, () => (guard.confirming ? guard.keepEditing() : guard.request(onClose)), true, !embedded);
       useEffect(() => { if (onTimePreview) onTimePreview({ date, allDay, startTime, endTime }); }, [date, allDay, startTime, endTime, onTimePreview]);
+      useEffect(() => {
+        if (!timeSync || !timeSync.startTime) return;
+        setStartTime(timeSelectValue(timeSync.startTime));
+        setEndTime(timeSelectValue(timeSync.endTime || timeAfterOneHour(timeSync.startTime)));
+        setError('');
+        setErrorField('');
+      }, [timeSync && timeSync.nonce]);
       const errorId = 'lv-event-error';
       const clearError = () => { if (error) { setError(''); setErrorField(''); } };
       useEffect(() => {
