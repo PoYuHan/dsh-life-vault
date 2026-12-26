@@ -249,6 +249,7 @@
 3. **進度紀錄操作列**：`.lv-history-row` 改 grid（1fr + auto；≤560px 單欄）；完成／設為未完成同為 9.25rem 等寬 44px 按鈕，`修改` 固定右欄；`.is-confirming` 才允許 wrap；≤360px 才允許 actions wrap。文字 ≥12px、對比沿用既有 text/semantic token；未新增 raw color。
 4. **案件標題列（第二輪回饋）**：`h2` 改為 `客戶名稱`＋1px 豎線（`aria-hidden`、`--lv-control-border`）＋`行程標題`；`lv-dialog-title--case` flex wrap，兩段皆 `min-width:0`／`overflow-wrap:anywhere`；沿用 T2 標題字級。
 5. **新增案件客戶 combobox（第二輪回饋）**：16px 輸入、44px 選項、`role=combobox`／`listbox`／`option`、`aria-expanded`／`aria-controls`／`aria-activedescendant`、`aria-invalid`／`aria-describedby`、鍵盤 ↑↓／Enter／Esc／Tab、點擊外部 settle、selected check、空狀態、焦點視覺沿用 `.lv-input:focus-visible`；Esc capture 對開啟中的 combobox 讓位；未新增 raw color，listbox 用 `--lv-raised`／`--lv-border-strong`／`--lv-accent-soft` 既有 token。
+6. **案件卡片（第三輪回饋）**：主標改為客戶名稱、副標為案件標題（舊 `客戶｜類型（險種）` 自動去客戶前綴；同名／空白退回舊類型＋險種或隱藏重複）；沿用既有 `.lv-case-name`（headline semibold）／`.lv-case-sub`（footnote text-2）與單行 ellipsis + `title` 屬性；無新增 raw color、無新增控制項尺寸。`aria-label` 同步改為主標＋副標；搜尋範圍擴至 `type`／`category`。
 
 測試：vault **31/31**（新增 task category 與改名／合併／未分類／驗證）、client **7/7**（新增 tag、inline 改名、history 等寬與 grid、header 與 combobox static 斷言）。視覺／VoiceOver 仍未實測；請重新整理 DSH 頁面確認。
 

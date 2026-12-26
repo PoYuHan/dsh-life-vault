@@ -1055,6 +1055,23 @@ select.lv-input { appearance: auto; }
     function customerName(item) {
       return item.customer || splitTitle(item).name || '—';
     }
+    function caseCardSubtitle(item, customer) {
+      const raw = String(item.title || '').trim();
+      const title = splitTitle(item);
+      if (raw && raw.indexOf('｜') !== -1 && title.sub) return title.sub;
+      if (raw && raw !== customer) return raw;
+      const legacyType = String(item.type || '').trim();
+      const legacyCategory = String(item.category || '').trim();
+      if (legacyType && legacyCategory) return legacyType + '（' + legacyCategory + '）';
+      return legacyCategory || legacyType || '';
+    }
+
+    function caseCardText(item) {
+      const customer = customerName(item);
+      const raw = String(item.title || '').trim();
+      return { name: customer || raw || '—', subtitle: caseCardSubtitle(item, customer) };
+    }
+
     function caseGoalText(item, t) {
       if (item.completed) {
         const events = Array.isArray(item.events) ? item.events : [];
@@ -2135,10 +2152,10 @@ select.lv-input { appearance: auto; }
     function CaseCard({ item, t, lang, today, onOpen, className }) {
       const tone = caseTone(item, today);
       const info = dueInfo(item, today, t, lang);
-      const title = splitTitle(item);
+      const heading = caseCardText(item);
       const closed = isClosed(item);
       const avatarKind = closed ? 'closed' : (item.type === '理賠' ? 'claim' : 'new');
-      const letter = (item.customer || title.name || '?').trim().charAt(0);
+      const letter = (heading.name || '?').trim().charAt(0);
       const closedRecord = item.history.find(record => record.date && String(record.title || '').includes('結案')) || item.history.find(record => record.date);
       const closedDate = closedRecord ? fill(t('case.closedOn'), { date: shortDate(closedRecord.date, lang) }) : t('case.closedShort');
       const statusLabel = item.status || '—';
@@ -2146,9 +2163,10 @@ select.lv-input { appearance: auto; }
         ? h('span', { className: 'lv-status is-closed' }, t('case.closedStatus'))
         : (tone === 'overdue' ? h('span', { className: 'lv-status is-overdue' }, t('case.overdueStatus')) : null);
       const goalText = caseGoalText(item, t);
+      const ariaName = heading.name + (heading.subtitle ? ' · ' + heading.subtitle : '');
       const aria = closed
-        ? item.title + ' · ' + statusLabel + ' · ' + t('case.closedShort') + ' · ' + t('case.view')
-        : item.title + ' · ' + statusLabel + ' · ' + t('case.next') + ' · ' + goalText + (item.due ? ' · ' + info.date + ' · ' + info.relative : '') + ' · ' + t('case.view');
+        ? ariaName + ' · ' + statusLabel + ' · ' + t('case.closedShort') + ' · ' + t('case.view')
+        : ariaName + ' · ' + statusLabel + ' · ' + t('case.next') + ' · ' + goalText + (item.due ? ' · ' + info.date + ' · ' + info.relative : '') + ' · ' + t('case.view');
       const dueIcon = tone === 'overdue' ? 'alert' : (closed ? 'check' : 'calendar');
       const leaving = Boolean(className && className.indexOf('lv-search-leaving') !== -1);
       return h('button', {
@@ -2159,8 +2177,8 @@ select.lv-input { appearance: auto; }
         h('span', { className: 'lv-case-head' },
           h('span', { className: 'lv-avatar lv-avatar--' + avatarKind, 'aria-hidden': 'true' }, letter),
           h('span', { className: 'lv-case-titles' },
-            h('span', { className: 'lv-case-name', title: title.name }, title.name),
-            h('span', { className: 'lv-case-sub' }, title.sub)),
+            h('span', { className: 'lv-case-name', title: heading.name }, heading.name),
+            heading.subtitle ? h('span', { className: 'lv-case-sub', title: heading.subtitle }, heading.subtitle) : null),
           badge),
         h('span', { className: 'lv-case-body' },
           h('span', { className: 'lv-case-label' }, t('case.next')),
@@ -2182,7 +2200,7 @@ select.lv-input { appearance: auto; }
       const gridRef = useRef(null);
       const trimmed = query.trim();
       const searching = Boolean(normalizeSearchText(trimmed));
-      const visible = searching ? ordered.filter(item => searchMatches(query, [item.title, item.customer])) : ordered;
+      const visible = searching ? ordered.filter(item => searchMatches(query, [item.title, item.customer, item.type, item.category])) : ordered;
       const visibleIds = new Set(visible.map(itemId));
       const leavingRaw = useSearchLeaving(ordered, visible, query, itemId);
       const leaving = searching ? leavingRaw.filter(item => !visibleIds.has(itemId(item))) : [];
@@ -2287,7 +2305,7 @@ select.lv-input { appearance: auto; }
       const gridRef = useRef(null);
       const trimmed = query.trim();
       const searching = Boolean(normalizeSearchText(trimmed));
-      const visible = searching ? ordered.filter(item => searchMatches(query, [item.title, item.customer])) : ordered;
+      const visible = searching ? ordered.filter(item => searchMatches(query, [item.title, item.customer, item.type, item.category])) : ordered;
       const visibleIds = new Set(visible.map(itemId));
       const leavingRaw = useSearchLeaving(ordered, visible, query, itemId);
       const leaving = searching ? leavingRaw.filter(item => !visibleIds.has(itemId(item))) : [];

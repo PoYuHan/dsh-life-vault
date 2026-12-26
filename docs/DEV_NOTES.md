@@ -101,6 +101,7 @@
 - **案件 dialog 標題列**：由 `item.title` 改為 `客戶名稱`＋豎線＋`行程標題`。行程標題取 `selectedEvent.next`（日曆點開的該筆行程），沒有時退回 `item.next`、`item.title`；豎線用 `span.lv-dialog-title-sep[aria-hidden]`（1px、`--lv-control-border`），h2 用 flex 可換行；`customerName(item)` 與行程標題各自 `min-width:0`／`overflow-wrap:anywhere`。
 - **新增案件客戶欄**：原生 `<select>` 改為 `CustomerCombobox`：`role=combobox`／`aria-expanded`／`aria-controls`／`aria-activedescendant`＋`role=listbox`／`option`；點擊／聚焦展開全部並全選、輸入姓名／電話／Email 即時篩選、↑↓／Enter／Esc／Tab、選項 mousedown preventDefault 保持輸入焦點、點外部 settle、無結果空狀態、無客戶停用；44px 選項、16px 輸入、selected check、`aria-invalid`／`aria-describedby` 沿用。`useDialogLifecycle` 的 Esc capture 對 `role=combobox` 且 `aria-expanded=true` 讓位，first Esc 關清單、second Esc 關 dialog。dirty-close 仍以選定 `customer` 為準；打字未選會清空 customer 使 dirty 生效。
 - 測試仍 31／7；新增 header 與 combobox 的 static 守則（role、aria、Escape guard、CSS 44px、listbox absolute、empty state 等）。
+- **案件卡片（第三輪回饋）**：因新增案件已不選 `類型`／`險種`、`title` 改由使用者自訂，`CaseCard` 由 `splitTitle(item)` 改為 `caseCardText(item)`：標題＝`customerName(item)`；副標＝`caseCardSubtitle`（舊格式 `客戶｜…` 去客戶前綴取後段；自訂 `title` 且不同客戶名時直接顯示；`title` 等於客戶名或空白時退回 `類型（險種）`，都沒有就不渲染 `.lv-case-sub`，避免「陳小姐／陳小姐」重複）。`aria-label` 與 `.lv-case-name` title 同步；案件頁與新增行程 picker 共用；搜尋加入 `type`／`category`。
 
 ## 歷史：v0.7.0（2026-12-25）
 - 月曆格代辦按鈕：>2 條時改為剩餘未完成數；與案件 chip 同尺寸的綠色底按鈕，顯示 +N 項代辦事項，完成時顯示 +0 並打勾，隨右側勾選即時更新。

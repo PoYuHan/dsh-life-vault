@@ -181,6 +181,14 @@ test('navigation, dialogs and forms implement HIG interaction and accessibility'
   assert.match(source, /className: 'lv-dialog-title lv-dialog-title--case'/);
   assert.match(source, /h\('span', \{ className: 'lv-dialog-title-sep', 'aria-hidden': 'true' \}\)/);
   assert.match(source, /headerEventTitle/);
+  assert.match(source, /function caseCardText\(item\)/);
+  assert.match(source, /function caseCardSubtitle\(item, customer\)/);
+  assert.match(source, /raw\.indexOf\('｜'\) !== -1 && title\.sub/);
+  assert.match(source, /className: 'lv-case-name', title: heading\.name/);
+  assert.match(source, /heading\.subtitle \? h\('span', \{ className: 'lv-case-sub', title: heading\.subtitle \}/);
+  assert.match(source, /legacyType \+ '（' \+ legacyCategory \+ '）'/);
+  assert.match(source, /searchMatches\(query, \[item\.title, item\.customer, item\.type, item\.category\]\)/);
+  assert.doesNotMatch(source, /title\.name/);
   assert.match(source, /function CustomerCombobox\(/);
   assert.match(source, /role: 'combobox'/);
   assert.match(source, /'aria-activedescendant': activeId/);
