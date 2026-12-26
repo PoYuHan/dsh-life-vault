@@ -895,15 +895,17 @@ test('day dialog keeps the day open while a floating + opens a right-side add pa
   assert.match(daySrc, /const target = scroller\.scrollTop \+ \(bRect\.top - sRect\.top\) - Math\.max\(0, \(sRect\.height - bRect\.height\) \/ 2\);/);
   assert.match(daySrc, /h\('div', \{ className: 'lv-day-scroll', ref: scrollRef \}, grid\)/);
   // Drag-selecting time opens the same timeline form directly in the side panel.
-  assert.match(daySrc, /function handleTrackPointerDown\(event\) \{\s*if \(panelMode\) return;/);
+  assert.doesNotMatch(daySrc, /function handleTrackPointerDown\(event\) \{\s*if \(panelMode\) return;/);
   assert.match(daySrc, /function handleTrackPointerUp\(event\)/);
-  assert.match(daySrc, /openPanel\('event', \{ allDay: false, startTime: formatMinute\(start\), endTime: formatMinute\(end\) \}\)/);
+  assert.match(daySrc, /runWithPanelGuard\(\(\) => openPanel\('event', \{ allDay: false, startTime: formatMinute\(start\), endTime: formatMinute\(end\) \}\)\)/);
   assert.match(daySrc, /if \(event\.pointerType === 'touch'\) return;/);
   assert.match(daySrc, /typeof event\.currentTarget\.setPointerCapture === 'function'/);
   assert.match(daySrc, /onPointerDown: handleTrackPointerDown,\s*onPointerMove: handleTrackPointerMove,\s*onPointerUp: handleTrackPointerUp,\s*onPointerCancel: handleTrackPointerCancel,/);
   assert.match(daySrc, /className: 'lv-day-track lv-day-track--selectable'/);
   assert.match(daySrc, /className: 'lv-day-drag'/);
-  assert.match(daySrc, /t\('day\.dragHint'\)/);
+  assert.match(daySrc, /const dragHint = h\('p', \{ className: 'lv-day-drag-hint' \},\s*h\(Icon, \{ name: 'calendar', size: 13 \}\), t\('day\.dragHint'\)\);/);
+  assert.match(daySrc, /const hasPreview = !drag && previewStartMin !== null/);
+  assert.match(source, /"day\.dragHint":"[^"]*右側面板開啟時也可直接拖曳重新選取/);
   assert.match(source, /\.lv-day-track--selectable \{ cursor: crosshair; touch-action: pan-y; user-select: none;/);
   assert.match(source, /\.lv-day-drag \{[^}]*z-index: 4;[^}]*background: var\(--lv-accent-soft\)/);
   assert.match(source, /\.lv-day-drag-hint \{[^}]*color: var\(--lv-text-2\)/);
