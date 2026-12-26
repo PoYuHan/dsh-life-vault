@@ -284,9 +284,9 @@ function hashString(value) {
   return (hash >>> 0).toString(36);
 }
 
-function parseHistoryBlocks(body) {
+function parseHistoryBlocks(body, sectionName = '進度紀錄', idPrefix = 'hist-') {
   const lines = String(body).split('\n');
-  const range = sectionRange(lines, '進度紀錄');
+  const range = sectionRange(lines, sectionName);
   if (!range) return [];
   const blocks = [];
   let current = null;
@@ -300,7 +300,7 @@ function parseHistoryBlocks(body) {
       let title = heading[1].trim();
       if (/^\d{4}-\d{2}-\d{2}$/.test(segments[0])) {
         date = segments.shift();
-        title = segments.join('｜') || '進度紀錄';
+        title = segments.join('｜') || sectionName;
       }
       current = { start: i, end: range.end, date, title, bullets: [], eventId: '', id: '', completed: true, allDay: true, startTime: '', endTime: '' };
       continue;
@@ -330,7 +330,7 @@ function parseHistoryBlocks(body) {
   }
   if (current) { current.end = range.end; blocks.push(current); }
   for (const block of blocks) {
-    if (!block.id) block.id = 'hist-' + hashString(block.date + '|' + block.title + '|' + block.bullets.join('|'));
+    if (!block.id) block.id = idPrefix + hashString(block.date + '|' + block.title + '|' + block.bullets.join('|'));
   }
   return blocks;
 }
@@ -378,6 +378,15 @@ function readHistory(body) {
     startTime: block.startTime,
     endTime: block.endTime,
     eventId: block.eventId,
+  }));
+}
+
+function readCustomerVisits(body) {
+  return parseHistoryBlocks(body, '拜訪紀錄', 'visit-').map(block => ({
+    id: block.id,
+    date: block.date,
+    title: block.title,
+    bullets: block.bullets,
   }));
 }
 
@@ -527,6 +536,7 @@ function parseCase(name, text) {
     title: textValue('title').trim() || id,
     caseNumber: textValue('案件編號').trim(),
     customer: textValue('客戶').trim(),
+    tag: textValue('標籤').trim(),
     status,
     next,
     due,
@@ -591,7 +601,9 @@ function parseCustomer(name, text) {
     phone: textValue('電話').trim(),
     email: textValue('Email').trim() || textValue('email').trim() || textValue('電郵').trim(),
     status: textValue('狀態').trim(),
+    tag: textValue('標籤').trim(),
     notes: readSectionText(doc.body, '備註'),
+    visits: readCustomerVisits(doc.body),
     body: doc.body,
     raw: doc.raw,
   };
@@ -620,6 +632,7 @@ function customerText(data) {
     '電話: ' + JSON.stringify(data.phone || ''),
     'Email: ' + JSON.stringify(data.email || ''),
     '狀態: ' + JSON.stringify(data.status || 'C'),
+    '標籤: ' + JSON.stringify(data.tag || ''),
     '---',
     '',
     '# ' + data.name,
@@ -628,7 +641,7 @@ function customerText(data) {
     '',
   ];
   if (notes) lines.push(...notes.split('\n'), '');
-  lines.push('## 關聯案件', '![[客戶案件.base#客戶案件]]', '');
+  lines.push('## 拜訪紀錄', '', '## 關聯案件', '![[客戶案件.base#客戶案件]]', '');
   return lines.join('\n');
 }
 
@@ -984,7 +997,9 @@ function buildSnapshot(root, now, requestedMonth) {
     phone: customer.phone,
     email: customer.email,
     status: customer.status,
+    tag: customer.tag,
     notes: customer.notes,
+    visits: customer.visits,
     caseIds: [],
   }));
   const byName = new Map(customers.map(customer => [customer.name, customer]));
@@ -1134,6 +1149,32 @@ function addHistoryRecord(body, date, title, bullets, eventId = '') {
   while (insertAt < lines.length && lines[insertAt].trim() === '') insertAt++;
   lines.splice(insertAt, 0, ...block);
   return lines.join('\n');
+}
+
+function addVisitRecord(body, date, title, bullets) {
+  const normalized = String(body).replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
+  const block = ['### ' + date + '｜' + title, ...bullets.map(bullet => '- ' + bullet), ''];
+  const heading = lines.findIndex(line => line.trim() === '## 拜訪紀錄');
+  if (heading >= 0) {
+    let insertAt = heading + 1;
+    while (insertAt < lines.length && lines[insertAt].trim() === '') insertAt++;
+    if (insertAt === heading + 1 && (insertAt >= lines.length || lines[insertAt].trim() !== '')) {
+      lines.splice(insertAt, 0, '');
+      insertAt++;
+    }
+    lines.splice(insertAt, 0, ...block);
+    return lines.join('\n');
+  }
+  const related = lines.findIndex(line => line.trim() === '## 關聯案件');
+  if (related >= 0) {
+    const before = lines.slice(0, related);
+    while (before.length && before[before.length - 1].trim() === '') before.pop();
+    const after = lines.slice(related);
+    const section = ['## 拜訪紀錄', '', ...block.slice(0, -1), ''];
+    return [...before, '', ...section, ...after].join('\n');
+  }
+  return normalized.replace(/\s+$/, '') + '\n\n## 拜訪紀錄\n\n' + block.join('\n').replace(/\n+$/, '') + '\n';
 }
 
 function updateEventHistoryRecord(body, eventId, bullets) {
@@ -1319,11 +1360,14 @@ function createCustomerSync(root, input) {
   const email = typeof body.email === 'string' ? body.email.trim() : '';
   const status = typeof body.status === 'string' && body.status.trim() ? body.status.trim() : 'C';
   const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
+  const rawTag = body.tag !== undefined ? body.tag : body.標籤;
+  const tag = typeof rawTag === 'string' ? rawTag.trim() : '';
   if (!name) throw new VaultError('name-required', '請填寫客戶姓名。');
   if (name.length > 60) throw new VaultError('name-too-long', '客戶姓名最多 60 個字。');
   if (phone.length > 80) throw new VaultError('phone-too-long', '電話最多 80 個字。');
   if (email.length > 120) throw new VaultError('email-too-long', 'Email 最多 120 個字。');
   if (status.length > 30) throw new VaultError('status-too-long', '狀態最多 30 個字。');
+  if (tag.length > 40) throw new VaultError('tag-too-long', '標籤最多 40 個字。');
   if (notes.length > 2000) throw new VaultError('notes-too-long', '備註最多 2000 個字。');
   const directory = path.join(root, CUSTOMER_DIR);
   const file = path.join(directory, safeFileStem(name, '客戶') + '.md');
@@ -1331,7 +1375,7 @@ function createCustomerSync(root, input) {
     throw new VaultError('customer-exists', '已經有同名客戶。');
   }
   fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(file, customerText({ name, phone, email, status, notes }), 'utf8');
+  fs.writeFileSync(file, customerText({ name, phone, email, status, notes, tag }), 'utf8');
 }
 
 function updateCustomerSync(root, input) {
@@ -1343,17 +1387,22 @@ function updateCustomerSync(root, input) {
   const oldFile = path.join(directory, fileName);
   const oldText = fs.readFileSync(oldFile, 'utf8').replace(/\r\n?/g, '\n');
   const existing = parseCustomer(fileName, oldText);
-  const pick = (key, fallback) => body[key] === undefined ? fallback : (typeof body[key] === 'string' ? body[key] : fallback);
+  const pick = (key, fallback, alias) => {
+    const raw = body[key] !== undefined ? body[key] : (alias ? body[alias] : undefined);
+    return raw === undefined ? fallback : (typeof raw === 'string' ? raw : fallback);
+  };
   const name = pick('name', existing.name).trim().replace(/\s+/g, ' ');
   const phone = pick('phone', existing.phone).trim();
   const email = pick('email', existing.email).trim();
   const status = pick('status', existing.status || 'C').trim() || 'C';
+  const tag = pick('tag', existing.tag || '', '標籤').trim();
   const notes = pick('notes', existing.notes).trim();
   if (!name) throw new VaultError('name-required', '請填寫客戶姓名。');
   if (name.length > 60) throw new VaultError('name-too-long', '客戶姓名最多 60 個字。');
   if (phone.length > 80) throw new VaultError('phone-too-long', '電話最多 80 個字。');
   if (email.length > 120) throw new VaultError('email-too-long', 'Email 最多 120 個字。');
   if (status.length > 30) throw new VaultError('status-too-long', '狀態最多 30 個字。');
+  if (tag.length > 40) throw new VaultError('tag-too-long', '標籤最多 40 個字。');
   if (notes.length > 2000) throw new VaultError('notes-too-long', '備註最多 2000 個字。');
 
   let targetFile = oldFile;
@@ -1378,12 +1427,33 @@ function updateCustomerSync(root, input) {
   }
 
   let raw = targetFile === oldFile ? oldText : fs.readFileSync(targetFile, 'utf8').replace(/\r\n?/g, '\n');
-  raw = setFrontmatterFields(raw, { 姓名: name, 電話: phone, Email: email, 狀態: status });
+  raw = setFrontmatterFields(raw, { 姓名: name, 電話: phone, Email: email, 狀態: status, 標籤: tag });
   const doc = parseFrontmatter(raw);
   let nextBody = doc.body.replace(/^# .*$/m, '# ' + name);
   nextBody = replaceSectionText(nextBody, '備註', notes);
   raw = raw.slice(0, raw.length - doc.body.length) + nextBody;
   fs.writeFileSync(targetFile, raw, 'utf8');
+}
+
+function addCustomerVisitSync(root, input, now) {
+  const body = input && typeof input === 'object' ? input : {};
+  const id = typeof body.id === 'string' ? body.id : '';
+  const directory = path.join(root, CUSTOMER_DIR);
+  const fileName = listFiles(directory, '.md').find(file => file.slice(0, -3) === id);
+  if (!fileName) throw new VaultError('customer-not-found', '找不到這位客戶，請重新整理後再試。');
+  const date = typeof body.date === 'string' ? body.date.trim() : '';
+  const titleRaw = body.title !== undefined ? body.title : body.主題;
+  const title = typeof titleRaw === 'string' ? titleRaw.trim().replace(/\s+/g, ' ') : '';
+  const note = typeof body.note === 'string' ? body.note.trim() : '';
+  if (!isValidDate(date)) throw new VaultError('date-invalid', '請選擇有效的拜訪日期。');
+  if (!title) throw new VaultError('title-required', '請填寫拜訪主題。');
+  if (title.length > 160) throw new VaultError('title-too-long', '拜訪主題最多 160 個字。');
+  if (note.length > 2000) throw new VaultError('note-too-long', '備忘最多 2000 個字。');
+  const file = path.join(directory, fileName);
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+  const bullets = note.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean);
+  fs.writeFileSync(file, addVisitRecord(text, date, title, bullets), 'utf8');
+  return buildSnapshot(root, now, body.month);
 }
 
 function createCaseSync(root, input, now) {
@@ -1395,6 +1465,8 @@ function createCaseSync(root, input, now) {
   const type = typeof body.type === 'string' ? body.type.trim().replace(/\s+/g, ' ') : '';
   const category = typeof body.category === 'string' ? body.category.trim().replace(/\s+/g, ' ') : '';
   const status = typeof body.status === 'string' && body.status.trim() ? body.status.trim() : '洽談中';
+  const rawTag = body.tag !== undefined ? body.tag : body.標籤;
+  const tag = typeof rawTag === 'string' ? rawTag.trim().replace(/\s+/g, ' ') : '';
   const next = typeof body.next === 'string' ? body.next.trim().replace(/\s+/g, ' ') : '';
   const due = typeof body.due === 'string' ? body.due.trim() : '';
   const note = typeof body.note === 'string' ? body.note.trim() : '';
@@ -1411,6 +1483,7 @@ function createCaseSync(root, input, now) {
   if (type.length > 30) throw new VaultError('type-too-long', '案件類型最多 30 個字。');
   if (category.length > 60) throw new VaultError('category-too-long', '險種或方案最多 60 個字。');
   if (status.length > 30) throw new VaultError('status-too-long', '狀態最多 30 個字。');
+  if (tag.length > 40) throw new VaultError('tag-too-long', '標籤最多 40 個字。');
   if (next.length > 160) throw new VaultError('next-too-long', '下一步最多 160 個字。');
   if (note.length > 2000) throw new VaultError('note-too-long', '行程敘述最多 2000 個字。');
   const customer = readCustomers(root).find(item => item.name === customerName);
@@ -1446,6 +1519,7 @@ function createCaseSync(root, input, now) {
     '案件編號: ' + JSON.stringify(caseNumber),
     '客戶: ' + JSON.stringify(customerName),
     '狀態: ' + JSON.stringify(status),
+    '標籤: ' + JSON.stringify(tag),
     '---',
     '',
     '# ' + title,
@@ -1769,6 +1843,7 @@ export function createVaultStore(options = {}) {
     const titleRaw = pick('title', '標題');
     const customerRaw = pick('customer', '客戶');
     const caseNumberRaw = pick('caseNumber', '案件編號');
+    const tagRaw = pick('tag', '標籤');
 
     let title;
     if (titleRaw !== undefined) {
@@ -1792,11 +1867,17 @@ export function createVaultStore(options = {}) {
         throw new VaultError('case-number-exists', '案件編號已存在：' + caseNumber);
       }
     }
+    let tag;
+    if (tagRaw !== undefined) {
+      tag = typeof tagRaw === 'string' ? tagRaw.trim().replace(/\s+/g, ' ') : '';
+      if (tag.length > 40) throw new VaultError('tag-too-long', '標籤最多 40 個字。');
+    }
 
     const entries = {};
     if (title !== undefined) entries.title = title;
     if (customer !== undefined) entries['客戶'] = customer;
     if (caseNumber !== undefined) entries['案件編號'] = caseNumber;
+    if (tag !== undefined) entries['標籤'] = tag;
     let raw = Object.keys(entries).length ? setFrontmatterFields(text, entries) : text;
     const doc = parseFrontmatter(raw);
     const nextBody = title !== undefined ? doc.body.replace(/^# .*$/m, () => '# ' + title) : doc.body;
@@ -2126,6 +2207,10 @@ export function createVaultStore(options = {}) {
       const body = input && typeof input === 'object' ? input : {};
       updateCustomerSync(root, body);
       return buildSnapshot(root, clock(), body.month);
+    }),
+    addCustomerVisit: input => enqueue(() => {
+      const body = input && typeof input === 'object' ? input : {};
+      return addCustomerVisitSync(root, body, clock());
     }),
     createCase: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};

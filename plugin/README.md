@@ -13,17 +13,20 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
 ## 畫面（頂部頁籤：行事曆／案件／代辦事項／客戶）
 
 - **行事曆**：左側整月月曆，上方 ‹ › 切換上個月／下個月，非本月時有「本月」按鈕；案件 `due` 以 chip 顯示在日期格（有時間時帶開始時間）。每格最上方：當日代辦 1–2 條時顯示文字，超過 2 條時只顯示 `+N`（N 為當日代辦總數）。點任一日期開啟置中 sheet 的「當日行程」：全天列、00:00–23:00 時間軸、重疊事件並排、點事件開案件或勾選代辦、可切前後一天與今天；行事曆上的行程卡片沒有長按選項（點擊仍開案件或勾選代辦）；新增動作改為 sheet 上方的 toolbar 按鈕（不再使用浮動 FAB）。右側固定顯示「今日代辦事項」，每列的分類標籤讀取該例行筆記的 `分類`（例如「每日例行」），不再固定顯示「例行」。摘要列顯示進行中案件、逾期、今日代辦、最近期限。窄版（≤720px）月曆改為精簡月曆格，消除水平捲動。
-- **案件**：頁首有 `ViewToggle`（卡片檢視按鈕顯示「清單」、清單檢視顯示「卡片」，`view/listAria` 說明目標檢視），切換案件卡片與直列清單 `CaseListRow`（頭像、客戶／標題／案件編號、下一步、狀態／期限、chevron；保留 HoldCard 長按、搜尋、離開動畫與 `useCardFlip`）；卡片先照 `案件總覽.base` 狀態看板的 `groupOrder` 排序，同狀態再依 `due`，已結案最後；可新增案件。卡片標題固定為 `item.customer`（客戶名稱），副標為案件標題：若 `item.title` 是舊格式 `客戶｜類型（險種）` 會去掉 `｜` 前段只顯示後段；若 `title` 與客戶同名或空白則不顯示重複副標；若案件有 `案件編號`，副標下再顯示一行 `#案件編號`；再顯示狀態、下一步、到期日。案件搜尋同時比對 `title`、`customer`、`caseNumber`；新增行程的選案件 dialog 共用同一張卡片。**按住案件卡片 0.5 秒**（`CARD_HOLD_MS = 500`；前 0.07 秒無動畫、0.07 秒起卡片左右抖動、0.2–0.5 秒外框跑一圈）或右鍵／鍵盤選單鍵開啟選單：修改（客戶／標題／案件編號）、刪除（二次確認）。點卡片或行事曆事件開置中 sheet（手機為底部 sheet）：標題列為 `客戶名稱`＋豎線＋`案件標題`（與案件卡片共用 `caseCardText(item)`：舊 `客戶｜類型（險種）` 去客戶前綴、同名退回舊類型／險種、無副標只顯示客戶；**不使用**行程的 `next`）；最上方是「新增下一步／結案」操作列，接著是合併呈現的「進度紀錄」：本次行程容器排在最上面，顯示行程主題（`next`）、日期時間與本次進度備忘；「下一步」行動標題只會出現在這裡與表單中。
-- **新增案件**：表單只需選擇客戶、輸入標題、下一步、這次行程的敘述與日期／時間；`案件編號` 為選填、**預設空白**（不自動產生），需要時自行填寫；狀態預設洽談中；案件類型／險種已不再填寫。表單也提供可選案件編號欄位，重複時會聚焦該欄位顯示錯誤。客戶欄是可打字搜尋的 combobox：預設選第一位客戶，點擊／聚焦展開全部客戶並全選文字，輸入姓名、電話或 Email 即時篩選；↑↓ 移動、Enter 選取、Esc 先關閉選單、Tab 離開；選項 44px 高、顯示姓名與電話／狀態，選取後顯示勾勾；空白查詢顯示「找不到符合的客戶」；無客戶時停用並保留前往客戶頁提示。既有案件仍沿用原本標題顯示。
+- **案件**：頁首有 `ViewToggle`（卡片檢視按鈕顯示「清單」、清單檢視顯示「卡片」，`view/listAria` 說明目標檢視），切換案件卡片與直列清單 `CaseListRow`（緊湊兩行：頭像、客戶｜案件標題＋標籤徽章、下一步／案件編號、期限或已結案、chevron；保留 HoldCard 長按、搜尋、離開動畫與 `useCardFlip`）；卡片先照 `案件總覽.base` 狀態看板的 `groupOrder` 排序，同狀態再依 `due`，已結案最後；可新增案件。卡片標題固定為 `item.customer`（客戶名稱），副標為案件標題：若 `item.title` 是舊格式 `客戶｜類型（險種）` 會去掉 `｜` 前段只顯示後段；若 `title` 與客戶同名或空白則不顯示重複副標；若案件有 `案件編號`，副標下再顯示一行 `#案件編號`；再顯示狀態、下一步、到期日。案件搜尋同時比對 `title`、`customer`、`caseNumber`；新增行程的選案件 dialog 共用同一張卡片。**按住案件卡片 0.5 秒**（`CARD_HOLD_MS = 500`；前 0.07 秒無動畫、0.07 秒起卡片左右抖動、0.2–0.5 秒外框跑一圈）或右鍵／鍵盤選單鍵開啟選單：修改（客戶／標題／案件編號）、刪除（二次確認）。點卡片或行事曆事件開置中 sheet（手機為底部 sheet）：標題列為 `客戶名稱`＋豎線＋`案件標題`（與案件卡片共用 `caseCardText(item)`：舊 `客戶｜類型（險種）` 去客戶前綴、同名退回舊類型／險種、無副標只顯示客戶；**不使用**行程的 `next`）；最上方是「新增下一步／結案」操作列，接著是合併呈現的「進度紀錄」：本次行程容器排在最上面，顯示行程主題（`next`）、日期時間與本次進度備忘；「下一步」行動標題只會出現在這裡與表單中。
+- **新增案件**：表單只需選擇客戶、輸入標題、標籤（可選現有或直接輸入新標籤）、下一步、這次行程的敘述與日期／時間；`案件編號` 為選填、**預設空白**（不自動產生），需要時自行填寫；狀態預設洽談中；案件類型／險種已不再填寫。表單也提供可選案件編號欄位，重複時會聚焦該欄位顯示錯誤。客戶欄是可打字搜尋的 combobox：預設選第一位客戶，點擊／聚焦展開全部客戶並全選文字，輸入姓名、電話或 Email 即時篩選；↑↓ 移動、Enter 選取、Esc 先關閉選單、Tab 離開；選項 44px 高、顯示姓名與電話／狀態，選取後顯示勾勾；空白查詢顯示「找不到符合的客戶」；無客戶時停用並保留前往客戶頁提示。既有案件仍沿用原本標題顯示。
 - **修改**：「修改」按鈕常駐顯示（不再只在 hover 出現，觸控與鍵盤都找得到）；點擊後直接在該筆紀錄內展開編輯欄位（不另開視窗），儲存只更新該筆並原地覆寫，不新增紀錄。
-- **案件基本資訊修改／刪除**：長按案件卡片的「修改」開啟 `EditCaseDialog`（只有客戶 combobox、標題、案件編號；狀態與其他基本資料維持原值；有 dirty-close 與逐欄錯誤）；「刪除」在選單內二次確認，成功後刪除案件筆記與所有紀錄，Toast「案件已刪除」。
+- **標籤**：`TagCombobox` 是自由輸入 combobox（`role=combobox`／`listbox`，44px 選項，↑↓／Enter／Esc／Tab，dirty 與錯誤聚焦）。點擊欄位展開目前案件＋客戶用過的標籤；輸入篩選；尚無完全相符時加一個「建立新標籤「…」」選項（`kind: 'create'`），Enter／點擊即採用；失焦會 trim 並提交。案件（新增／修改）與客戶（新增／修改）共用同一組 `tagOptions`（由 snapshot 的 `cases[].tag`＋`customers[].tag` 去重排序）；`標籤` 單一文字、可空白、最多 40 字。卡片、清單列以 `.lv-tag-chip` 顯示；案件／客戶搜尋也比對 `tag`；aria 會帶標籤。
+- **案件基本資訊修改／刪除**：長按案件卡片的「修改」開啟 `EditCaseDialog`（客戶 combobox、標題、案件編號、標籤；狀態與其他基本資料維持原值；有 dirty-close 與逐欄錯誤）；「刪除」在選單內二次確認，成功後刪除案件筆記與所有紀錄，Toast「案件已刪除」。
 - **完成／設為未完成**：行程與歷史進度紀錄都有完成開關；未完成顯示「完成」（會先出現確認列），已完成顯示「設為未完成」。已完成項目以打勾圖示＋綠色時間軸圓點表示，未完成為灰色；按「設為未完成」可切回未完成。
 - **新增下一步**：按上方「新增下一步」展開空白表單，為同一個案件再新增一筆預計事項或進度；儲存後新增一個行程，原本的活動與已完成行程都保留。
 - **進度紀錄收合**：非行程的歷史紀錄超過 5 筆時預設只顯示前 5 筆，下方有箭頭可展開全部或收合。
 - **結案**：進行中案件 sheet 有「結案」按鈕，確認區可填結案說明；送出後狀態改「已結案」、下一步改「—」、移除 `due`，並把下一步 callout 改成 `> [!success] 已結案`、在進度紀錄最上方加入 `### YYYY-MM-DD｜結案`。
 - **重新開啟**：已結案案件 sheet 有「重新開啟案件」按鈕，再次確認後狀態設為第一個未結案狀態、下一步「重新開啟案件」、`due` 為今天，callout 改回 `> [!info] 下一步` 並新增重新開啟紀錄。
-- **客戶**：頁首同一切換鈕可在客戶卡片與直列清單 `CustomerListRow`（頭像、姓名、聯絡方式、關聯案件數、分類字母、最近期限；長按選單／搜尋保留）之間切換。卡片顯示姓名、客戶分類 pill（**只顯示 `A`／`B`／`C`／`D` 字母**；A 綠、B 藍、C 琥珀、D 灰；`title` 與 `aria-label` 也只帶字母）、電話／Email、關聯案件數與最近期限。可新增／編輯客戶；表單的分類欄是 A/B/C/D 原生 `select`（選項只有字母，預設 C），儲存寫入 `客戶/<姓名>.md` 的 `狀態` 欄位；舊的非 A–D 值（例如 `活躍`）在讀取時正規化為 C，儲存後改寫為字母。改名時同步更新關聯案件的 `客戶` 欄位。**按住客戶卡片 0.5 秒**（0.07 秒起抖動、0.2–0.5 秒跑圈）或右鍵／鍵盤選單鍵開啟選單：修改（開啟客戶表單）、刪除（二次確認；關聯案件保留但失去客戶資料）。客戶 sheet 列出關聯案件，點擊開啟案件；未結案顯示「下一個行程 {日期}」（無行程顯示「尚未安排下一個行程」），已結案顯示「已結案」，不顯示狀態文字。
-- **代辦事項**：頁首同一切換鈕可在卡片與直列清單 `renderRoutineRow`（名稱、時間、起始日期、重複方式；長按刪除／搜尋保留）間切換；**清單模式仍依 `分類` 分組**（`lv-list-view lv-todo-list` 位於每個 `lv-todo-category` 內，分類標題、件數與長按改名不變）。讀取 `例行/*.md` 主筆記，依 `分類` frontmatter 分組；卡片顯示時間、起始日期與重複方式。可按「＋」新增或點卡片編輯名稱、分類（原生 datalist，可選既有分類或輸入新分類）、全天／時間、重複方式（每天或每週指定星期）、重複間隔、重複次數與開始日期；**「全天」「重複」勾選項移到原本「結束日期」的位置（開始日期右側），結束日期與 `endRecur` 已移除**；儲存直接改寫 `例行/` 主筆記。編輯既有全天項目時保留 `allDay: true`。**按住代辦事項卡片 0.5 秒**開啟選單：刪除（二次確認；刪除主筆記與對應 override 單日完成檔）。
+- **客戶**：頁首同一切換鈕可在客戶卡片與直列清單 `CustomerListRow`（緊湊兩行：頭像、姓名＋標籤徽章、聯絡方式／案件數／最近期限、右側分類字母、chevron；長按選單／搜尋保留）之間切換。卡片顯示姓名、客戶分類 pill（**只顯示 `A`／`B`／`C`／`D` 字母**；A 綠、B 藍、C 琥珀、D 灰；`title` 與 `aria-label` 也只帶字母）、標籤徽章、電話／Email、關聯案件數與最近期限。長按（0.5 秒、0.07 秒起抖動、0.2–0.5 秒跑圈）或右鍵／鍵盤選單鍵開啟選單：修改（直接進修改表單）、刪除（二次確認；關聯案件保留但失去客戶資料）。
+- **客戶檢視／修改分離**：一般點擊卡片或列開啟 `CustomerDialog` 的 `view` 模式，**純唯讀**（`<dl>` 基本資料：姓名、分類、標籤、電話、Email、備註），沒有輸入框；上方有「修改」與「新增拜訪紀錄」按鈕。`edit` 模式才是表單（姓名、分類 A/B/C/D、標籤、電話、Email、備註），由「修改」或長按選單「修改」開啟（`startEditing`；`key` 含 `:edit`／`:view`），取消／返回回到 `view`；`create` 新客戶直接進表單。
+- **拜訪紀錄**：`CustomerDialog` 的 `view` 模式在「關聯案件」上方顯示 `拜訪紀錄`：沿用案件進度紀錄的 `lv-history-list`／`lv-history-item`／`lv-history-date`／`lv-history-main`／`lv-history-bullets` 樣式（日期、主題、項目符號，最新在上）。按「新增拜訪紀錄」進 `visit` 模式表單（日期、主題必填、重點每行一點）；`submitVisit` 呼叫 `onAddVisit` → Workbench `addCustomerVisit`（`action: 'addCustomerVisit'`），成功更新 snapshot、Toast 並回到 `view`。`visitDirty` 也受 dirty-close 保護；Esc／關閉／返回在 dirty 時顯示 DiscardConfirm。客戶 sheet 的關聯案件點擊開啟案件；未結案顯示「下一個行程 {日期}」（無行程顯示「尚未安排下一個行程」），已結案顯示「已結案」，不顯示狀態文字。
+- **代辦事項**：頁首同一切換鈕可在卡片與清單看板間切換。清單模式把每個分類變成 `.lv-todo-category` 直欄，全部並排在 `.lv-todo-board` 同一水平列（`display:flex; overflow-x:auto`，固定欄寬 `clamp(280px, 30vw, 360px)`、scroll-snap）；下方有可見水平捲軸（`::-webkit-scrollbar` 客製＋`scrollbar-width: thin`），聚焦看板可用 ←／→ 每次捲 320px（輸入框內不攔截），觸控可橫向滑動。每欄保留分類標題、件數、長按改名與 `lv-list-view lv-todo-list`；每列是 `renderRoutineRow`（名稱、時間／日期／重複方式、chevron；長按刪除／搜尋保留）。分類分組在清單模式不變。讀取 `例行/*.md` 主筆記，依 `分類` frontmatter 分組；卡片顯示時間、起始日期與重複方式。可按「＋」新增或點卡片編輯名稱、分類（原生 datalist，可選既有分類或輸入新分類）、全天／時間、重複方式（每天或每週指定星期）、重複間隔、重複次數與開始日期；**「全天」「重複」勾選項移到原本「結束日期」的位置（開始日期右側），結束日期與 `endRecur` 已移除**；儲存直接改寫 `例行/` 主筆記。編輯既有全天項目時保留 `allDay: true`。**按住代辦事項卡片 0.5 秒**開啟選單：刪除（二次確認；刪除主筆記與對應 override 單日完成檔）。
 - **分類改名**：分類標題本身是 44px 高的按鈕（置於 `h3` 內）；平常不顯示圖示，滑鼠移入／鍵盤聚焦時才浮現鉛筆圖示；**按住 0.5 秒**（`CATEGORY_HOLD_MS = 500`；按住時顯示鉛筆與沿整個按鈕外框跑一圈的 SVG 進度環，快速點擊不觸發，pointer 移動 >10px／離開／取消會中止）才在標題列原地變成輸入框；鍵盤 Enter／Space 或輔助科技啟用按鈕（click `detail === 0`）可立即進入；`touch-action: manipulation`、`user-select: none`、`-webkit-touch-callout: none` 避免長按選字／系統選單。**無儲存／取消按鈕**：blur（點到輸入框外）自動以目前內容儲存；Enter 立即儲存並將焦點移到新分類標題；Esc 取消還原；清空後 blur 會還原並關閉；儲存失敗才保留編輯、顯示 `role=alert` 錯誤並聚焦輸入框；成功後顯示「已將分類…」toast（blur 儲存不搶回點擊目標的焦點）。儲存會更新該分類所有 `例行/*.md` 的 `分類`；改成既有分類時合併；「未分類」也可改名；空白 Enter 會顯示錯誤，40 字上限由 `maxLength` 與後端驗證。
 
 ## 檔案
@@ -33,8 +36,8 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
 | `index.js` | Host 入口；`inject = ['webServer']`，註冊 `/api/life-vault-apple-hig` 並處理 GET（可帶 `?month=YYYY-MM`）／POST；路徑解析：config `vaultPath` → `DSH_LIFE_VAULT_APPLE_HIG_PATH`／`DSH_LIFE_VAULT_PATH` → 已存設定 → 正式 Vault → demo-vault。 |
 | `lib/vault.js` | 純 Node、無第三方依賴的 Vault store：frontmatter 子集解析、月曆 snapshot、案件／客戶／例行／每日筆記讀取與寫回。 |
 | `client.js` | 瀏覽器模組：`window.__ModuleLoader__.load` 中註冊 locale、main 與 sidebar 入口；樣式以 `--dsw-alias-*` token 與本地 `--lv-*` 語意 token 寫在可讀 template literal 常數，無外部套件。 |
-| `test/vault.test.mjs` | 42 項 store 測試（temp copy，不改 repo 資料），含全天例行編輯保留 `allDay`、已移除 `endRecur`、task 分類與分類改名／合併／驗證、案件編號預設空白／選填／唯一性、`updateCaseMeta`（三欄位）、`deleteCase`、`deleteCustomer`、`deleteRoutine`（含 override 清除）、`deleteCaseEvent`。 |
-| `test/client.test.mjs` | 9 項 bundle／HIG 靜態守則：註冊、locale 鍵一致、無 literal color、type／touch／對比 token 推導與 WCAG 對比計算、tab／dialog／dirty-close／inert、全天／重複與無結束日期、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／編輯三欄位／刪除、tier 字母／下一行程、卡片↔清單切換與代辦清單分類、錯誤持久化與 retry。 |
+| `test/vault.test.mjs` | 47 項 store 測試（temp copy，不改 repo 資料），含全天例行編輯保留 `allDay`、已移除 `endRecur`、task 分類與分類改名／合併／驗證、案件編號預設空白／選填／唯一性、`updateCaseMeta`（含標籤）、案件／客戶標籤、`addCustomerVisit`（`拜訪紀錄` 格式／最新在上／驗證）、`deleteCase`、`deleteCustomer`、`deleteRoutine`（含 override 清除）、`deleteCaseEvent`。 |
+| `test/client.test.mjs` | 11 項 bundle／HIG 靜態守則：註冊、locale 鍵一致、無 literal color、type／touch／對比 token 推導與 WCAG 對比計算、tab／dialog／dirty-close／inert、全天／重複與無結束日期、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／編輯三欄位＋標籤／刪除、tier 字母／下一行程、卡片↔清單與代辦水平分類看板、標籤 combobox、客戶唯讀詳情與拜訪紀錄、錯誤持久化與 retry。 |
 | `locale/*.json` | Plugin Manager metadata（zh/en）；介面字串在 client.js 的字典中。 |
 
 ## Host API
@@ -43,7 +46,7 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
 
 - `GET /api/life-vault-apple-hig?month=YYYY-MM`（省略 `month` 使用今天所在月份）→ `{ ok: true, snapshot: { version: 3, vaultName, generatedAt, today, month, range, statusOrder, cases, customers, days, todayDay } }`
   - `cases[]`：`id, file, title, caseNumber, customer, status, next, due, completed, allDay, startTime, endTime, events[], closed, details[], history[]`
-  - `customers[]`：`id, file, name, phone, email, status, notes, caseIds[]`
+  - `cases[]` 另有 `tag`；`customers[]` 為 `id, file, name, phone, email, status, tag, notes, visits[], caseIds[]`（`visits[]` 為 `{ id, date, title, bullets[] }`，來自 `## 拜訪紀錄`）。
   - `days[]`：月曆格日期（含前後月補齊），`date, inMonth, tasks[]`
   - `todayDay`：`{ date, tasks[] }`，右側今日例行清單的資料來源
   - task 至少有 `id, kind: 'routine' | 'daily', title, time, done`，例行另帶 `routineId, routineFile`，有 override 時帶 `overrideFile`。id 是 server 端 opaque 參照（例如 `r|2026-12-23|晨會`、`d|2026-12-23|0`）。
@@ -55,15 +58,16 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
   - `{ action: 'uncompleteCase', id, eventId? }` → 把已完成的指定（或最近完成）行程切回未完成，並移除該次完成紀錄；未完成回 `not-completed`，已結案回 `case-closed`。
   - `{ action: 'closeCase', id, note? }` → 結案：`狀態` 改 `已結案`、`下一步` 改 `—`、移除 `due`、改寫 callout 並新增結案紀錄。已結案案件回 `case-closed`。
   - `{ action: 'reopenCase', id, note? }` → 重新開啟已結案案件：狀態改為第一個未結案狀態、下一步「重新開啟案件」、`due` 為今天，改寫 callout 並新增紀錄。不是已結案回 `case-not-closed`。
-  - `{ action: 'updateCaseMeta', id, title?, customer?, caseNumber? }` → **修改案件基本資訊**（只處理三欄；不更動狀態／基本資料／行程／進度紀錄／callout；不改檔名）。`title` 必填非空 ≤160（`title-required`／`title-too-long`），並同步 H1；`customer` 必須存在（`customer-required`／`customer-not-found`）；`caseNumber` 可空白、≤60、不可與其他案件重複（`case-number-too-long`／`case-number-exists`）。亦接受中文鍵 `標題`／`客戶`／`案件編號`。已結案案件同樣可改這三欄，狀態不受影響。
+  - `{ action: 'updateCaseMeta', id, title?, customer?, caseNumber?, tag? }` → **修改案件基本資訊**（處理標題／客戶／案件編號／標籤；不更動狀態／基本資料／行程／進度紀錄／callout；不改檔名）。`title` 必填非空 ≤160（`title-required`／`title-too-long`），並同步 H1；`customer` 必須存在（`customer-required`／`customer-not-found`）；`caseNumber` 可空白、≤60、不可與其他案件重複（`case-number-too-long`／`case-number-exists`）。亦接受中文鍵 `標題`／`客戶`／`案件編號`。已結案案件同樣可改這四欄，狀態不受影響；亦接受中文鍵 `標籤`，`tag` 最多 40 字（`tag-too-long`）。
   - `{ action: 'deleteCase', id }` → 刪除 `案件/<id>.md`（含所有行程與進度紀錄）；找不到回 `case-not-found`。
   - `{ action: 'deleteCustomer', id }` → 刪除 `客戶/<id>.md`；不刪除關聯案件（其 `客戶` 文字保留）；找不到回 `customer-not-found`。
   - `{ action: 'deleteCaseEvent', id, eventId }` → **API 保留但 UI 不再使用**（行事曆已取消長按）；移除該案件的一筆行程，更新 `events`／同步 legacy 欄位、依剩餘行程改寫 callout、移除 `<!-- lv-event:ID -->` 與 `:complete` 對應的進度紀錄；沒有行程時寫入中性「尚未安排下一步」callout、`下一步: —` 並移除 `due`。已結案回 `case-closed`；找不到活動回 `event-not-found`；缺 `eventId` 回 `bad-request`。
   - `{ action: 'deleteRoutine', id }` → 刪除 `例行/<id>.md` 主筆記，並刪除所有 `recurringEventId` 指向它的單日 override 檔（`YYYY-MM-DD <title>.md`）；找不到回 `task-not-found`；缺 `id` 回 `bad-request`。
   - `updateCase`／`createCase` 可帶 `allDay`、`startTime`、`endTime`；非全天時時間須為 24 小時制 `HH:MM` 且結束晚於開始。
-  - `{ action: 'createCustomer', name, phone?, email?, status?, notes? }` → 建立 `客戶/<姓名>.md`；同名回 `customer-exists`。
-  - `{ action: 'updateCustomer', id, name?, phone?, email?, status?, notes? }` → 更新 `客戶/<姓名>.md`；改名會重新命名檔案並同步所有關聯案件的 `客戶` 欄位。
-  - `{ action: 'createCase', customer, title?, caseNumber?, next, due, note?, allDay?, startTime?, endTime?, type?, category?, status? }` → 建立案件；有 `title` 時直接使用自訂標題，沒有 `title` 時仍可用 `type`/`category` 產生舊式標題與檔名（但不再寫入 `類型` 屬性）。`note` 會存成第一個行程的備註；客戶必須存在。`caseNumber`（或中文鍵 `案件編號`）選填、預設空字串；有填時與現有案件重複回 `case-number-exists`、超過 60 字回 `case-number-too-long`；回傳新 snapshot（不再有 `suggestedCaseNumber`）。
+  - `{ action: 'createCustomer', name, phone?, email?, status?, tag?, notes? }` → 建立 `客戶/<姓名>.md`（自動含空白 `## 拜訪紀錄`）；同名回 `customer-exists`；`tag` 最多 40 字（`tag-too-long`）。
+  - `{ action: 'updateCustomer', id, name?, phone?, email?, status?, tag?, notes? }` → 更新 `客戶/<姓名>.md`；未帶 `tag` 保留原標籤；改名會重新命名檔案並同步所有關聯案件的 `客戶` 欄位。
+  - `{ action: 'addCustomerVisit', id, date, title, note?, month? }` → 在 `## 拜訪紀錄` 最上方新增 `### YYYY-MM-DD｜主題` 與 `- 項目`（`note` 每行一點）；缺段時自動建在 `## 關聯案件` 前。錯誤：`customer-not-found`、`date-invalid`、`title-required`／`title-too-long`（>160）、`note-too-long`（>2000）。回傳最新 snapshot。
+  - `{ action: 'createCase', customer, title?, caseNumber?, tag?, next, due, note?, allDay?, startTime?, endTime?, type?, category?, status? }` → 建立案件；有 `title` 時直接使用自訂標題，沒有 `title` 時仍可用 `type`/`category` 產生舊式標題與檔名（但不再寫入 `類型` 屬性）。`note` 會存成第一個行程的備註；客戶必須存在。`caseNumber`（或中文鍵 `案件編號`）選填、預設空字串；有填時與現有案件重複回 `case-number-exists`、超過 60 字回 `case-number-too-long`；回傳新 snapshot（不再有 `suggestedCaseNumber`）。
   - `{ action: 'createRoutine', title, category?, allDay?, startTime?, endTime?, repeat?, repeatMode?, fcrDaily?, daysOfWeek?, dayOfMonth?, month?, repeatInterval?, repeatCount?, startRecur? }` → 建立 `例行/<名稱>.md` 重複任務主筆記；不再接受／寫入 `endRecur`。
   - `{ action: 'updateRoutine', id, ...同上欄位 }` → 更新 `例行/` 主筆記；保留原檔名（override 的 `recurringEventId` 不會斷）；儲存時一併移除既有的 `endRecur` 欄位。
   - `{ action: 'renameRoutineCategory', from, to, month? }` → 把 `分類 === from` 的所有 `例行/*.md` 主筆記改成 `to`（`to` 已存在時即合併；`from: '未分類'` 包含沒有 `分類` 欄位的筆記）；空值回 `category-required`、超過 40 字回 `category-too-long`、找不到回 `category-not-found`。
@@ -73,21 +77,21 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開
 
 ## 資料格式（以 Obsidian Vault 為準）
 
-- **案件**：`案件/*.md` frontmatter 只保留：`title`, `案件編號`（選填、預設空字串，例 `20261226-001`）, `客戶`, `狀態`, `下一步`, `due`，以及 `events`（JSON 陣列保存同案件的多筆行程、備註與各自完成狀態；`下一步`／`due` 會同步最早的未完成行程，若都已完成則同步最近完成行程）。`狀態: 已結案` 為唯讀。未使用的 `類型`、`tags` 已從寫入與模板移除；Snapshot 案件有 `caseNumber`，沒有 `suggestedCaseNumber`。新增行程會在 `## 進度紀錄` 新增帶 `<!-- lv-event:id -->` 連結的 `### YYYY-MM-DD｜新增下一步` 紀錄；修改行程時原地更新該紀錄。
-- **客戶**：`客戶/<姓名>.md` frontmatter 只保留 `姓名`, `電話`, `Email`, `狀態`（儲存客戶分類 `A`／`B`／`C`／`D`，預設 `C`；舊的非 A–D 值如 `活躍` 讀取時正規化為 C，儲存後改寫）；未使用的 `title`、`tags` 已移除；備註在 `## 備註`，`## 關聯案件` 嵌入 `![[客戶案件.base#客戶案件]]`。案件以 `客戶` 姓名對應客戶筆記的 `姓名`（或 `title`／檔名）。
+- **案件**：`案件/*.md` frontmatter 只保留：`title`, `案件編號`（選填、預設空字串，例 `20261226-001`）, `客戶`, `狀態`, `標籤`（單一文字、可空白、最多 40 字）, `下一步`, `due`，以及 `events`（JSON 陣列保存同案件的多筆行程、備註與各自完成狀態；`下一步`／`due` 會同步最早的未完成行程，若都已完成則同步最近完成行程）。`狀態: 已結案` 為唯讀。未使用的 `類型`、舊 `tags` 已從寫入與模板移除；Snapshot 案件有 `caseNumber`，沒有 `suggestedCaseNumber`。新增行程會在 `## 進度紀錄` 新增帶 `<!-- lv-event:id -->` 連結的 `### YYYY-MM-DD｜新增下一步` 紀錄；修改行程時原地更新該紀錄。
+- **客戶**：`客戶/<姓名>.md` frontmatter 只保留 `姓名`, `電話`, `Email`, `狀態`（儲存客戶分類 `A`／`B`／`C`／`D`，預設 `C`；舊的非 A–D 值如 `活躍` 讀取時正規化為 C，儲存後改寫）, `標籤`；未使用的 `title`、舊 `tags` 已移除；`## 備註`、`## 拜訪紀錄`（`### YYYY-MM-DD｜主題`＋`- 項目`，最新在上；由 `addCustomerVisit` 寫入）與 `## 關聯案件`（嵌入 `![[客戶案件.base#客戶案件]]`）。案件以 `客戶` 姓名對應客戶筆記的 `姓名`（或 `title`／檔名）。
 - **例行主筆記**：`例行/*.md` 中 `type: recurring`（`isTask: true` 才當任務），另有 `分類`（代辦事項頁分組用，沒有時為「未分類」），支援 `fcrDaily`、`daysOfWeek`（M=一、T=二、W=三、R=四、F=五、S=六、U=日）、`repeatInterval`、`repeat`、`repeatMode`、`repeatCount`、`startRecur`、`skipDates`、基本 `dayOfMonth`/`month` 與簡單 `rrule`。`endRecur` 已移除；`startTime` 決定排序。`範本/代辦事項範本.md` 提供完整欄位範本。
-- **Obsidian 對接檔案**：`範本/案件範本.md`、`範本/客戶範本.md`、`範本/代辦事項範本.md`、`案件總覽.base`、`客戶案件.base`（含 `案件編號`、已移除 `類型`）、`00_使用說明.md` 皆已與本 Plugin 對齊（正式 Vault 與 `demo-vault` 同步）。清理：案件 `類型`／`tags`、客戶 `title`／`tags` 全部移除；所有案件有空白 `案件編號: ""`；舊客戶 `狀態` 正規化為 `C`、`分類: 例行` 改 `每日例行`；案件 `狀態` 保留。完整備份在 `.tmp/vault-backup-20261226*`。
+- **Obsidian 對接檔案**：`範本/案件範本.md`、`範本/客戶範本.md`、`範本/代辦事項範本.md`、`案件總覽.base`、`客戶案件.base`（含 `案件編號`、已移除 `類型`）、`00_使用說明.md` 皆已與本 Plugin 對齊（正式 Vault 與 `demo-vault` 同步）。清理：案件 `類型`／舊 `tags`、客戶 `title`／舊 `tags` 全部移除；所有案件與客戶補上 `標籤: ""`、所有客戶補上 `## 拜訪紀錄`（範本與正式 Vault 同步）；備份在 `.tmp/vault-backup-20261226-tags-visits/`；所有案件有空白 `案件編號: ""`；舊客戶 `狀態` 正規化為 `C`、`分類: 例行` 改 `每日例行`；案件 `狀態` 保留。先前備份在 `.tmp/vault-backup-20261226*`。
 - **例行完成狀態**：不用私有 `state.json`。完成某日會在 `例行/` 建立或更新 `YYYY-MM-DD <title>.md` 單日 override（`recurringEventId` 指向主筆記、`completed` 為 ISO 時間），並把日期加入主筆記 `skipDates`；取消時若 override 時間未被修改就刪除 override 並移除 `skipDates`，否則只把 `completed` 設為 `false`。
 - **每日筆記**：`每日/YYYY-MM-DD.md` 若含 `## 今日待辦`，解析其中 `- [ ] / - [x]`；任務文字以 `HH:MM ` 開頭時視為時間。正式 Vault 的每日筆記使用 Base 嵌入、沒有此區段，工作台仍以 `due` 等於當天顯示到期案件。
 - **排序**：每日任務依時間、標題（zh-Hant）、id；案件依 Base 狀態順序、due、標題；客戶依姓名。
 
 ## 已知限制
 
-- 無 agent tool；客戶基本資料仍透過客戶表單修改（長按客戶卡片選單的「修改」會開啟同一張表單）；案件修改只提供客戶／標題／案件編號三欄（狀態由結案／重開控制）；UI 沒有自動檔案監看，改完 Obsidian 後按「重新整理」。刪除案件／客戶／行程前有二次確認；刪除客戶不刪關聯案件（案件會保留舊的 `客戶` 文字）。
+- 無 agent tool；客戶基本資料需從唯讀詳情按「修改」或長按選單「修改」開啟表單（不直接在詳情頁輸入）；拜訪紀錄目前只支援新增，尚未提供修改／刪除；案件修改提供客戶／標題／案件編號／標籤四欄（狀態由結案／重開控制）；標籤為單一文字（尚未支援多標籤）；UI 沒有自動檔案監看，改完 Obsidian 後按「重新整理」。刪除案件／客戶／行程前有二次確認；刪除客戶不刪關聯案件（案件會保留舊的 `客戶` 文字）。
 - HIG refit 未在已登入的 DSH 畫面實拍；browse relay offline 且 DSH Web 需登入，因此視覺、VoiceOver/NVDA、200% 縮放與觸控裝置仍需手動驗證。詳見 [`../docs/APPLE_HIG_REVIEW.md`](../docs/APPLE_HIG_REVIEW.md)。
 - 只支援目前 Vault 用到的 flat YAML 子集，非完整 YAML parser；`.base` 只解析 `groupOrder`。
 - `repeatOn` 巢狀設定與 `rrule` 的 `COUNT` 未支援。
-- 本次以 `node --check`、42 項 Vault store 測試、9 項 client／HIG 靜態守則與 Host API 唯讀驗證為主；尚未在已登入的 DSH 畫面目視確認新版 UI。
+- 本次以 `node --check`、47 項 Vault store 測試、11 項 client／HIG 靜態守則與 Host API 唯讀驗證為主；尚未在已登入的 DSH 畫面目視確認新版 UI。
 
 ## 測試
 

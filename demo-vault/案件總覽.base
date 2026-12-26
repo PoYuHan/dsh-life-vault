@@ -13,6 +13,8 @@ properties:
     displayName: 客戶
   note.狀態:
     displayName: 狀態
+  note.標籤:
+    displayName: 標籤
   note.下一步:
     displayName: 下一步
   note.due:
@@ -27,6 +29,7 @@ views:
       - 案件編號
       - 客戶
       - 狀態
+      - 標籤
       - 下一步
       - due
       - formula.提醒
@@ -43,6 +46,7 @@ views:
       - 案件編號
       - 客戶
       - 狀態
+      - 標籤
       - 下一步
       - due
       - formula.提醒
@@ -79,5 +83,6 @@ views:
       - 案件編號
       - 客戶
       - 狀態
+      - 標籤
       - 下一步
       - formula.提醒

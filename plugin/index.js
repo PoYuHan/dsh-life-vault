@@ -272,6 +272,11 @@ export function apply(ctx, config) {
             sendJson(res, 200, { ok: true, snapshot });
             return;
           }
+          if (body.action === 'addCustomerVisit') {
+            const snapshot = await store.addCustomerVisit(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
           if (body.action === 'createCase') {
             const snapshot = await store.createCase(body);
             sendJson(res, 200, { ok: true, snapshot });

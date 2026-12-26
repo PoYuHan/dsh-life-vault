@@ -1227,3 +1227,202 @@ test('deleteCaseEvent validates input, missing events and closed cases', async (
     assert.equal(store.snapshot().cases.find(item => item.id === closedId).closed, true);
   } finally { clean(dir); }
 });
+
+test('case tags are written to 標籤 frontmatter and edited through updateCaseMeta', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    let snapshot = await store.createCase({
+      customer: '陳小姐', title: '標籤測試一', next: '準備建議書', due: '2026-12-30',
+      tag: '  重大   理賠  ',
+    });
+    const first = snapshot.cases.find(item => item.title === '標籤測試一');
+    assert.ok(first);
+    assert.equal(first.tag, '重大 理賠');
+    let markdown = fs.readFileSync(path.join(dir, '案件', first.id + '.md'), 'utf8');
+    assert.match(markdown, /^標籤: "重大 理賠"$/m);
+
+    snapshot = await store.createCase({ customer: '陳小姐', title: '標籤測試二', next: '追蹤', due: '2026-12-30' });
+    const blank = snapshot.cases.find(item => item.title === '標籤測試二');
+    assert.equal(blank.tag, '');
+    markdown = fs.readFileSync(path.join(dir, '案件', blank.id + '.md'), 'utf8');
+    assert.match(markdown, /^標籤: ""$/m);
+
+    snapshot = await store.createCase({ customer: '陳小姐', title: '標籤測試三', next: '追蹤', due: '2026-12-30', 標籤: 'VIP' });
+    const chinese = snapshot.cases.find(item => item.title === '標籤測試三');
+    assert.equal(chinese.tag, 'VIP');
+
+    snapshot = await store.updateCaseMeta({ id: first.id, tag: '  優先   處理  ' });
+    assert.equal(snapshot.cases.find(item => item.id === first.id).tag, '優先 處理');
+    markdown = fs.readFileSync(path.join(dir, '案件', first.id + '.md'), 'utf8');
+    assert.match(markdown, /^標籤: "優先 處理"$/m);
+    assert.match(markdown, /^title: "標籤測試一"$/m);
+    assert.equal(snapshot.cases.find(item => item.id === first.id).customer, '陳小姐');
+
+    snapshot = await store.updateCaseMeta({ id: first.id, 標籤: '中文標籤' });
+    assert.equal(snapshot.cases.find(item => item.id === first.id).tag, '中文標籤');
+    snapshot = await store.updateCaseMeta({ id: first.id, title: '標籤測試一（改名）' });
+    assert.equal(snapshot.cases.find(item => item.id === first.id).tag, '中文標籤');
+    snapshot = await store.updateCaseMeta({ id: first.id, tag: '   ' });
+    assert.equal(snapshot.cases.find(item => item.id === first.id).tag, '');
+    markdown = fs.readFileSync(path.join(dir, '案件', first.id + '.md'), 'utf8');
+    assert.match(markdown, /^標籤: ""$/m);
+
+    const beforeTooLong = fs.readFileSync(path.join(dir, '案件', blank.id + '.md'), 'utf8');
+    await rejectsCode(store.createCase({ customer: '陳小姐', title: '標籤過長', next: '追蹤', due: '2026-12-30', tag: 'x'.repeat(41) }), 'tag-too-long');
+    await rejectsCode(store.updateCaseMeta({ id: blank.id, tag: 'x'.repeat(41) }), 'tag-too-long');
+    assert.equal(fs.readFileSync(path.join(dir, '案件', blank.id + '.md'), 'utf8'), beforeTooLong);
+    assert.equal(store.snapshot().cases.some(item => item.title === '標籤過長'), false);
+  } finally { clean(dir); }
+});
+
+test('customer tags live in 標籤 frontmatter, accept the Chinese alias and survive updates', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    let snapshot = await store.createCustomer({ name: '標籤客戶一', phone: '0912-000-111' });
+    let customer = snapshot.customers.find(item => item.name === '標籤客戶一');
+    assert.ok(customer);
+    assert.equal(customer.tag, '');
+    assert.deepEqual(customer.visits, []);
+    let markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶一.md'), 'utf8');
+    assert.match(markdown, /^標籤: ""$/m);
+    assert.match(markdown, /## 拜訪紀錄\n\n## 關聯案件/);
+
+    snapshot = await store.createCustomer({ name: '標籤客戶二', tag: '  VIP 客戶  ' });
+    customer = snapshot.customers.find(item => item.name === '標籤客戶二');
+    assert.equal(customer.tag, 'VIP 客戶');
+    markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶二.md'), 'utf8');
+    assert.match(markdown, /^標籤: "VIP 客戶"$/m);
+
+    snapshot = await store.createCustomer({ name: '標籤客戶三', 標籤: '中文標籤' });
+    assert.equal(snapshot.customers.find(item => item.name === '標籤客戶三').tag, '中文標籤');
+
+    snapshot = await store.updateCustomer({ id: customer.id, phone: '0912-000-222' });
+    assert.equal(snapshot.customers.find(item => item.name === '標籤客戶二').tag, 'VIP 客戶');
+    markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶二.md'), 'utf8');
+    assert.match(markdown, /^標籤: "VIP 客戶"$/m);
+
+    snapshot = await store.updateCustomer({ id: customer.id, 標籤: '  新標籤  ' });
+    assert.equal(snapshot.customers.find(item => item.name === '標籤客戶二').tag, '新標籤');
+    markdown = fs.readFileSync(path.join(dir, '客戶', '標籤客戶二.md'), 'utf8');
+    assert.match(markdown, /^標籤: "新標籤"$/m);
+
+    const wang = snapshot.customers.find(item => item.name === '王先生');
+    assert.equal(wang.tag, '');
+    assert.deepEqual(wang.visits, []);
+    snapshot = await store.updateCustomer({ id: wang.id, phone: wang.phone });
+    assert.equal(snapshot.customers.find(item => item.name === '王先生').tag, '');
+
+    const beforeTooLong = fs.readFileSync(path.join(dir, '客戶', '標籤客戶一.md'), 'utf8');
+    await rejectsCode(store.createCustomer({ name: '標籤客戶四', tag: 'x'.repeat(41) }), 'tag-too-long');
+    await rejectsCode(store.updateCustomer({ id: customer.id, tag: 'x'.repeat(41) }), 'tag-too-long');
+    assert.equal(fs.existsSync(path.join(dir, '客戶', '標籤客戶四.md')), false);
+    assert.equal(fs.readFileSync(path.join(dir, '客戶', '標籤客戶一.md'), 'utf8'), beforeTooLong);
+  } finally { clean(dir); }
+});
+
+test('customer visits are prepended to 拜訪紀錄 and parsed into the snapshot', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const before = store.snapshot();
+    const wangBefore = before.customers.find(item => item.name === '王先生');
+    assert.deepEqual(wangBefore.visits, []);
+    const caseHistoryBefore = before.cases.find(item => item.id === '理賠-王先生-意外骨折').history;
+    const wangFile = path.join(dir, '客戶', '王先生.md');
+    // Simulate a legacy note without the section (demo notes ship an empty 拜訪紀錄 section).
+    const legacy = fs.readFileSync(wangFile, 'utf8').replace(/\n## 拜訪紀錄\s*\n(?=## 關聯案件)/, '\n');
+    fs.writeFileSync(wangFile, legacy, 'utf8');
+    const existing = fs.readFileSync(wangFile, 'utf8');
+    assert.doesNotMatch(existing, /## 拜訪紀錄/);
+
+    let snapshot = await store.addCustomerVisit({
+      id: '王先生',
+      date: ' 2026-12-26 ',
+      title: ' 首次   拜訪 ',
+      note: '- 說明需求\n* 下次帶建議書\n\n  - 第三點  \n',
+    });
+    let wang = snapshot.customers.find(item => item.name === '王先生');
+    assert.equal(wang.visits.length, 1);
+    assert.match(wang.visits[0].id, /^visit-/);
+    assert.equal(wang.visits[0].date, '2026-12-26');
+    assert.equal(wang.visits[0].title, '首次 拜訪');
+    assert.deepEqual(wang.visits[0].bullets, ['說明需求', '下次帶建議書', '第三點']);
+    const firstVisitId = wang.visits[0].id;
+    let markdown = fs.readFileSync(wangFile, 'utf8');
+    assert.ok(markdown.indexOf('## 拜訪紀錄') < markdown.indexOf('## 關聯案件'));
+    assert.match(markdown, /## 備註\n\n## 拜訪紀錄\n\n### 2026-12-26｜首次 拜訪\n- 說明需求\n- 下次帶建議書\n- 第三點\n\n## 關聯案件\n!\[\[客戶案件\.base#客戶案件\]\]/);
+    assert.deepEqual(snapshot.cases.find(item => item.id === '理賠-王先生-意外骨折').history, caseHistoryBefore);
+
+    snapshot = await store.addCustomerVisit({ id: '王先生', date: '2026-12-28', 主題: '第二次拜訪', note: '* 簽約\n- 收保費' });
+    wang = snapshot.customers.find(item => item.name === '王先生');
+    assert.equal(wang.visits.length, 2);
+    assert.equal(wang.visits[0].date, '2026-12-28');
+    assert.equal(wang.visits[0].title, '第二次拜訪');
+    assert.deepEqual(wang.visits[0].bullets, ['簽約', '收保費']);
+    assert.equal(wang.visits[1].id, firstVisitId);
+    assert.equal(wang.visits[1].date, '2026-12-26');
+    assert.equal(wang.visits[1].title, '首次 拜訪');
+    markdown = fs.readFileSync(wangFile, 'utf8');
+    assert.match(markdown, /## 拜訪紀錄\n\n### 2026-12-28｜第二次拜訪\n- 簽約\n- 收保費\n\n### 2026-12-26｜首次 拜訪\n- 說明需求/);
+    assert.deepEqual(snapshot.cases.find(item => item.id === '理賠-王先生-意外骨折').history, caseHistoryBefore);
+  } finally { clean(dir); }
+});
+
+test('new customers start with an empty 拜訪紀錄 section that visits fill in', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    let snapshot = await store.createCustomer({ name: '拜訪測試客戶', phone: '0912-000-333' });
+    const customer = snapshot.customers.find(item => item.name === '拜訪測試客戶');
+    assert.ok(customer);
+    assert.deepEqual(customer.visits, []);
+    const file = path.join(dir, '客戶', '拜訪測試客戶.md');
+    let markdown = fs.readFileSync(file, 'utf8');
+    assert.match(markdown, /## 拜訪紀錄\n\n## 關聯案件/);
+    assert.ok(markdown.indexOf('## 拜訪紀錄') < markdown.indexOf('## 關聯案件'));
+
+    snapshot = await store.addCustomerVisit({ id: customer.id, date: '2026-12-27', title: '電話關懷' });
+    const visited = snapshot.customers.find(item => item.id === customer.id);
+    assert.equal(visited.visits.length, 1);
+    assert.equal(visited.visits[0].date, '2026-12-27');
+    assert.equal(visited.visits[0].title, '電話關懷');
+    assert.deepEqual(visited.visits[0].bullets, []);
+    assert.match(visited.visits[0].id, /^visit-/);
+    markdown = fs.readFileSync(file, 'utf8');
+    assert.match(markdown, /## 拜訪紀錄\n\n### 2026-12-27｜電話關懷\n\n## 關聯案件/);
+
+    // A hand-written customer note without 關聯案件 gets the section appended.
+    const bareFile = path.join(dir, '客戶', '純備註客戶.md');
+    fs.writeFileSync(bareFile, '---\n姓名: "純備註客戶"\n---\n\n# 純備註客戶\n\n## 備註\n\n朋友介紹\n', 'utf8');
+    snapshot = await store.addCustomerVisit({ id: '純備註客戶', date: '2026-12-29', title: '初次見面', note: '- 自我介紹' });
+    const bare = snapshot.customers.find(item => item.name === '純備註客戶');
+    assert.equal(bare.tag, '');
+    assert.deepEqual(bare.visits.map(item => [item.date, item.title, item.bullets]), [['2026-12-29', '初次見面', ['自我介紹']]]);
+    markdown = fs.readFileSync(bareFile, 'utf8');
+    assert.match(markdown, /朋友介紹\n\n## 拜訪紀錄\n\n### 2026-12-29｜初次見面\n- 自我介紹\n$/);
+  } finally { clean(dir); }
+});
+
+test('addCustomerVisit validates customer, date, title and note without touching the note', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const file = path.join(dir, '客戶', '王先生.md');
+    const before = fs.readFileSync(file, 'utf8');
+    await rejectsCode(store.addCustomerVisit({ id: '不存在', date: '2026-12-26', title: '拜訪' }), 'customer-not-found');
+    await rejectsCode(store.addCustomerVisit({ date: '2026-12-26', title: '拜訪' }), 'customer-not-found');
+    await rejectsCode(store.addCustomerVisit({ id: '王先生', date: '', title: '拜訪' }), 'date-invalid');
+    await rejectsCode(store.addCustomerVisit({ id: '王先生', date: '2026-13-40', title: '拜訪' }), 'date-invalid');
+    await rejectsCode(store.addCustomerVisit({ id: '王先生', date: '2026-02-30', title: '拜訪' }), 'date-invalid');
+    await rejectsCode(store.addCustomerVisit({ id: '王先生', title: '拜訪' }), 'date-invalid');
+    await rejectsCode(store.addCustomerVisit({ id: '王先生', date: '2026-12-26' }), 'title-required');
+    await rejectsCode(store.addCustomerVisit({ id: '王先生', date: '2026-12-26', title: '   ' }), 'title-required');
+    await rejectsCode(store.addCustomerVisit({ id: '王先生', date: '2026-12-26', 主題: '  ' }), 'title-required');
+    await rejectsCode(store.addCustomerVisit({ id: '王先生', date: '2026-12-26', title: 'x'.repeat(161) }), 'title-too-long');
+    await rejectsCode(store.addCustomerVisit({ id: '王先生', date: '2026-12-26', title: '拜訪', note: 'x'.repeat(2001) }), 'note-too-long');
+    assert.equal(fs.readFileSync(file, 'utf8'), before);
+    assert.deepEqual(store.snapshot().customers.find(item => item.name === '王先生').visits, []);
+  } finally { clean(dir); }
+});

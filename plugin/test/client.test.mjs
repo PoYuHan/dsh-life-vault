@@ -202,7 +202,7 @@ test('navigation, dialogs and forms implement HIG interaction and accessibility'
   assert.match(source, /raw\.indexOf\('｜'\) !== -1 && title\.sub/);
   assert.match(source, /className: 'lv-case-name', title: heading\.name/);
   assert.match(source, /heading\.subtitle \? h\('span', \{ className: 'lv-case-sub', title: heading\.subtitle \}/);
-  assert.match(source, /searchMatches\(query, \[item\.title, item\.customer, item\.caseNumber\]\)/);
+  assert.match(source, /searchMatches\(query, \[item\.title, item\.customer, item\.caseNumber, item\.tag\]\)/);
   assert.match(source, /const \[caseNumber, setCaseNumber\] = useState\(''\);/);
   assert.doesNotMatch(source, /suggestedCaseNumber/);
   assert.doesNotMatch(source, /item\.type/);
@@ -304,11 +304,11 @@ test('cards support 0.5s long-press options, edit/delete and tier/next-event lab
   assert.match(source, /function openRoutineMenu\(item, point\)/);
   assert.match(source, /onHoldRoutine: openRoutineMenu/);
   assert.match(source, /h\(HoldCard, \{[\s\S]{0,500}className: 'lv-routine-card'[\s\S]{0,500}onHold: onHoldRoutine && !leaving \? \(point\) => onHoldRoutine\(routine, point\) : undefined/);
-  assert.match(source, /else if \(menu\.kind === 'customer'\) setOpenCustomerId\(menu\.item\.id\)/);
+  assert.match(source, /else if \(menu\.kind === 'customer'\) \{ setCustomerStartEdit\(true\); setOpenCustomerId\(menu\.item\.id\); \}/);
   assert.match(source, /action: 'updateCaseMeta'/);
   assert.match(source, /function EditCaseDialog\(/);
   assert.match(source, /cases\.editTitle/);
-  assert.match(source, /onSave\(\{ id: item\.id, customer, title: cleanTitle, caseNumber: cleanCaseNumber \}\)/);
+  assert.match(source, /onSave\(\{ id: item\.id, customer, title: cleanTitle, caseNumber: cleanCaseNumber, tag: cleanTag \}\)/);
   assert.doesNotMatch(source, /cases\.statusLabel|cases\.errorStatus|cases\.closedStatusHint|cases\.detailsTitle|cases\.planLabel|cases\.policyLabel|cases\.contactLabel/);
   assert.doesNotMatch(source, /statusChoices|details: \{ 險種: plan/);
   assert.match(source, /h\(HoldCard, \{[\s\S]{0,700}onHold: onHold && !leaving \? \(point\) => onHold\(item, point\) : undefined/);
@@ -326,13 +326,11 @@ test('cards support 0.5s long-press options, edit/delete and tier/next-event lab
   assert.doesNotMatch(source, /最有機會成交|關係最遠|Most likely to close|Distant relationship/);
 });
 
-test('cases, customers and routines toggle between cards and lists; routines stay grouped by category in list view', () => {
+test('cases, customers and routines toggle between compact list views; todo list puts categories on one horizontal board', () => {
   const source = readSource();
   assert.match(source, /function ViewToggle\(\{ view, onChange, t \}\)/);
   assert.match(source, /view\.listAria/);
   assert.match(source, /view\.cardsAria/);
-  assert.match(source, /view\.list/);
-  assert.match(source, /view\.cards/);
   assert.match(source, /onClick: \(\) => onChange\(isList \? 'cards' : 'list'\)/);
   assert.match(source, /grid: \[/);
   assert.match(source, /list: \[/);
@@ -340,41 +338,164 @@ test('cases, customers and routines toggle between cards and lists; routines sta
   assert.equal((source.match(/normalizeSearchText\(query\) \+ '\|' \+ view \+ '\|'/g) || []).length, 3);
 
   assert.match(source, /function CaseListRow\(\{ item, t, lang, today, onOpen, onHold, className \}\)/);
-  assert.match(source, /className: 'lv-list-row lv-case-row'/);
+  assert.match(source, /const titleText = heading\.subtitle \? heading\.name \+ '｜' \+ heading\.subtitle : heading\.name;/);
+  assert.match(source, /h\('span', \{ className: 'lv-list-title-row' \},\s*h\('span', \{ className: 'lv-list-title', title: titleText \}, titleText\),\s*tag \? h\('span', \{ className: 'lv-tag-chip', title: tag \}, tag\) : null\)/);
+  assert.match(source, /h\('span', \{ className: 'lv-list-sub', title: subText \}, subText\)\)/);
+  assert.match(source, /trailing \? h\('span', \{ className: 'lv-list-side' \}, trailing\) : null/);
+  assert.match(source, /h\(Icon, \{ name: 'chevronRight', size: 16, className: 'lv-list-chevron' \}\)\);/);
   assert.match(source, /className: \(isList \? 'lv-list-view lv-case-list' : 'lv-case-grid'\)/);
-  assert.match(source, /h\(CaseListRow, \{ key: item\.id, item, t, lang, today, onOpen: onOpenCase, onHold: onHoldCase, className: hitClass \}\)/);
 
   assert.match(source, /function CustomerListRow\(\{ item, cases, t, lang, today, onOpen, onHold, className \}\)/);
-  assert.match(source, /className: 'lv-list-row lv-customer-row'/);
+  assert.match(source, /const subText = \[\s*contact,\s*next \? \(t\('case\.next'\)/);
+  assert.match(source, /h\('span', \{ className: 'lv-list-side' \}, h\('span', \{ className: 'lv-status lv-tier lv-tier--' \+ tier\.toLowerCase\(\), title: tierLabel \}, tier\)\)/);
   assert.match(source, /className: \(isList \? 'lv-list-view lv-customer-list' : 'lv-customer-grid'\)/);
-  assert.match(source, /h\(CustomerListRow, \{ key: item\.id, item, cases, t, lang, today, onOpen, onHold: onHoldCustomer, className: hitClass \}\)/);
 
   assert.match(source, /const renderRoutineRow = \(routine, extraClass, key\) => \{/);
-  assert.match(source, /className: 'lv-list-row lv-routine-row'/);
+  assert.match(source, /const metaText = \[routineTimeLabel\(routine, t\), routineDateRangeText\(routine, t\), routineRepeatText\(routine, t, lang\)\]\.filter\(Boolean\)\.join\(' · '\)/);
+  assert.match(source, /h\('span', \{ className: 'lv-list-main' \},\s*h\('span', \{ className: 'lv-list-title', title: routine\.title \}, routine\.title\),\s*h\('span', \{ className: 'lv-list-sub', title: metaText \}, metaText\)\)/);
   assert.match(source, /className: isList \? 'lv-list-view lv-todo-list' : 'lv-todo-routines'/);
-  assert.match(source, /const renderRoutine = isList \? renderRoutineRow : renderRoutineCard;/);
   assert.match(source, /categories\.map\(category => \{/);
   assert.match(source, /className: 'lv-todo-category'/);
   assert.match(source, /items\.map\(routine => renderRoutine\(routine, hitClass, routine\.id\)\)/);
   assert.match(source, /renderRoutine\(routine, 'lv-search-leaving', 'out-' \+ routine\.id\)/);
 
+  assert.match(source, /className: 'lv-todo-search-wrap' \+ \(isList \? ' lv-todo-board' : ''\)/);
+  assert.match(source, /role: isList \? 'region' : undefined, 'aria-label': isList \? t\('todos\.boardAria'\) : undefined/);
+  assert.match(source, /tabIndex: isList \? 0 : undefined, onKeyDown: isList \? handleBoardKey : undefined/);
+  assert.match(source, /function handleBoardKey\(event\) \{/);
+  assert.match(source, /board\.scrollBy\(\{ left: event\.key === 'ArrowRight' \? 320 : -320, behavior: prefersReducedMotion\(\) \? 'auto' : 'smooth' \}\)/);
+
   assert.match(source, /\.lv-view-toggle \{[^}]*flex: none/);
   assert.match(source, /\.lv-list-view \{[^}]*border-radius: var\(--lv-radius-l\)/);
-  assert.match(source, /\.lv-list-row \{[^}]*grid-template-columns: auto minmax\(0, 1fr\) auto auto/);
+  assert.match(source, /\.lv-list-row \{[^}]*display: flex; align-items: center/);
+  assert.match(source, /\.lv-list-row \{[^}]*min-height: 64px/);
+  assert.match(source, /\.lv-list-row \.lv-avatar \{[^}]*width: 36px; height: 36px; border-radius: 50%/);
   assert.match(source, /\.lv-list-row\.lv-hold-card \{ position: relative; \}/);
-  assert.match(source, /\.lv-routine-row\.lv-list-row \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto/);
-  assert.match(source, /\.lv-list-side \{[^}]*align-items: flex-end/);
-  assert.match(source, /\.lv-case-number--inline \{ display: inline; margin-top: 0; \}/);
-  assert.match(source, /\.lv-routine-row \.lv-routine-repeat \{ justify-self: end; \}/);
+  assert.match(source, /\.lv-list-title-row \{[^}]*display: flex; align-items: center/);
+  assert.match(source, /\.lv-list-side \{[^}]*display: flex; align-items: center; flex: none/);
+  assert.match(source, /\.lv-list-chevron \{ flex: none; color: var\(--lv-text-3\); \}/);
+  assert.match(source, /\.lv-tag-chip \{[^}]*border-radius: 999px/);
+  assert.match(source, /\.lv-case-meta-row \{[^}]*display: flex/);
   assert.match(source, /@media \(hover: hover\) \{\s*\.lv-list-row:hover \{ background: var\(--lv-surface-hover\); \}/);
-  assert.match(source, /"view\.list":"清單"/);
-  assert.match(source, /"view\.cards":"卡片"/);
-  assert.match(source, /"view\.listAria":"切換為清單顯示"/);
-  assert.match(source, /"view\.cardsAria":"切換為卡片顯示"/);
-  assert.match(source, /"view\.list":"List"/);
-  assert.match(source, /"view\.cards":"Cards"/);
+  assert.match(source, /\.lv-todo-board \{[^}]*display: flex; align-items: flex-start/);
+  assert.match(source, /\.lv-todo-board \{[^}]*overflow-x: auto; overflow-y: hidden/);
+  assert.match(source, /\.lv-todo-board \{[^}]*scroll-snap-type: x proximity/);
+  assert.match(source, /\.lv-todo-board > \.lv-todo-category \{[^}]*flex: 0 0 clamp\(280px, 30vw, 360px\); min-width: 0; margin-bottom: 0/);
+  assert.match(source, /\.lv-todo-board::-webkit-scrollbar \{ height: 12px; \}/);
+  assert.match(source, /\.lv-todo-board::-webkit-scrollbar-thumb \{[^}]*border-radius: 999px/);
+  assert.match(source, /\.lv-todo-board \{[^}]*scrollbar-width: thin; scrollbar-color: var\(--lv-border-strong\) var\(--lv-fill\);[^}]*\}/);
+  assert.match(source, /@media \(max-width: 720px\) \{\s*\.lv-todo-board \{ gap: var\(--lv-space-3\); \}/);
+  assert.match(source, /"todos\.boardAria":"代辦事項分類清單，可左右捲動"/);
+  assert.match(source, /"todos\.boardAria":"Categorized todo list, scroll horizontally"/);
 });
 
+test('cases and customers share a free-text tag combobox with existing suggestions and create-new support', () => {
+  const source = readSource();
+  assert.match(source, /function TagCombobox\(\{ tags, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError \}\)/);
+  assert.match(source, /role: 'combobox'/);
+  assert.match(source, /'aria-autocomplete': 'list'/);
+  assert.match(source, /'aria-controls': open \? listboxId : undefined/);
+  assert.match(source, /const options = matches\.map\(tag => \(\{ kind: 'tag', value: tag \}\)\);/);
+  assert.match(source, /if \(typed && !exact\) options\.push\(\{ kind: 'create', value: typed \}\);/);
+  assert.match(source, /onBlur: commitTyped/);
+  assert.match(source, /onChange\(nextQuery\)/);
+  assert.match(source, /maxLength: 40/);
+  assert.match(source, /fill\(t\('tags\.create'\), \{ tag: option\.value \}\)/);
+  assert.match(source, /t\('tags\.empty'\)/);
+  assert.match(source, /tags\.placeholder/);
+  assert.match(source, /tags\.hint/);
+  assert.match(source, /tags\.listAria/);
+  assert.match(source, /onClick: handleFocus|onFocus: handleFocus/);
+  assert.match(source, /onClick: \(\) => \{\s*if \(!open\) openList\(\);/);
+  assert.equal((source.match(/h\(TagCombobox, \{/g) || []).length, 3);
+
+  assert.match(source, /function NewCaseDialog\(\{ customers, tagOptions, t, lang, today, onClose, onSave, onBack, onGoCustomers \}\)/);
+  assert.match(source, /const \[tag, setTag\] = useState\(''\);/);
+  assert.match(source, /const cleanTag = tag\.trim\(\)\.replace\(\/\\s\+\/g, ' '\);/);
+  assert.match(source, /tag: cleanTag, title: cleanTitle/);
+  assert.match(source, /result\.code === 'tag-too-long'\) setErrorField\('tag'\)/);
+  assert.match(source, /inputId: 'lv-new-case-tag'/);
+  assert.match(source, /function EditCaseDialog\(\{ item, customers, tagOptions, t, lang, onClose, onSave \}\)/);
+  assert.match(source, /const initialTag = item\.tag \|\| '';/);
+  assert.match(source, /inputId: 'lv-edit-case-tag'/);
+  assert.match(source, /inputId: 'lv-customer-tag'/);
+
+  assert.match(source, /const tagOptions = Array\.from\(new Set\(\[\.\.\.cases, \.\.\.customers\]\.map\(item => String\(item\.tag \|\| ''\)\.trim\(\)\)\.filter\(Boolean\)\)\)\.sort/);
+  assert.match(source, /newCaseOpen \? h\(NewCaseDialog, \{\s*key: 'new-case', customers, tagOptions,/);
+  assert.match(source, /editCase \? h\(EditCaseDialog, \{\s*key: editCase\.id, item: editCase, customers, tagOptions,/);
+  assert.match(source, /tagOptions, startEditing: customerStartEdit/);
+  assert.match(source, /newCustomerOpen \? h\(CustomerDialog, \{\s*key: 'new-customer', customer: null, linkedCases: \[\], tagOptions,/);
+
+  assert.match(source, /tag \? h\('span', \{ className: 'lv-tag-chip', title: tag \}, tag\) : null/);
+  assert.match(source, /tag \? h\('span', \{ className: 'lv-case-meta-row' \}, h\('span', \{ className: 'lv-tag-chip', title: tag \}, tag\)\) : null/);
+  assert.match(source, /if \(item\.tag\) detailEntries\.push\(\{ label: t\('tags\.label'\), value: item\.tag \}\);/);
+  assert.match(source, /searchMatches\(query, \[item\.title, item\.customer, item\.caseNumber, item\.tag\]\)/);
+  assert.match(source, /searchMatches\(query, \[item\.name, item\.phone, item\.email, item\.tag\]\)/);
+  assert.match(source, /item\.name \+ ' · ' \+ tierLabel \+ \(tag \? ' · ' \+ t\('tags\.label'\) \+ ' ' \+ tag : ''\)/);
+  assert.match(source, /\.lv-case-meta-row \{[^}]*display: flex/);
+  assert.match(source, /\.lv-case-meta-row \.lv-case-number \{ margin-top: 0; flex: none; \}/);
+  assert.match(source, /"tags\.label":"標籤"/);
+  assert.match(source, /"tags\.label":"Tag"/);
+  assert.match(source, /"tags\.create":"建立新標籤「\{tag\}」"/);
+});
+
+test('customer card opens a read-only view with edit and add-visit actions; visits reuse the progress timeline above linked cases', () => {
+  const source = readSource();
+  assert.match(source, /function CustomerDialog\(\{ customer, linkedCases, tagOptions, t, lang, today, startEditing, onClose, onSave, onAddVisit, onOpenCase \}\)/);
+  assert.match(source, /const \[mode, setMode\] = useState\(editing \? \(startEditing \? 'edit' : 'view'\) : 'edit'\);/);
+  assert.match(source, /const editDirty = name !== initial\.name/);
+  assert.match(source, /const visitDirty = mode === 'visit' && \(visitDate !== today \|\| visitTitle !== '' \|\| visitNote !== ''\);/);
+  assert.match(source, /const dirty = mode === 'edit' \? editDirty : \(mode === 'visit' \? visitDirty : false\);/);
+  assert.match(source, /const \[visitDate, setVisitDate\] = useState\(today\);/);
+  assert.match(source, /const \[visitTitle, setVisitTitle\] = useState\(''\);/);
+  assert.match(source, /const \[visitNote, setVisitNote\] = useState\(''\);/);
+  assert.match(source, /function submitVisit\(event\) \{/);
+  assert.match(source, /onAddVisit\(\{ id: customer\.id, date: visitDate, title: cleanTitle, note: visitNote \}\)/);
+  assert.match(source, /async function addCustomerVisit\(payload\) \{/);
+  assert.match(source, /Object\.assign\(\{ action: 'addCustomerVisit' \}, payload\)/);
+  assert.match(source, /setNotice\(\{ kind: 'success', text: t\('notice\.visitAdded'\), nonce: Date\.now\(\) \}\)/);
+
+  assert.match(source, /const viewActions = h\('div', \{ className: 'lv-customer-actions' \},/);
+  assert.match(source, /h\(Icon, \{ name: 'pencil', size: 16 \}\), t\('customers\.editAction'\)/);
+  assert.match(source, /h\(Icon, \{ name: 'plus', size: 16 \}\), t\('customers\.addVisit'\)/);
+  assert.match(source, /function openEdit\(\) \{\s*resetForm\(\);\s*setMode\('edit'\);/);
+  assert.match(source, /function openVisit\(\) \{\s*resetVisit\(\);\s*setMode\('visit'\);/);
+  assert.match(source, /function cancelEdit\(\) \{\s*guard\.request\(\(\) => \{\s*if \(editing\) \{ resetForm\(\); setMode\('view'\); \} else onClose\(\);/);
+  assert.match(source, /function cancelVisit\(\) \{\s*guard\.request\(\(\) => \{ resetVisit\(\); setMode\('view'\); \}\);/);
+  assert.match(source, /function handleBack\(\) \{/);
+
+  assert.match(source, /h\('div', \{ key, className: 'lv-detail' \+ \(extraClass \? ' ' \+ extraClass : ''\) \},\s*h\('dt', null, label\),\s*h\('dd', null, value\)\)/);
+  assert.match(source, /className: 'lv-details-grid lv-customer-details'/);
+  assert.match(source, /detailCell\('tag', t\('tags\.label'\), viewTag \? h\('span', \{ className: 'lv-tag-chip', title: viewTag \}, viewTag\) : '—'\)/);
+  assert.match(source, /t\('customers\.infoTitle'\)/);
+  assert.match(source, /className: 'lv-history-section lv-visit-section'/);
+  assert.match(source, /h\('h3', \{ className: 'lv-mini-title', id: 'lv-customer-visits-title' \}, h\(Icon, \{ name: 'clock', size: 14 \}\), t\('customers\.visitsTitle'\)/);
+  assert.match(source, /h\('ol', \{ className: 'lv-history-list' \}, visits\.map\(\(visit, index\) => \{/);
+  assert.match(source, /h\('div', \{ className: 'lv-history-date' \},/);
+  assert.match(source, /h\('h4', \{ className: 'lv-history-title' \}, visit\.title \|\| t\('dialog\.historyTitle'\)\)/);
+  assert.match(source, /h\('ul', \{ className: 'lv-history-bullets' \}, visit\.bullets\.map\(\(bullet, bulletIndex\) => h\('li', \{ key: bulletIndex \}, bullet\)\)\)/);
+  assert.match(source, /t\('customers\.visitsEmpty'\)/);
+  assert.match(source, /else \{\s*body = h\('div', \{ className: 'lv-dialog-body' \},\s*guard\.confirming \? h\(DiscardConfirm, \{ t, guard \}\) : null,\s*viewActions,\s*info,\s*visitsNode,\s*linked,\s*sourceNote\);/);
+  assert.match(source, /if \(mode === 'edit'\) \{\s*body = h\('div', \{ className: 'lv-dialog-body' \},\s*guard\.confirming \? h\(DiscardConfirm, \{ t, guard \}\) : null,\s*form,\s*sourceNote\);/);
+  assert.match(source, /const backNode = \(mode === 'visit' \|\| \(mode === 'edit' && editing\)\)/);
+
+  assert.match(source, /onOpen: \(id\) => \{ setCustomerStartEdit\(false\); setOpenCustomerId\(id\); \}/);
+  assert.match(source, /else if \(menu\.kind === 'customer'\) \{ setCustomerStartEdit\(true\); setOpenCustomerId\(menu\.item\.id\); \}/);
+  assert.match(source, /key: openCustomer\.id \+ \(customerStartEdit \? ':edit' : ':view'\)/);
+  assert.match(source, /tagOptions, startEditing: customerStartEdit, t, lang, today: snapshot\.today,/);
+  assert.match(source, /onClose: closeCustomer, onSave: saveCustomer, onAddVisit: addCustomerVisit, onOpenCase: showCase/);
+  assert.match(source, /h\('button', \{ type: 'button', className: 'lv-icon-btn lv-dialog-close', 'aria-label': t\('dialog\.close'\)/);
+
+  assert.match(source, /\.lv-customer-actions \{ display: flex; flex-wrap: wrap; gap: var\(--lv-space-2\); \}/);
+  assert.match(source, /\.lv-detail--wide \{ grid-column: 1 \/ -1; \}/);
+  assert.match(source, /\.lv-detail--notes dd \{ white-space: pre-wrap; overflow-wrap: anywhere; \}/);
+  assert.match(source, /"customers\.viewHint"/);
+  assert.match(source, /"customers\.addVisit":"新增拜訪紀錄"/);
+  assert.match(source, /"customers\.addVisit":"Add visit record"/);
+  assert.match(source, /"customers\.visitsTitle":"拜訪紀錄"/);
+  assert.match(source, /"customers\.visitsTitle":"Visit records"/);
+  assert.match(source, /"notice\.visitAdded":"已新增拜訪紀錄"/);
+});
 test('error feedback persists and can be retried', () => {
   const source = readSource();
   assert.match(source, /if \(!notice \|\| notice\.kind === 'error'\) return undefined/);

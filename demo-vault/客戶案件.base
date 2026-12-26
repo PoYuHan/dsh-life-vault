@@ -11,6 +11,7 @@ views:
     order:
       - file.name
       - 案件編號
+      - 標籤
       - 狀態
       - 下一步
       - due
