@@ -245,7 +245,7 @@
 安裝後依使用者回饋追加三項調整，HIG 90.1% 的分數對應的是 commit `06a4e34` 以前的程式與文件；以下調整已做 HIG 自檢與靜態測試，但**未再獨立計分**：
 
 1. **今日代辦分類標籤**：`tasksForDate` 的 routine task 帶 `category`；行事曆右側 `.lv-task-tag` 改顯示實際 `分類`（例如「每日例行」），不再固定「例行」；label 12px text-2 on surface 對比 5.56（pass），移除未用 `todo.routine` key。
-2. **分類改名**：分類標題旁新增 44px icon button；inline 表單使用 16px `.lv-input`、44px 按鈕、sr-only label、`aria-invalid`／`aria-describedby`、`role=alert`、錯誤 focus、Esc 取消、成功 focus 回新分類編輯鈕；錯誤文字用 danger-text on bg（light 7.48／dark 7.68，pass）；未引入新 modal。
+2. **分類改名**：分類標題（`h3`）內新增 44px 標題按鈕；鉛筆 icon 預設 `opacity:0`，只在 hover／focus-visible／active 浮現（不再常駐圖示）；inline 表單使用 16px `.lv-input`、44px 按鈕、sr-only label、`aria-invalid`／`aria-describedby`、`role=alert`、錯誤 focus、Esc 取消、成功 focus 回新分類標題按鈕；錯誤文字用 danger-text on bg（light 7.48／dark 7.68，pass）；未引入新 modal；歷史紀錄「修改」按鈕同步改用鉛筆 icon。
 3. **進度紀錄操作列**：`.lv-history-row` 改 grid（1fr + auto；≤560px 單欄）；完成／設為未完成同為 9.25rem 等寬 44px 按鈕，`修改` 固定右欄；`.is-confirming` 才允許 wrap；≤360px 才允許 actions wrap。文字 ≥12px、對比沿用既有 text/semantic token；未新增 raw color。
 
 測試：vault **31/31**（新增 task category 與改名／合併／未分類／驗證）、client **7/7**（新增 tag、inline 改名、history 等寬與 grid static 斷言）。視覺／VoiceOver 仍未實測；請重新整理 DSH 頁面確認。

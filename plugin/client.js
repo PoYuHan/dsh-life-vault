@@ -318,7 +318,10 @@ window.__ModuleLoader__.load({
 .lv-todo-category-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--lv-space-2); margin-bottom: var(--lv-space-3); }
 .lv-category-rename { display: flex; align-items: center; flex-wrap: wrap; gap: var(--lv-space-2); flex: 1 1 260px; min-width: 0; }
 .lv-category-rename-input { flex: 1 1 160px; min-width: 0; max-inline-size: 340px; }
-.lv-category-edit { color: var(--lv-text-2); }
+.lv-category-trigger { display: inline-flex; align-items: center; gap: var(--lv-space-1); min-height: var(--lv-touch); margin: 0; padding: 0 var(--lv-space-1); border: 0; border-radius: var(--lv-radius-s); background: transparent; color: inherit; font: inherit; line-height: inherit; text-align: left; cursor: pointer; }
+.lv-category-trigger:active { background: var(--dsw-alias-interactive-bg-active); }
+.lv-category-pencil { flex: none; color: var(--lv-text-3); opacity: 0; transition: opacity .12s ease; }
+.lv-category-trigger:focus-visible .lv-category-pencil, .lv-category-trigger:active .lv-category-pencil { opacity: 1; }
 .lv-category-error { margin: calc(-1 * var(--lv-space-2)) 0 var(--lv-space-3); }
 .lv-todo-category-title { margin: 0; font-size: var(--lv-font-headline); font-weight: var(--lv-weight-semibold); line-height: var(--lv-leading-headline); }
 .lv-todo-routines { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--lv-space-3); }
@@ -612,6 +615,8 @@ select.lv-input { appearance: auto; }
 /* Hover only on pointer devices */
 @media (hover: hover) {
   .lv-refresh-btn:hover, .lv-today-btn:hover, .lv-btn-secondary:hover, .lv-icon-btn:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--lv-text); }
+  .lv-category-trigger:hover { background: var(--lv-fill); }
+  .lv-category-trigger:hover .lv-category-pencil { opacity: 1; }
   .lv-icon-btn:hover { border-color: var(--lv-border); }
   .lv-tab:hover { background: var(--lv-fill); color: var(--lv-text); }
   .lv-tab.is-active:hover { background: var(--lv-accent-soft); color: var(--lv-accent-text); }
@@ -794,6 +799,10 @@ select.lv-input { appearance: auto; }
       note: [
         ['path', { d: 'M6 3h9l4 4v14H6z' }],
         ['path', { d: 'M15 3v4h4M9 12h7M9 16h5' }],
+      ],
+      pencil: [
+        ['path', { d: 'M4 20l4.4-1.1L19 8.3a2 2 0 0 0-2.8-2.8L5.6 16.1 4 20Z' }],
+        ['path', { d: 'M14.8 7l2.8 2.8' }],
       ],
       arrowUpRight: [['path', { d: 'M7 17L17 7M9 7h8v8' }]],
       plus: [['path', { d: 'M12 5v14M5 12h14' }]],
@@ -1849,18 +1858,18 @@ select.lv-input { appearance: auto; }
               h('button', { type: 'submit', className: 'lv-btn-primary lv-btn-small', disabled: categoryBusy, 'aria-busy': categoryBusy ? 'true' : undefined },
                 categoryBusy ? t('todos.renamingCategory') : t('todos.renameCategorySave')),
               h('button', { type: 'button', className: 'lv-btn-secondary lv-btn-small', disabled: categoryBusy, onClick: cancelRename }, t('dialog.cancel')))
-          : h('h3', { className: 'lv-todo-category-title' }, category);
+          : h('h3', { className: 'lv-todo-category-title', 'aria-label': category },
+              h('button', {
+                type: 'button', className: 'lv-category-trigger',
+                'aria-label': fill(t('todos.renameCategoryAria'), { category }),
+                title: fill(t('todos.renameCategoryAria'), { category }),
+                'data-category-edit': category,
+                onClick: () => startRename(category),
+              }, h('span', { className: 'lv-category-name' }, category), h(Icon, { name: 'pencil', size: 14, className: 'lv-category-pencil' })));
         return h('section', { key: category, className: 'lv-todo-category', 'aria-label': category, 'aria-busy': isEditing && categoryBusy ? 'true' : undefined },
           h('div', { className: 'lv-todo-category-head' },
             head,
-            h('span', { className: 'lv-count-badge' }, items.length),
-            isEditing ? null : h('button', {
-              type: 'button', className: 'lv-icon-btn lv-category-edit',
-              'aria-label': fill(t('todos.renameCategoryAria'), { category }),
-              title: fill(t('todos.renameCategoryAria'), { category }),
-              'data-category-edit': category,
-              onClick: () => startRename(category),
-            }, h(Icon, { name: 'note', size: 15 }))),
+            h('span', { className: 'lv-count-badge' }, items.length)),
           isEditing && categoryError ? h('p', { className: 'lv-form-error lv-category-error', id: 'lv-category-rename-error', role: 'alert' }, categoryError) : null,
           h('div', { className: 'lv-todo-routines' }, items.map(routine => renderRoutineCard(routine, hitClass, routine.id))));
       });
@@ -2741,7 +2750,7 @@ select.lv-input { appearance: auto; }
             ]
           : [
               h('button', { key: 'edit', type: 'button', className: 'lv-history-action-btn', disabled: completing || closing, onClick: () => guard.request(() => openEditForm(caseEvent)) },
-                h(Icon, { name: 'note', size: 13 }), t('dialog.actionEdit')),
+                h(Icon, { name: 'pencil', size: 13 }), t('dialog.actionEdit')),
               isCompleted
                 ? h('button', { key: 'undo', type: 'button', className: 'lv-history-action-btn lv-history-action-btn--status lv-history-action-btn--undo', disabled: completing, onClick: () => submitUncomplete(caseEvent.id) },
                     h(Icon, { name: 'refresh', size: 13 }), t('dialog.actionUncomplete'))
@@ -2816,7 +2825,7 @@ select.lv-input { appearance: auto; }
             ]
           : [
               h('button', { key: 'edit', type: 'button', className: 'lv-history-action-btn', disabled: historyBusy, onClick: () => guard.request(() => openHistoryEdit(record)) },
-                h(Icon, { name: 'note', size: 13 }), t('dialog.actionEdit')),
+                h(Icon, { name: 'pencil', size: 13 }), t('dialog.actionEdit')),
               isCompleted
                 ? h('button', { key: 'undo', type: 'button', className: 'lv-history-action-btn lv-history-action-btn--status lv-history-action-btn--undo', disabled: historyBusy, onClick: () => toggleHistory(record, false) },
                     h(Icon, { name: 'refresh', size: 13 }), t('dialog.actionUncomplete'))

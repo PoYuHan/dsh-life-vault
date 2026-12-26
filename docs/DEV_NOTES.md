@@ -92,7 +92,7 @@
 
 ## 交付後調整（2026-12-26，安裝後）
 - **今日代辦分類標籤**：`tasksForDate` 的 routine task（含 override）加入 `category: master.category`；行事曆右側 `TodoPanel` 的 `.lv-task-tag` 改讀 `task.category || t('todos.uncategorized')`，不再硬編碼「例行」，因此顯示「每日例行」等實際 `分類`；移除未用 locale key `todo.routine`。
-- **代辦事項分類改名**：新增 Host action `renameRoutineCategory` 與 `renameRoutineCategorySync`；把 `分類 === from` 的全部 `例行/*.md` 改寫 `分類: to`，`to` 已存在時自然合併，`from: 未分類` 包含缺 `分類` 欄位的筆記；驗證空白／40 字／找不到（`category-required`／`category-too-long`／`category-not-found`）。UI 在分類標題右側加 44px 編輯鈕，點擊後原地 inline form，Enter／儲存、Esc／取消；錯誤 `role=alert`、`aria-invalid`／`aria-describedby` 並聚焦輸入；成功後 focus 回新分類編輯鈕、顯示「已將分類…」toast；不新增 modal。
+- **代辦事項分類改名**：新增 Host action `renameRoutineCategory` 與 `renameRoutineCategorySync`；把 `分類 === from` 的全部 `例行/*.md` 改寫 `分類: to`，`to` 已存在時自然合併，`from: 未分類` 包含缺 `分類` 欄位的筆記；驗證空白／40 字／找不到（`category-required`／`category-too-long`／`category-not-found`）。UI：分類標題（`h3`）內是 44px 標題按鈕，平常不顯示圖示，hover／focus-visible／active 才以 opacity 顯示鉛筆圖示；點擊後原地 inline form，Enter／儲存、Esc／取消；錯誤 `role=alert`、`aria-invalid`／`aria-describedby` 並聚焦輸入；成功後 focus 回新分類標題按鈕、顯示「已將分類…」toast；不新增 modal、不再常駐編輯鈕。歷史紀錄的「修改」按鈕圖示也改用同一鉛筆 icon。
 - **進度紀錄操作列**：`.lv-history-row` 改為 `grid-template-columns: minmax(0, 1fr) auto`（≤560px 單欄），`.lv-history-event-actions` 預設 `nowrap`（確認中 `.is-confirming` 才 wrap）；「完成」與「設為未完成」都加 `.lv-history-action-btn--status { inline-size: 9.25rem }` 等寬，「修改」固定在右欄同一位置，不再因完成／未完成文字長短而垂直堆疊；≤360px 才允許 actions wrap。
 - **測試**：vault 31/31（新增 task category 與 rename／merge／未分類／驗證）、client 7/7（新增標籤、inline 改名、history grid／等寬／is-confirming static 守則）；`npm test` 通過。
 - **HIG 註記**：上述為 R3 判讀後的交付後功能調整；新增控件沿用 44px、16px 輸入、aria 關聯／focus、錯誤文字對比；獨立 HIG 分數 90.1% 未重跑（快照對應 commit `06a4e34` 前的程式與文件）。

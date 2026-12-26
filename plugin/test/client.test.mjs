@@ -110,6 +110,10 @@ test('HIG tokens keep text readable, touch targets 44px and typography on a ramp
   assert.match(css, /\.lv-history-row \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto/);
   assert.match(css, /\.lv-history-action-btn--status \{[^}]*inline-size: 9\.25rem/);
   assert.match(css, /\.lv-category-rename \{/);
+  assert.match(css, /\.lv-category-trigger \{[^}]*min-height: var\(--lv-touch\)/);
+  assert.match(css, /\.lv-category-pencil \{[^}]*opacity: 0/);
+  assert.match(css, /\.lv-category-trigger:hover \.lv-category-pencil/);
+  assert.doesNotMatch(css, /\.lv-category-edit/);
   assert.match(css, /@media \(prefers-contrast: more\)/);
   assert.match(css, /--lv-control-border: var\(--dsw-alias-label-primary\)/);
   assert.match(css, /\.lv-case \{[^}]*border: 1px solid var\(--lv-control-border\)/);
@@ -166,6 +170,10 @@ test('navigation, dialogs and forms implement HIG interaction and accessibility'
   assert.match(source, /task\.kind === 'routine' \? h\('span', \{ className: 'lv-task-tag', title: task\.category \|\| t\('todos\.uncategorized'\) \}, task\.category \|\| t\('todos\.uncategorized'\)\)/);
   assert.match(source, /function TodosSection\(\{ routines, t, lang, today, onOpen, onCreate, onRenameCategory \}\)/);
   assert.match(source, /'data-category-edit': category/);
+  assert.match(source, /className: 'lv-category-trigger'/);
+  assert.match(source, /name: 'pencil', size: 14, className: 'lv-category-pencil'/);
+  assert.match(source, /pencil: \[\s*\['path'/);
+  assert.doesNotMatch(source, /lv-icon-btn lv-category-edit/);
   assert.match(source, /renameRoutineCategory/);
   assert.match(source, /lv-history-event-actions' \+ \(confirming \? ' is-confirming' : ''\)/);
   assert.match(source, /lv-history-action-btn--status lv-history-action-btn--undo/);
