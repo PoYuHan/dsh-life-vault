@@ -97,6 +97,7 @@ test('client embeds the current DSH conversation in a resizable left dock', () =
   assert.match(source, /localStorage\.getItem\('dsh\.lifevault\.applehig\.chatDock'\)/);
   assert.match(source, /selectPanel\(null\)/);
   assert.match(source, /'dsh\.open'|'dsh\.hint'/);
+  assert.match(css, /\.lv-page\.has-workbench \{ overflow: hidden; \}/);
   assert.match(css, /\.lv-workbench \{[^}]*display: flex/);
   assert.match(css, /\.lv-dsh-dock \{[^}]*flex: 0 0 var\(--lv-dsh-width, 340px\)/);
   assert.match(css, /\.lv-dsh-resizer \{[^}]*cursor: col-resize/);

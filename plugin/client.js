@@ -82,7 +82,8 @@ window.__ModuleLoader__.load({
   width: 100%;
   height: 100%;
   min-height: 100%;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
   background: var(--lv-bg);
   color: var(--lv-text);
   font-family: var(--lv-font-sans);
@@ -987,6 +988,7 @@ select.lv-input { appearance: auto; }
 
 /* Workbench + embedded DSH chat dock */
 .lv-workbench { position: relative; display: flex; align-items: stretch; width: 100%; height: 100%; min-height: 0; }
+.lv-page.has-workbench { overflow: hidden; }
 .lv-page-scroll { flex: 1 1 auto; min-width: 0; min-height: 0; height: 100%; overflow-y: auto; overflow-x: hidden; }
 .lv-dsh-dock { flex: 0 0 var(--lv-dsh-width, 340px); width: var(--lv-dsh-width, 340px); height: 100%; min-height: 0; display: flex; flex-direction: column; position: relative; z-index: 1; border-right: 1px solid var(--lv-divider); background: var(--lv-surface); font-size: var(--dsh-content-font-size, 0.875rem); line-height: 1.5; }
 .lv-dsh-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--lv-space-2); min-height: 52px; padding: 6px 6px 6px 14px; border-bottom: 1px solid var(--lv-divider); }
@@ -6901,7 +6903,7 @@ select.lv-input { appearance: auto; }
         onPointerDown: handleDshResizeDown, onPointerMove: handleDshResizeMove, onPointerUp: handleDshResizeUp, onPointerCancel: handleDshResizeCancel, onKeyDown: handleDshResizeKey,
       }) : null;
       const dshScrim = dshOpen ? h('button', { type: 'button', className: 'lv-dsh-scrim', tabIndex: -1, 'aria-hidden': 'true', onClick: () => setDshOpen(false) }) : null;
-      return h('div', { className: 'lv-page' + (dshOpen ? ' has-dsh' : ''), lang },
+      return h('div', { className: 'lv-page has-workbench' + (dshOpen ? ' has-dsh' : ''), lang },
         h('style', null, CSS),
         h('a', { className: 'lv-skip-link', href: '#lv-main-panel' }, t('skipToContent')),
         h('div', { className: 'lv-workbench', ref: shellRef, style: { '--lv-dsh-width': dshWidth + 'px' } },
