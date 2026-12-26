@@ -40,8 +40,8 @@
 
 ## 已驗證
 - `node --check`：`index.js`、`client.js`、`lib/vault.js` 全部通過（`npm test` 內建）。
-- `node test/vault.test.mjs`：**51/51 pass**，涵蓋月曆格、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/repeatInterval、`endRecur` 已移除（舊欄位忽略、更新時刪除）、全天例行編輯保留 `allDay`、task 分類、分類改名／合併／驗證、案件編號（預設空白／選填／唯一／讀取）、案件更新與驗證、`updateCaseMeta`（含標籤）、案件／客戶 `標籤`、`addCustomerVisit`（`拜訪紀錄` 前置、格式、驗證）、`deleteCase`、`deleteCustomer`、`deleteRoutine`、`deleteCaseEvent`（API）。
-- `node test/client.test.mjs`：**17/17 pass**（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、全天／重複勾選位置與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／三欄編輯／刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、標籤刪除雙重確認與全域移除、單選／多選標籤 combobox 與標籤篩選器、客戶唯讀詳情（無電話／Email）／一般文字拜訪紀錄／修改分離、案件／關聯案件排序、錯誤持久化與 retry）。
+- `node test/vault.test.mjs`：**59/59 pass**，涵蓋月曆格、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/repeatInterval、`endRecur` 已移除（舊欄位忽略、更新時刪除）、全天例行編輯保留 `allDay`、task 分類、分類改名／合併／驗證、案件編號（預設空白／選填／唯一／讀取）、案件更新與驗證、`updateCaseMeta`（含標籤）、案件／客戶 `標籤`、`addCustomerVisit`（`拜訪紀錄` 前置、格式、驗證）、`deleteCase`、`deleteCustomer`、`deleteRoutine`、`deleteCaseEvent`（API）。
+- `node test/client.test.mjs`：**21/21 pass**（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、全天／重複勾選位置與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／三欄編輯／刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、標籤刪除雙重確認與全域移除、三選一新增行程與框選時間、開始時間 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、單選／多選標籤 combobox 與標籤篩選器、客戶唯讀詳情（無電話／Email）／一般文字拜訪紀錄／修改分離、案件／關聯案件排序、錯誤持久化與 retry）。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
@@ -167,6 +167,18 @@
 - logic-reviewer 另抓到 RoutineDialog `repeatCount` 空白被驗成 <1（會讓所有未填次數的既有例行無法儲存）、Routine 搜尋結果誤 aria-hidden、串接 modal 焦點與 dirty-close 漏網；均已修正並補回歸守則。
 - 安裝：2026-12-26 07:05 `plugin_manager install_bundle target=/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin` → `application: applied`；`list_plugins` row `include:dsh-life-vault-apple-hig` 為 enabled／active；`list_bundles` installed／enabled；profile package.json 與 node_modules link 已核對；與 `@local/dsh-life-vault`、`@local/dsh-life-vault-material-design` 並存（詳見 `APPLE_HIG_REVIEW.md` §9）。
 - 尚未實拍／VoiceOver／200%／觸控實測；browse relay offline、DSH Web 需登入。未加認證的 HTTP 探測對 `/api/life-vault-apple-hig`、`/api/life-vault` 與不存在的路徑都回 401，因此無法以此證明 route；route 註冊僅由 Host `apply` active 推得。live checkout 的 `main` 未被改動。
+
+### 第二十一輪：三選一行程、客戶關係與時段（2026-12-26）
+- **日 sheet／三選一**：移除日 sheet 的「新增案件」與 `CasePickerDialog`（picker 狀態、函式、locale 一併清掉）；動作列只留「新增行程」／「新增代辦事項」。新增 `AddEventDialog`：`self`／`customer`／`case` 三張原生電台卡＋說明，客戶用 `CustomerCombobox`、案件用新 `CaseCombobox`（客戶由案件帶入），全程只有一個必填「行程標題」；`saveAddEvent` 依綁定呼叫 `addSelfEvent`／`addCustomerVisit`／`addCaseEvent`。
+- **框選時間**：日 sheet `.lv-day-track--selectable` 以 pointer 拖曳框選（15 分鐘對齊、`lv-day-drag` 預覽、點一下預設 1 小時），放開呼叫 `onCreateEvent({ allDay:false, startTime, endTime })` 開啟已預填表單；限非觸控 pointer，觸控／鍵盤用「新增行程」（`day.dragHint`）。
+- **自動 +1 小時**：`timeAfterOneHour`（上限 23:55）；案件行程／新增案件／案件歷史編輯／代辦／拜訪／新增行程／個人行程的開始時間 onChange 全部連動結束時間；既有與新增表單皆驗證結束晚於開始（`dialog.errorTime`／後端 `time-order`）；代辦預設 09:00–10:00。
+- **個人行程**：`行程/YYYY-MM-DD <標題>.md`（`binding: self`、`id`、`title`、`date`、`allDay`、`startTime`、`endTime`、`createdAt`、note）；後端 `addSelfEvent`／`updateSelfEvent`／`deleteSelfEvent`、snapshot v4 `selfEvents`（排序 date／time／title）、安全改名；`SelfEventDialog` 修改＋列內二次確認刪除；行事曆 chip「個人 · 標題」。
+- **拜訪時段／上行事曆**：`CustomerDialog` 拜訪表單加入全天／起訖時間（預設全天）；`addCustomerVisit`／`updateCustomerVisit` 寫入 `lv-record` metadata（`binding:customer`、時間）；無 metadata 舊拜訪讀為全天、更新未帶 `allDay` 保留原時段；`calendarEntriesForDate` 合併案件事件、客戶拜訪與個人行程，月曆／日 sheet／點擊（開客戶）皆支援；`calendarEntriesForDate` 以 all-day 優先再時間排序。
+- **客戶關係**：frontmatter `關係: ["[[姓名]]"]`；`parseRelationList` 支援 wiki link 變體／plain；`normalizeCustomerRelations` 驗證自己／不存在；`createCustomer`／`updateCustomer` 雙向寫入、移除、改名更新其他客戶 `[[舊名]]`、刪除清理；修正改名＋同時移除關係時殘留連結（移除新舊名）並補測試；snapshot `relations` 排序。前端 `CustomerMultiCombobox`（多選既有、排除自己／改名中名稱、可搜尋、無 create）、`CustomerDialog` 表單欄位＋唯讀頁可點 `.lv-relation-link`（44px）開對方客戶。
+- **Agent 綁定**：`binding: self`（`行程/`）、`binding:customer`（客戶拜訪 marker）、`binding: case`（案件 `events[]`，legacy 正規化）；README／plugin README／使用說明加入對照表（自己＝不需拜訪或案件進度；客戶＝只需拜訪紀錄；案件＝要加案件進度追蹤）。
+- **Demo 範例**：`demo-vault` 增至 20 位假客戶（6 既有＋14 新：王家 3、林家 3、張家 3、郭家 3、陳家 4、趙家夫妻、李小姐夫妻；兩兩對稱 `關係`）；新增 `行程/` 6 筆個人行程、指定 7 筆新拜訪＋新客戶示範拜訪（合計 39 筆拜訪）；更新首頁、客戶範本、使用說明；6 案件與例行不動。正式 Vault 不加假資料。
+- **測試／文件**：vault **59/59**（新增關係 2、拜訪時段 2、個人行程 2、事件 binding 1）；client **21/21**（新增三選一／框選、+1 小時與驗證、關係、拜訪時段與個人行程共 4 項）；locale **449** keys；README、plugin README（API／snapshot v4）、使用說明（三選一／框選／+1 小時／關係）、HIG 審查（item 23、D3／D4 更新）、DEV_NOTES；正式 Vault 指南同步（備份 `.tmp/vault-backup-20261226-events-relations/vault`）。
+- 未實拍／VoiceOver；拖曳僅滑鼠／觸控筆；Obsidian Full Calendar 尚未自動納入 `行程/` 與客戶拜訪（以 DSH 行事曆為準，指南已註明）。
 
 ## 交付後調整（2026-12-26，安裝後）
 - **今日代辦分類標籤**：`tasksForDate` 的 routine task（含 override）加入 `category: master.category`；行事曆右側 `TodoPanel` 的 `.lv-task-tag` 改讀 `task.category || t('todos.uncategorized')`，不再硬編碼「例行」，因此顯示「每日例行」等實際 `分類`；移除未用 locale key `todo.routine`。

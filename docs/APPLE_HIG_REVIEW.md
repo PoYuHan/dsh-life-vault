@@ -86,7 +86,7 @@
 - **摘要卡**：4 欄 → 2 欄 → 1 欄；移除左側裝飾條與漸層；金額／日期 tabular-nums；語意 icon 著色。
 - **月曆**：7 欄 `minmax(0,1fr)`，無水平捲動；roving date header（方向鍵／Home/End）＋aria-label 含今天與事件狀態；R3 時事件 chip 44px；**第十八／十九輪依回饋改為 26px 緊湊單行 chip、最多 3 筆＋「另有 N 件」，今天改為 accent 實心圓，見 item 21**（compact 為 16px 圖示，整格可點）；legend 改 icon/形狀輔助。
 - **窄版月曆（≤720px）**：精簡為日期＋事件記號，無水平捲動；今天以實心圓＋日期呈現（不只顏色，第十九輪起桌面也採同一實心圓）；點日期開當日行程。
-- **當日行程**：移除 3 個 Material FAB；改 sheet toolbar（新增案件／新增行程／新增代辦）；全天 chip、事件、nav、關閉皆 44px；sheet 桌面居中、手機底部；背景 inert＋scroll lock。
+- **當日行程**：移除 3 個 Material FAB；改 sheet toolbar；**第二十一輪起動作列只剩「新增行程」與「新增代辦事項」（移除新增案件）**；新增行程改三選一（自己／客戶／案件）；時間格支援滑鼠／觸控筆拖曳框選時段（`.lv-day-track--selectable`、`.lv-day-drag`）；全天 chip、事件、nav、關閉皆 44px；sheet 桌面居中、手機底部；背景 inert＋scroll lock。
 - **案件／客戶／代辦**：卡片、空狀態、搜尋、sheet 表單；搜尋 `role=search`＋`type=search`＋44px clear＋Esc＋live result count；分類改原生 datalist。
 - **Setup**：簡化視覺、safe area、focus trap、必填與錯誤關聯。
 
@@ -207,15 +207,16 @@
 | --- | --- | --- | --- | --- |
 | Vault setup sheet | 首次無 Vault 時建立／選路徑；成功→Ready，錯誤留在表單 | 表單、路徑輸入＋瀏覽、預覽、錯誤列 | 必填／無效路徑錯誤、busy disabled、picker busy | 初始 focus 路徑輸入；label／aria-describedby；picker 開啟時背景 panel inert；focus trap／Esc |
 | 資料夾 picker sheet | 從 setup 選／輸入資料夾；成功回填路徑、關閉回 setup | 路徑輸入、瀏覽、確認／取消 | picker 不可用／失敗訊息；保留已輸入路徑 | 初始 focus、Tab trap、Esc 關閉；dialog 名稱 |
-| 行事曆頁 | 檢視整月與今日例行；入口：tab／sidebar；出口：當日 sheet／案件 sheet | 月曆 grid、‹ ›／本月、legend、今日代辦 panel、摘要卡 | 月切換 busy、錯誤 toast retry、空月提示 | 日期 header roving（方向鍵／Home/End）；tablist 方向鍵；搜尋 role=search＋live count；事件 chip 由日 sheet 操作 |
-| 當日行程 sheet | 看全天列＋00–24 時間軸；入口：日期 header／日格；出口：案件 sheet／picker／新增案件／例行／關閉 | toolbar（今天／前後日／關閉）、動作列、全天 chips、時間軸事件、短事件單行 | 今日紅線、逾期／task／完成圖示＋aria 前綴、busy aria-busy、錯誤 toast retry | 初始 focus dialog；Tab trap＋toast buttons；Esc；前後日 h2 更新 |
+| 行事曆頁 | 檢視整月與今日例行；入口：tab／sidebar；出口：當日 sheet／案件／客戶／個人行程 sheet | 月曆 grid、‹ ›／本月、legend、今日代辦 panel、摘要卡；月曆 chip 含案件／拜訪／個人行程 | 月切換 busy、錯誤 toast retry、空月提示 | 日期 header roving（方向鍵／Home/End）；tablist 方向鍵；搜尋 role=search＋live count；事件 chip 由日 sheet 操作 |
+| 當日行程 sheet | 看全天列＋00–24 時間軸；入口：日期 header／日格；出口：案件／客戶／個人行程 sheet／新增行程／例行／關閉 | toolbar（今天／前後日／關閉）、動作列（新增行程／新增代辦）、拖曳提示、全天 chips、時間軸事件、短事件單行 | 今日紅線、逾期／task／完成圖示＋aria 前綴、busy aria-busy、錯誤 toast retry；三選一行程錯誤 | 初始 focus dialog；Tab trap＋toast buttons；Esc；前後日 h2 更新；拖曳為指標增強（新增行程按鈕為鍵盤路徑） |
 | 案件頁 | 掃描／搜尋案件；入口：tab；出口：案件 sheet／新增案件 sheet | 摘要、搜尋、狀態排序卡片、空狀態 | 搜尋 live count、leaving 動畫（reduced motion 停用）、busy | 搜尋 type=search＋Esc 清除；卡片 aria-label 含狀態／期限 |
-| 新增案件 sheet | 從案件頁或日 sheet 建案；出口：儲存關閉／返回日／前往客戶／放棄確認 | 客戶 select、標題、下一步、日期／全天時間、備註 | 逐欄 aria-invalid＋error focus、必填、dirty-close、無客戶警告 | 初始 focus 標題；label／error id／required；Tab trap |
-| 案件 sheet | 從卡片／日事件開；出口：關閉／返回 picker／查看客戶／查看行事曆 | 操作列（新增下一步／結案）、表單、歷史時間軸（第十六輪起只留修改／刪除）、inline 編輯、結案／重開卡 | 逐欄錯誤、historyErrorField／error id／focus、dirty-close、完成確認、結案／重開確認 | 初始 focus 表單欄位；進度紀錄文字按鈕常駐；trap／Esc |
+| 新增案件 sheet | 從案件頁建案；出口：儲存關閉／前往客戶／放棄確認 | 客戶 select、標題、下一步、日期／全天時間、備註 | 逐欄 aria-invalid＋error focus、必填、dirty-close、無客戶警告 | 初始 focus 標題；label／error id／required；Tab trap |
+| 案件 sheet | 從卡片／日事件開；出口：關閉／查看客戶／查看行事曆 | 操作列（新增下一步／結案）、表單、歷史時間軸（只留修改／刪除）、inline 編輯、結案／重開卡 | 逐欄錯誤、historyErrorField／error id／focus、dirty-close、結案／重開確認 | 初始 focus 表單欄位；進度紀錄文字按鈕常駐；trap／Esc |
 | 代辦事項頁 | 依分類看例行；入口：tab；出口：例行 sheet／新增例行 | 搜尋、分類分組、卡片、count、空狀態 | 搜尋 live count、leaving（reduced motion 停用） | 搜尋＋Esc；卡片以 title／meta／repeat 為 aria-label |
 | 例行新增／編輯 sheet | 新增／編輯例行；出口：儲存／返回日／關閉 | 名稱、分類 datalist、全天／起訖時間、重複模式／星期 fieldset／間隔／次數／起訖日 | 逐欄錯誤＋focus（fieldset 可聚焦）、dirty-close、不限次數空白放行 | 初始 focus 名稱；TimeSelect aria-label；Tab trap |
-| 客戶頁與客戶 sheet | 看／搜尋客戶；出口：客戶 sheet／關聯案件 | 搜尋、卡片、客戶表單、關聯案件按鈕 | 逐欄錯誤、dirty-close、改名同步提示 | 初始 focus 姓名；關聯案件走 dirty guard |
-| 案件 picker sheet | 從日 sheet「新增行程」選案；出口：案件 add／關閉回日 sheet | 搜尋、可點案件卡、leaving | 搜尋 live count；所有結果都可鍵盤／SR 操作 | 初始 focus dialog；trap／Esc；leaving 才 aria-hidden／tabIndex -1 |
+| 客戶頁與客戶 sheet | 看／搜尋客戶；出口：客戶 sheet／關聯案件／關聯客戶 | 搜尋、卡片、客戶表單（含關係多選）、拜訪時段、關係膠囊、關聯案件按鈕 | 逐欄錯誤（關係 relation-not-found／relation-self）、dirty-close、改名同步提示、拜訪時間驗證 | 初始 focus 姓名；關係 chips／combobox 44px；關聯客戶與案件走 dirty guard |
+| 新增行程 sheet（三選一） | 從日 sheet「新增行程」、拖曳框選或開啟表單；出口：儲存後回日 sheet／關閉 | 綁定電台卡（自己／客戶／案件）、客戶或案件 combobox、單一標題、日期、全天／時間、備註 | 必填客戶／案件／標題／日期、時間順序、伺服器錯誤、dirty-close | 初始 focus dialog；radio 群組有 legend；Tab trap；Esc／返回 |
+| 個人行程 sheet | 從行事曆個人行程開；出口：儲存／列內確認刪除／關閉 | 標題、日期、全天／時間、備註、刪除 | 必填、時間驗證、dirty-close、刪除二次確認 | 初始 focus dialog；danger 文字按鈕＋確認；Tab trap |
 | Toast／Loading／Error | 全域回饋與復原；入口：動作失敗／載入；出口：Retry／Close／成功自動關 | toast live region、spinner、error retry | error 永久＋Retry；success 4.2s；關閉時焦點 fallback | role=alert/status；toast buttons 在 modal Tab trap 內可達 |
 
 ### 5.6 尺寸、裝置與系統偏好矩陣（D4 補強）
@@ -274,8 +275,18 @@
    - **HIG 取捨（誠實記錄）**：月份檢視屬高密度資訊畫面，使用者要求縮小留白以容納更多項目，故桌面事件 chip 26px、日期 head 30px 低於一般 44px 觸控建議；主要操入口維持整格大型可點區與日檢視 sheet，事件 chip 為次要快捷（滑鼠／鍵盤），手機維持 16px 圖示與 44px day-head。列為已知取捨，未做 live 觸控／VoiceOver 實測；語意 token 與對比沿用既有 `--lv-*`／`--dsw-alias-*`，無 literal color。
 22. **標籤刪除與 Double Check（第二十輪回饋）**：`TagCombobox`、`TagMultiCombobox`、`TagFilter` 三個既有標籤列新增垃圾桶按鈕（`.lv-combobox-option-delete`／`.lv-tag-filter-option-delete`，32px 視覺＋`::after` 外擴 6px、danger hover、`aria-label=tags.deleteAction`）；`TagMultiCombobox` 僅 `existingTags`（全域既有標籤）可刪，新輸入的已選標籤只提供本地移除；鍵盤在選單開啟且 active 為可刪標籤時按 **Delete** 觸發（listbox 焦點留在輸入框／篩選鈕，因此不把垃圾桶放進 Tab 序列）。按垃圾桶**不直接刪除**：`useTagDelete` 先 `begin(tag)` 進入確認狀態，下拉面板改顯示共用 `TagDeleteConfirm`（`role=alertdialog`、`aria-modal=false`、`aria-labelledby` 標題 `tags.deleteTitle`、`aria-describedby` 說明 `tags.deleteDesc`；「取消」secondary＋「刪除」danger 44px；`busy` 顯示 `menu.deleting`；錯誤 `role=alert` 留在面板），只有按「刪除」的 `confirm()` 才呼叫 `onDeleteTag`。確認面板開啟時 focus 移至取消鈕、Tab 在兩鈕間循環、Esc 取消並把焦點還回輸入框／篩選鈕（`TagFilter` 回到觸發鈕）；輸入框 `aria-expanded` 轉 false、`aria-controls` 省略，`onBlur` 以 `del.ref.current` 防止關閉（`TagFilter` 外部點擊會取消）；成功後 `TagCombobox` 清除相同選值／查詢、`TagMultiCombobox` 過濾已選、`TagFilter` 過濾已選篩選並關閉。Workbench `deleteTag` 呼叫新 API `action:'deleteTag'`、更新 snapshot、Toast `notice.tagDeleted`，`tag-not-found` 對應 `tags.notFound`。後端 `deleteTag` 只移除所有案件（改 `標籤: ""`）與客戶（JSON 陣列 filter）中的該標籤，不刪案件／客戶；`tag-not-found`／`tag-required` 且失敗不改任何檔。提示文字同步補充垃圾桶／Delete 與會先確認。
    - **HIG 備註**：雙重確認符合破壞性操作預期；危險動作以 `--lv-danger-*` 語意色＋文字「刪除」雙重提示，不單靠顏色；錯誤留在面板可重試；48 小時內未實測 VoiceOver，aria 角色與焦點流以 static 守則檢查。
+23. **三選一行程、客戶關係與時段（第二十一輪回饋）**：
+   - **日 sheet 與三選一**：移除日 sheet 的「新增案件」按鈕與案件 picker，動作列只留「新增行程」（primary）與「新增代辦事項」；`AddEventDialog` 以三個廣播卡（`self` 自己／行政、`customer` 客戶拜訪、`case` 案件行程）三選一，radio 為原生 input＋icon＋文字說明，不以顏色單獨表意。客戶選項用 `CustomerCombobox`；案件選項用 `CaseCombobox`（顯示客戶｜案件標題、狀態／案件編號），選案件後以 `event.caseCustomer` 顯示由案件帶入的客戶；**全程只有一個必填「行程標題」欄位**，不再有第二步驟或第二個進度標題。儲存依綁定呼叫 `addSelfEvent`／`addCustomerVisit`／`addCaseEvent`；成功回日 sheet 並 Toast；表單 dirty-close、逐欄錯誤、伺服器錯誤留在表單。
+   - **框選時間**：日 sheet 時間格（`.lv-day-track--selectable`）以 pointer 拖曳框選 15 分鐘對齊的時段（`.lv-day-drag` 選取範圍、放開即開啟已預填日期／非全天／起訖的行程表單；點一下空白處預設 1 小時）。只允許非觸控 pointer（`pointerType === touch` 直接返回），避免與捲動衝突；觸控與鍵盤仍走「新增行程」按鈕，按鈕有 `day.dragHint` 提示。事件按鈕上的 pointerdown 會被忽略，不影響原本點擊。
+   - **時段與自動 +1 小時**：`timeAfterOneHour` 將開始時間 +60 分（上限 23:55）；案件行程／新增案件／案件歷史編輯／代辦事項／拜訪紀錄／新增行程／個人行程的開始時間 onChange 全部連動結束時間；既有驗證仍要求結束晚於開始（`dialog.errorTime`），後端 `normalizeTimeInput` 同步回 `time-order`。代辦新表單預設 09:00–10:00。
+   - **個人行程**：`行程/YYYY-MM-DD <標題>.md`（frontmatter `binding: self`、`id`、`title`、`date`、`allDay`、`startTime`、`endTime`、`createdAt`；`# 標題` 後為 note）。`SelfEventDialog` 可修改並以列內二次確認刪除（danger 按鈕）；行事曆 chip 以「個人 · 標題」呈現，點擊開啟該行程。新增／修改／刪除 API 回傳 snapshot；改名／改日期安全改名遇碰撞加後綴。
+   - **拜訪行程**：客戶拜訪表單加入全天／起訖時間（預設全天；取消勾選才顯示時間），`addCustomerVisit`／`updateCustomerVisit` 寫入 `<!-- lv-record:visit-... done:true allDay:false startTime:.. endTime:.. binding:customer -->`；無 metadata 的舊拜訪讀為全天、更新時保留時段。客戶拜訪納入月曆與日 sheet（`calendarEntriesForDate`），點擊開啟客戶頁；既有 39 筆 demo 拜訪（含 7 筆指定新拜訪）都會出現在行事曆。
+   - **客戶關係**：客戶 frontmatter `關係: [[姓名]]`（Obsidian wiki link）；`CustomerMultiCombobox` 多選既有客戶（不提供 create、排除自己／改名中的名字、可搜尋、44px 選項）；`CustomerDialog` 表單新增「關係（選填）」，唯讀頁基本資料顯示可點 `.lv-relation-link` 直接開對方客戶。後端 create/update/rename/delete 雙向同步：A 加 B、C → B、C 各加 A；移除 B → B 移除 A；家庭 >2 人兩兩建立即可；改名更新其他筆記的 `[[舊名]]`；刪除從其他關係移除；改名＋移除同一儲存的 stale link 已修正並有測試。
+   - **資料／Agent 綁定**：`binding` 明寫於三處——`行程/*.md` 的 `binding: self`、客戶拜訪 marker 的 `binding:customer`、案件 `events[]` 的 `binding: case`（legacy 事件正規化為 case）。README／plugin README／使用說明新增對照表：自己＝不需拜訪或案件進度；客戶＝只需拜訪紀錄；案件＝要加案件進度追蹤（客戶由案件帶出；若另要拜訪紀錄，用同一標題日期補記，不重打標題）。
+   - **Demo 範例**：`demo-vault` 新增 14 位客戶（共 20 位）與對稱家庭／夫妻關係（王、林、張、郭、陳、趙六家；陳家 4 人兩兩互連）；新增 `行程/` 6 筆個人行程、7 筆指定新拜訪（另加新客戶示範拜訪），全為假資料；既有 6 案件不動。正式 Vault 僅同步使用說明，不加入假客戶。
+   - **HIG 備註**：新控制項沿用 44px 觸控（radio 卡、combobox 選項、relation 連結 44px、表單按鈕）；框選為指標增強且不取代按鈕；danger 刪除有二次確認；錯誤在表單內 `role=alert`；未實拍／VoiceOver 實測，拖曳手勢與關係雙向仍以 static 測試＋snapshot 驗證。
 
-測試：vault **51/51**（新增 task category、改名／合併／驗證、案件編號預設空白／自訂／唯一／讀取、未使用屬性移除、`updateCaseMeta` 含標籤、案件單一標籤、客戶多選標籤（JSON 陣列／legacy／去重）、`addCustomerVisit` 拜訪紀錄格式／前置／驗證、`updateCustomerVisit`／`deleteCustomerVisit` 拜訪更新／刪除、`deleteHistoryRecord` 純進度刪除、`deleteTag` 全域移除標籤（案件／客戶格式、保留其他標籤、`tag-required`／`tag-not-found`、失敗不改檔）、`deleteCase`、`deleteCustomer`、`deleteRoutine` 主筆記＋override、`deleteCaseEvent` API 多行程／歷史／callout、`endRecur` 忽略與移除）、client **17/17**（tag、inline 改名、history、header、combobox、tier、hold、case number、長按時序 0.07／0.2–0.5、範圍僅案件／客戶／代辦、三欄編輯、例行刪除選單、tier 字母／下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與標籤篩選器、標籤刪除雙重確認與全域移除接線、客戶唯讀詳情（無電話／Email）與拜訪時間軸／一般文字內容、案件／關聯案件排序、進度紀錄只提供修改／刪除、拜訪修改／刪除、進度內容一般文字與行程編輯儲存後關閉表單 static 斷言）。視覺／VoiceOver 仍未實測；請重新整理 DSH 頁面確認。
+測試：vault **59/59**（新增 task category、改名／合併／驗證、案件編號預設空白／自訂／唯一／讀取、未使用屬性移除、`updateCaseMeta` 含標籤、案件單一標籤、客戶多選標籤（JSON 陣列／legacy／去重）、`addCustomerVisit` 拜訪紀錄格式／前置／驗證、`updateCustomerVisit`／`deleteCustomerVisit` 拜訪更新／刪除、`deleteHistoryRecord` 純進度刪除、`deleteTag` 全域移除標籤（案件／客戶格式、保留其他標籤、`tag-required`／`tag-not-found`、失敗不改檔）、客戶 `關係` 雙向 wiki link／改名／刪除／改名＋移除、拜訪時段／`binding:customer`／legacy 保留、`行程/` 個人行程 CRUD／改名／malformed／初始化、案件事件 `binding:case`、`deleteCase`、`deleteCustomer`、`deleteRoutine` 主筆記＋override、`deleteCaseEvent` API 多行程／歷史／callout、`endRecur` 忽略與移除）、client **21/21**（tag、inline 改名、history、header、combobox、tier、hold、case number、長按時序 0.07／0.2–0.5、範圍僅案件／客戶／代辦、三欄編輯、例行刪除選單、tier 字母／下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與標籤篩選器、標籤刪除雙重確認與全域移除接線、三選一新增行程與日 sheet 框選時間、開始時間自動 +1 小時與結束時間驗證、客戶關係多選與雙向接線、拜訪時段與個人行程編輯、客戶唯讀詳情（無電話／Email）與拜訪時間軸／一般文字內容、案件／關聯案件排序、進度紀錄只提供修改／刪除、拜訪修改／刪除、進度內容一般文字與行程編輯儲存後關閉表單 static 斷言）。視覺／VoiceOver 仍未實測；請重新整理 DSH 頁面確認。
 
 
 ## 6. 色彩與對比推導（DSH 0.3.0-rc.4 token 參考值）
@@ -302,8 +313,8 @@
 ### 已執行
 
 - `node --check`：`plugin/index.js`、`plugin/client.js`、`plugin/lib/vault.js` 通過（`npm test` 內建）。
-- `node test/vault.test.mjs`：51/51 pass（R3 時 30/30；第十二輪新增案件／客戶標籤與 `addCustomerVisit` 5 項；第十四輪新增客戶多標籤解析 1 項；第十六輪新增拜訪更新／刪除與純進度刪除 2 項；第二十輪新增 `deleteTag` 1 項；交付後新增 task category、分類改名／合併、案件編號、未使用屬性、`updateCaseMeta` 三欄、`deleteCase`／`deleteCustomer`／`deleteRoutine`／`deleteCaseEvent` API、`endRecur` 移除等 12 項）；含 editing all-day routine 保留 `allDay`（`endRecur` 已移除並測試忽略／清除）。
-- `node test/client.test.mjs`：17/17 pass；註冊、locale key parity、無 literal color、HIG token 守則、tabs／dialog／inert／dirty-close、routine 欄位與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）、長按範圍僅案件／客戶／代辦、三欄編輯、routine 刪除選單、tier 字母／關聯案件顯示、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與標籤篩選器、標籤刪除雙重確認（三個選單、Delete 快捷、焦點／Esc／busy／錯誤、全域移除）、客戶唯讀詳情（無電話／Email）／拜訪時間軸＋一般文字內容／修改刪除、案件／關聯案件排序、進度紀錄只提供修改／刪除、進度內容一般文字與編輯行程儲存後返回詳情、錯誤持久化、light/dark WCAG 對比。
+- `node test/vault.test.mjs`：59/59 pass（R3 時 30/30；第十二輪新增案件／客戶標籤與 `addCustomerVisit` 5 項；第十四輪新增客戶多標籤解析 1 項；第十六輪新增拜訪更新／刪除與純進度刪除 2 項；第二十輪新增 `deleteTag` 1 項；交付後新增 task category、分類改名／合併、案件編號、未使用屬性、`updateCaseMeta` 三欄、`deleteCase`／`deleteCustomer`／`deleteRoutine`／`deleteCaseEvent` API、`endRecur` 移除等 12 項；第二十一輪新增客戶關係 2 項、拜訪時段 2 項、個人行程 2 項、案件事件 binding 1 項）；含 editing all-day routine 保留 `allDay`（`endRecur` 已移除並測試忽略／清除）。
+- `node test/client.test.mjs`：21/21 pass；註冊、locale key parity、無 literal color、HIG token 守則、tabs／dialog／inert／dirty-close、routine 欄位與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）、長按範圍僅案件／客戶／代辦、三欄編輯、routine 刪除選單、tier 字母／關聯案件顯示、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與標籤篩選器、標籤刪除雙重確認（三個選單、Delete 快捷、焦點／Esc／busy／錯誤、全域移除）、三選一新增行程與拖曳框選、開始時間 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、客戶唯讀詳情（無電話／Email）／拜訪時間軸＋一般文字內容／修改刪除、案件／關聯案件排序、進度紀錄只提供修改／刪除、進度內容一般文字與編輯行程儲存後返回詳情、錯誤持久化、light/dark WCAG 對比。
 - 靜態 token 檢查：所有 `var(--*)` 在 DSH theme CSS 或本檔有定義（missing = 0）。
 - 靜態 class 對照：CSS class 與 markup class 互相覆蓋（動態 class 例外已人工確認）。
 - Host store 唯讀快照參考（由 runtime 調查）：正式 Vault 有 4 案件、6 例行、35 日格；未寫入正式 Vault。
@@ -321,6 +332,7 @@
 - **月曆事件 chip／格內 +N**：刻意 \(tabIndex=-1\)，月曆以 roving 日期 header 為單一鍵盤入口，事件由當日行程操作；滑鼠／觸控仍可直接點。
 - **Tabs 的 tabpanel**：四頁共用單一 `lv-main-panel`（`aria-controls` 相同），頁面以 `hidden` 保持 mounted；`aria-labelledby` 隨 active tab 更新。這是為保留搜尋狀態的刻意簡化，與 APG 每 tab 一 panel 的嚴格形式不同。
 - **Increase Contrast 實測**：高對比 token 已定義（danger/success/warning/accent/control-border 加深），但未在系統高對比模式實測。
+- **三選一行程／框選／關係（第二十一輪）**：時間格拖曳僅滑鼠／觸控筆（觸控用「新增行程」按鈕）；Obsidian 手動加 `關係` 只改單邊，Plugin 儲存才會雙向補齊；實際拖曳手勢、焦點流與關係雙向以 static 測試與 snapshot 驗證，未在已登入 UI／VoiceOver 實測。
 - **DSH profile 安裝**：已安裝並 active（`application: applied`；`list_plugins` row active、`list_bundles` installed；見第 9 節）。登入畫面的實際渲染、Client slot 載入、console 與 Network 仍**未目視驗證**（relay offline、Web 需登入）。
 
 ## 8. 重測步驟（有登入的 DSH UI 時）

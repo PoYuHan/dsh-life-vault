@@ -297,6 +297,21 @@ export function apply(ctx, config) {
             sendJson(res, 200, { ok: true, snapshot });
             return;
           }
+          if (body.action === 'addSelfEvent') {
+            const snapshot = await store.addSelfEvent(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'updateSelfEvent') {
+            const snapshot = await store.updateSelfEvent(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
+          if (body.action === 'deleteSelfEvent') {
+            const snapshot = await store.deleteSelfEvent(body);
+            sendJson(res, 200, { ok: true, snapshot });
+            return;
+          }
           if (body.action === 'createCase') {
             const snapshot = await store.createCase(body);
             sendJson(res, 200, { ok: true, snapshot });

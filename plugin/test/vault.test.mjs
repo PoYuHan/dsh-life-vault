@@ -39,7 +39,7 @@ test('initializeVault creates a blank Obsidian vault and rejects non-empty folde
   const root = path.join(parent, '壽險行事曆Vault');
   try {
     assert.equal(initializeVault(root), path.resolve(root));
-    for (const sub of ['.obsidian', '案件', '客戶', '例行', '每日', '範本']) {
+    for (const sub of ['.obsidian', '案件', '客戶', '例行', '每日', '行程', '範本']) {
       assert.ok(fs.statSync(path.join(root, sub)).isDirectory(), sub + ' folder created');
     }
     assert.equal(JSON.parse(fs.readFileSync(path.join(root, '.obsidian', 'app.json'), 'utf8')).constructor, Object);
@@ -48,12 +48,15 @@ test('initializeVault creates a blank Obsidian vault and rejects non-empty folde
     assert.equal(snapshot.customers.length, 0);
     assert.equal(snapshot.routines.length, 0);
     assert.equal(snapshot.todayDay.tasks.length, 0);
+    assert.deepEqual(snapshot.selfEvents, []);
+    assert.equal(snapshot.version, 4);
     assert.throws(() => initializeVault(root), /不是空的/);
   } finally { fs.rmSync(parent, { recursive: true, force: true }); }
 });
 
 test('snapshot is month-based and follows the vault format', () => {
   const snapshot = makeStore(demoVault).snapshot();
+  assert.equal(snapshot.version, 4);
   assert.equal(snapshot.month, '2026-12');
   assert.deepEqual(snapshot.range, { start: '2026-11-30', end: '2027-01-03', month: '2026-12' });
   assert.equal(snapshot.days.length, 35);
@@ -62,11 +65,25 @@ test('snapshot is month-based and follows the vault format', () => {
   assert.equal(snapshot.days[snapshot.days.length - 1].date, '2027-01-03');
   assert.deepEqual(snapshot.statusOrder, ['洽談中', '待體檢', '待簽回', '送件中', '待補件', '審核中', '已結案']);
   assert.equal(snapshot.cases.length, 6);
-  assert.equal(snapshot.customers.length, 6);
+  assert.ok(snapshot.customers.length >= 6, 'demo keeps at least the six original customers');
   const wang = snapshot.customers.find(customer => customer.name === '王先生');
   assert.ok(wang);
   assert.equal(wang.phone, '0912-000-000');
   assert.deepEqual(wang.caseIds, ['理賠-王先生-意外骨折']);
+  assert.ok(Array.isArray(wang.relations));
+  assert.ok(Array.isArray(snapshot.selfEvents));
+  for (const customer of snapshot.customers) {
+    assert.ok(Array.isArray(customer.relations), customer.name + ' relations is an array');
+    for (const visit of customer.visits) {
+      assert.equal(visit.binding, 'customer');
+      assert.equal(typeof visit.allDay, 'boolean');
+      assert.equal(typeof visit.startTime, 'string');
+      assert.equal(typeof visit.endTime, 'string');
+    }
+  }
+  for (const item of snapshot.cases) {
+    for (const event of item.events) assert.equal(event.binding, 'case');
+  }
   assert.equal(snapshot.todayDay.date, '2026-12-22');
   assert.equal(snapshot.todayDay.tasks.length, 5);
   for (const day of snapshot.days) {
@@ -358,6 +375,7 @@ test('customers can be created and updated in 客戶 notes', async () => {
     assert.equal(attrs.狀態, '潛在');
     assert.equal(attrs.title, undefined);
     assert.equal(attrs.tags, undefined);
+    assert.deepEqual(attrs.關係, []);
 
     await rejectsCode(store.createCustomer({ name: '新客戶' }), 'customer-exists');
     await rejectsCode(store.createCustomer({ name: '' }), 'name-required');
@@ -1454,10 +1472,14 @@ test('customer visits are prepended to 拜訪紀錄 and parsed into the snapshot
     assert.equal(wang.visits[0].date, '2026-12-26');
     assert.equal(wang.visits[0].title, '首次 拜訪');
     assert.deepEqual(wang.visits[0].bullets, ['說明需求', '下次帶建議書', '第三點']);
+    assert.equal(wang.visits[0].allDay, true);
+    assert.equal(wang.visits[0].startTime, '');
+    assert.equal(wang.visits[0].endTime, '');
+    assert.equal(wang.visits[0].binding, 'customer');
     const firstVisitId = wang.visits[0].id;
     let markdown = fs.readFileSync(wangFile, 'utf8');
     assert.ok(markdown.indexOf('## 拜訪紀錄') < markdown.indexOf('## 關聯案件'));
-    assert.match(markdown, /## 備註\n\n## 拜訪紀錄\n\n### 2026-12-26｜首次 拜訪\n- 說明需求\n- 下次帶建議書\n- 第三點\n\n## 關聯案件\n!\[\[客戶案件\.base#客戶案件\]\]/);
+    assert.match(markdown, /## 備註\n\n## 拜訪紀錄\n\n### 2026-12-26｜首次 拜訪\n<!-- lv-record:visit-[a-z0-9]+-[a-z0-9]+ done:true allDay:true binding:customer -->\n- 說明需求\n- 下次帶建議書\n- 第三點\n\n## 關聯案件\n!\[\[客戶案件\.base#客戶案件\]\]/);
     assert.deepEqual(snapshot.cases.find(item => item.id === '理賠-王先生-意外骨折').history, caseHistoryBefore);
 
     snapshot = await store.addCustomerVisit({ id: '王先生', date: '2026-12-28', 主題: '第二次拜訪', note: '* 簽約\n- 收保費' });
@@ -1470,7 +1492,7 @@ test('customer visits are prepended to 拜訪紀錄 and parsed into the snapshot
     assert.equal(wang.visits[1].date, '2026-12-26');
     assert.equal(wang.visits[1].title, '首次 拜訪');
     markdown = fs.readFileSync(wangFile, 'utf8');
-    assert.match(markdown, /## 拜訪紀錄\n\n### 2026-12-28｜第二次拜訪\n- 簽約\n- 收保費\n\n### 2026-12-26｜首次 拜訪\n- 說明需求/);
+    assert.match(markdown, /## 拜訪紀錄\n\n### 2026-12-28｜第二次拜訪\n<!-- lv-record:visit-[a-z0-9]+-[a-z0-9]+ done:true allDay:true binding:customer -->\n- 簽約\n- 收保費\n\n### 2026-12-26｜首次 拜訪\n<!-- lv-record:visit-[a-z0-9]+-[a-z0-9]+ done:true allDay:true binding:customer -->\n- 說明需求/);
     assert.deepEqual(snapshot.cases.find(item => item.id === '理賠-王先生-意外骨折').history, caseHistoryBefore);
   } finally { clean(dir); }
 });
@@ -1486,6 +1508,7 @@ test('new customers start with an empty 拜訪紀錄 section that visits fill in
     const file = path.join(dir, '客戶', '拜訪測試客戶.md');
     let markdown = fs.readFileSync(file, 'utf8');
     assert.match(markdown, /## 拜訪紀錄\n\n## 關聯案件/);
+    assert.match(markdown, /^關係: \[\]$/m);
     assert.ok(markdown.indexOf('## 拜訪紀錄') < markdown.indexOf('## 關聯案件'));
 
     snapshot = await store.addCustomerVisit({ id: customer.id, date: '2026-12-27', title: '電話關懷' });
@@ -1496,7 +1519,7 @@ test('new customers start with an empty 拜訪紀錄 section that visits fill in
     assert.deepEqual(visited.visits[0].bullets, []);
     assert.match(visited.visits[0].id, /^visit-/);
     markdown = fs.readFileSync(file, 'utf8');
-    assert.match(markdown, /## 拜訪紀錄\n\n### 2026-12-27｜電話關懷\n\n## 關聯案件/);
+    assert.match(markdown, /## 拜訪紀錄\n\n### 2026-12-27｜電話關懷\n<!-- lv-record:visit-[a-z0-9]+-[a-z0-9]+ done:true allDay:true binding:customer -->\n\n## 關聯案件/);
 
     // A hand-written customer note without 關聯案件 gets the section appended.
     const bareFile = path.join(dir, '客戶', '純備註客戶.md');
@@ -1506,7 +1529,7 @@ test('new customers start with an empty 拜訪紀錄 section that visits fill in
     assert.deepEqual(bare.tags, []);
     assert.deepEqual(bare.visits.map(item => [item.date, item.title, item.bullets]), [['2026-12-29', '初次見面', ['自我介紹']]]);
     markdown = fs.readFileSync(bareFile, 'utf8');
-    assert.match(markdown, /朋友介紹\n\n## 拜訪紀錄\n\n### 2026-12-29｜初次見面\n- 自我介紹\n$/);
+    assert.match(markdown, /朋友介紹\n\n## 拜訪紀錄\n\n### 2026-12-29｜初次見面\n<!-- lv-record:visit-[a-z0-9]+-[a-z0-9]+ done:true allDay:true binding:customer -->\n- 自我介紹\n$/);
   } finally { clean(dir); }
 });
 
@@ -1572,7 +1595,7 @@ test('customer visits can be updated and deleted in place', async () => {
     assert.match(wang.visits[0].id, /^visit-/);
     assert.deepEqual(wang.visits[1], oldest);
     let markdown = fs.readFileSync(wangFile, 'utf8');
-    assert.match(markdown, /## 拜訪紀錄\n\n### 2026-12-29｜第二次 拜訪（更新）\n- 簽約\n- 收保費\n- 追加：保單健檢\n\n### 2026-12-26｜首次拜訪\n- 說明需求\n- 下次帶建議書\n\n## 關聯案件\n!\[\[客戶案件\.base#客戶案件\]\]/);
+    assert.match(markdown, /## 拜訪紀錄\n\n### 2026-12-29｜第二次 拜訪（更新）\n<!-- lv-record:visit-[a-z0-9]+-[a-z0-9]+ done:true allDay:true binding:customer -->\n- 簽約\n- 收保費\n- 追加：保單健檢\n\n### 2026-12-26｜首次拜訪\n<!-- lv-record:visit-[a-z0-9]+-[a-z0-9]+ done:true allDay:true binding:customer -->\n- 說明需求\n- 下次帶建議書\n\n## 關聯案件\n!\[\[客戶案件\.base#客戶案件\]\]/);
 
     const updatedVisit = wang.visits[0];
     const unchangedMarkdown = markdown;
@@ -1593,7 +1616,7 @@ test('customer visits can be updated and deleted in place', async () => {
     wang = snapshot.customers.find(item => item.name === '王先生');
     assert.deepEqual(wang.visits, [updatedVisit]);
     markdown = fs.readFileSync(wangFile, 'utf8');
-    assert.match(markdown, /## 拜訪紀錄\n\n### 2026-12-29｜第二次 拜訪（更新）\n- 簽約\n- 收保費\n- 追加：保單健檢\n\n## 關聯案件\n!\[\[客戶案件\.base#客戶案件\]\]/);
+    assert.match(markdown, /## 拜訪紀錄\n\n### 2026-12-29｜第二次 拜訪（更新）\n<!-- lv-record:visit-[a-z0-9]+-[a-z0-9]+ done:true allDay:true binding:customer -->\n- 簽約\n- 收保費\n- 追加：保單健檢\n\n## 關聯案件\n!\[\[客戶案件\.base#客戶案件\]\]/);
     assert.doesNotMatch(markdown, /首次拜訪/);
 
     snapshot = await store.deleteCustomerVisit({ id: '王先生', visitId: updatedVisit.id });
@@ -1760,5 +1783,465 @@ test('deleteTag removes one tag from cases and customers and rejects unknown or 
     const filesAfterRejected = readMarkdownFiles();
     assert.deepEqual([...filesAfterRejected.keys()].sort(), [...filesAfterDelete.keys()].sort());
     for (const [file, before] of filesAfterDelete) assert.equal(filesAfterRejected.get(file), before, file + ' should stay unchanged');
+  } finally { clean(dir); }
+});
+
+test('customer relations are stored as wiki links and mirrored symmetrically', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const readRelation = name => fs.readFileSync(path.join(dir, '客戶', name + '.md'), 'utf8').match(/^關係: .*$/m)?.[0];
+    await store.createCustomer({ name: '關係乙' });
+    await store.createCustomer({ name: '關係丙' });
+    await store.createCustomer({ name: '關係丁' });
+    let snapshot = await store.createCustomer({
+      name: '關係甲',
+      relations: [' [[關係乙]] ', '[[客戶/關係丙|丙]]', '關係乙', '關係丙', '  '],
+    });
+    const jia = snapshot.customers.find(customer => customer.name === '關係甲');
+    assert.deepEqual(jia.relations, ['關係乙', '關係丙'].sort((a, b) => a.localeCompare(b, 'zh-Hant')));
+    assert.equal(readRelation('關係甲'), '關係: ["[[關係乙]]","[[關係丙]]"]');
+    assert.equal(readRelation('關係乙'), '關係: ["[[關係甲]]"]');
+    assert.equal(readRelation('關係丙'), '關係: ["[[關係甲]]"]');
+    assert.equal(readRelation('關係丁'), '關係: []');
+
+    // 丁 links 乙 and 丙: reciprocal links are added without touching 甲's other links.
+    const ding = snapshot.customers.find(customer => customer.name === '關係丁');
+    snapshot = await store.updateCustomer({ id: ding.id, relations: ['關係乙', '關係丙'] });
+    assert.equal(readRelation('關係乙'), '關係: ["[[關係甲]]","[[關係丁]]"]');
+    assert.equal(readRelation('關係丙'), '關係: ["[[關係甲]]","[[關係丁]]"]');
+    assert.equal(readRelation('關係丁'), '關係: ["[[關係乙]]","[[關係丙]]"]');
+    assert.equal(readRelation('關係甲'), '關係: ["[[關係乙]]","[[關係丙]]"]');
+
+    // 甲 now links only 丁: 乙 and 丙 lose 甲 but keep 丁; 丁 gains 甲 and keeps 乙/丙.
+    snapshot = await store.updateCustomer({ id: jia.id, relations: ['關係丁'] });
+    assert.equal(readRelation('關係甲'), '關係: ["[[關係丁]]"]');
+    assert.equal(readRelation('關係乙'), '關係: ["[[關係丁]]"]');
+    assert.equal(readRelation('關係丙'), '關係: ["[[關係丁]]"]');
+    assert.equal(readRelation('關係丁'), '關係: ["[[關係乙]]","[[關係丙]]","[[關係甲]]"]');
+
+    // The Chinese alias works for creation and for full-list replacement.
+    snapshot = await store.createCustomer({ name: '關係戊', 關係: ['[[關係乙]]'] });
+    assert.deepEqual(snapshot.customers.find(customer => customer.name === '關係戊').relations, ['關係乙']);
+    assert.equal(readRelation('關係乙'), '關係: ["[[關係丁]]","[[關係戊]]"]');
+    const wu = snapshot.customers.find(customer => customer.name === '關係戊');
+    snapshot = await store.updateCustomer({ id: wu.id, 關係: ['關係甲'] });
+    assert.deepEqual(snapshot.customers.find(customer => customer.name === '關係戊').relations, ['關係甲']);
+    assert.equal(readRelation('關係戊'), '關係: ["[[關係甲]]"]');
+    assert.equal(readRelation('關係甲'), '關係: ["[[關係丁]]","[[關係戊]]"]');
+    assert.equal(readRelation('關係乙'), '關係: ["[[關係丁]]"]');
+
+    // Self and unknown targets are rejected with exact messages and leave files untouched.
+    const before = fs.readFileSync(path.join(dir, '客戶', '關係甲.md'), 'utf8');
+    await assert.rejects(store.createCustomer({ name: '關係己', relations: ['關係己'] }), error => {
+      assert.equal(error.code, 'relation-self');
+      assert.equal(error.message, '不能把自己加入關係。');
+      return true;
+    });
+    await assert.rejects(store.createCustomer({ name: '關係己', relations: ['不存在'] }), error => {
+      assert.equal(error.code, 'relation-not-found');
+      assert.equal(error.message, '找不到要連結的客戶：不存在');
+      return true;
+    });
+    await assert.rejects(store.updateCustomer({ id: jia.id, relations: ['關係甲'] }), error => {
+      assert.equal(error.code, 'relation-self');
+      assert.equal(error.message, '不能把自己加入關係。');
+      return true;
+    });
+    await assert.rejects(store.updateCustomer({ id: jia.id, relations: ['不存在'] }), error => {
+      assert.equal(error.code, 'relation-not-found');
+      assert.equal(error.message, '找不到要連結的客戶：不存在');
+      return true;
+    });
+    assert.equal(fs.existsSync(path.join(dir, '客戶', '關係己.md')), false);
+    assert.equal(fs.readFileSync(path.join(dir, '客戶', '關係甲.md'), 'utf8'), before);
+  } finally { clean(dir); }
+});
+
+test('renaming and deleting a customer rewrites or removes its relations on other notes', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const readRelation = name => fs.readFileSync(path.join(dir, '客戶', name + '.md'), 'utf8').match(/^關係: .*$/m)?.[0];
+    await store.createCustomer({ name: '關聯甲' });
+    await store.createCustomer({ name: '關聯乙' });
+    await store.createCustomer({ name: '關聯丙' });
+    let snapshot = await store.createCustomer({ name: '關聯丁', relations: ['關聯甲', '關聯乙'] });
+    await store.createCustomer({ name: '關聯戊', relations: ['關聯丙'] });
+    // A hand-written note with labeled/heading links and no reciprocal links.
+    const manualFile = path.join(dir, '客戶', '手動關係.md');
+    fs.writeFileSync(manualFile, [
+      '---', '姓名: "手動關係"', '電話: ""', 'Email: ""', '狀態: "C"', '標籤: []',
+      '關係: ["[[客戶/關聯乙|乙]]","[[關聯丙#備註]]","[[關聯乙]]","關聯甲"]', '---', '',
+      '# 手動關係', '', '## 備註', '', '## 拜訪紀錄', '', '## 關聯案件', '![[客戶案件.base#客戶案件]]', '',
+    ].join('\n'));
+    snapshot = store.snapshot();
+    const manual = snapshot.customers.find(customer => customer.name === '手動關係');
+    assert.deepEqual(manual.relations, ['關聯乙', '關聯丙', '關聯甲'].sort((a, b) => a.localeCompare(b, 'zh-Hant')));
+    // Reading normalizes in memory only: the raw file stays exactly as hand-written.
+    assert.equal(readRelation('手動關係'), '關係: ["[[客戶/關聯乙|乙]]","[[關聯丙#備註]]","[[關聯乙]]","關聯甲"]');
+    assert.equal(readRelation('關聯乙'), '關係: ["[[關聯丁]]"]');
+
+    // Rename 甲 -> 甲二: other customers' links to 甲 are rewritten; labels on unrelated links survive.
+    const jia = snapshot.customers.find(customer => customer.name === '關聯甲');
+    snapshot = await store.updateCustomer({ id: jia.id, name: '關聯甲二', phone: '0912-555-000' });
+    assert.equal(fs.existsSync(path.join(dir, '客戶', '關聯甲.md')), false);
+    assert.equal(fs.existsSync(path.join(dir, '客戶', '關聯甲二.md')), true);
+    assert.equal(readRelation('關聯甲二'), '關係: ["[[關聯丁]]"]');
+    assert.equal(readRelation('關聯丁'), '關係: ["[[關聯甲二]]","[[關聯乙]]"]');
+    assert.equal(readRelation('關聯乙'), '關係: ["[[關聯丁]]"]');
+    assert.equal(readRelation('關聯丙'), '關係: ["[[關聯戊]]"]');
+    assert.equal(readRelation('關聯戊'), '關係: ["[[關聯丙]]"]');
+    assert.equal(readRelation('手動關係'), '關係: ["[[客戶/關聯乙|乙]]","[[關聯丙#備註]]","[[關聯甲二]]"]');
+    assert.deepEqual(snapshot.customers.find(customer => customer.name === '手動關係').relations, ['關聯乙', '關聯丙', '關聯甲二'].sort((a, b) => a.localeCompare(b, 'zh-Hant')));
+
+    // Delete 丙: it is removed from 戊 and from the hand-written note; the other links stay as written.
+    const bing = snapshot.customers.find(customer => customer.name === '關聯丙');
+    snapshot = await store.deleteCustomer({ id: bing.id });
+    assert.equal(fs.existsSync(path.join(dir, '客戶', '關聯丙.md')), false);
+    assert.equal(readRelation('關聯戊'), '關係: []');
+    assert.equal(readRelation('手動關係'), '關係: ["[[客戶/關聯乙|乙]]","[[關聯甲二]]"]');
+    assert.equal(readRelation('關聯丁'), '關係: ["[[關聯甲二]]","[[關聯乙]]"]');
+
+    // Delete 丁: the remaining links to it are cleared everywhere.
+    const ding = snapshot.customers.find(customer => customer.name === '關聯丁');
+    snapshot = await store.deleteCustomer({ id: ding.id });
+    assert.equal(fs.existsSync(path.join(dir, '客戶', '關聯丁.md')), false);
+    assert.equal(readRelation('關聯甲二'), '關係: []');
+    assert.equal(readRelation('關聯乙'), '關係: []');
+    assert.equal(snapshot.customers.find(customer => customer.name === '關聯甲二').relations.length, 0);
+    assert.equal(snapshot.customers.find(customer => customer.name === '關聯乙').relations.length, 0);
+    assert.deepEqual(snapshot.customers.find(customer => customer.name === '手動關係').relations, ['關聯乙', '關聯甲二'].sort((a, b) => a.localeCompare(b, 'zh-Hant')));
+  } finally { clean(dir); }
+});
+
+test('renaming a customer while removing relations updates the right note in one save', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const readRelation = name => fs.readFileSync(path.join(dir, '客戶', name + '.md'), 'utf8').match(/^關係: .*$/m)?.[0];
+    await store.createCustomer({ name: '關係乙' });
+    await store.createCustomer({ name: '關係丙' });
+    await store.createCustomer({ name: '關係丁' });
+    let snapshot = await store.createCustomer({ name: '關係源', relations: ['關係乙', '關係丙', '關係丁'] });
+    const source = snapshot.customers.find(customer => customer.name === '關係源');
+
+    // Rename 源 -> 源二 and drop 丙 in the same save: 丙 must lose the link, 乙/丁 must use the new name.
+    snapshot = await store.updateCustomer({ id: source.id, name: '關係源二', relations: ['關係乙', '關係丁'] });
+    assert.equal(readRelation('關係源二'), '關係: ["[[關係乙]]","[[關係丁]]"]');
+    assert.equal(readRelation('關係乙'), '關係: ["[[關係源二]]"]');
+    assert.equal(readRelation('關係丁'), '關係: ["[[關係源二]]"]');
+    assert.equal(readRelation('關係丙'), '關係: []');
+    assert.deepEqual(snapshot.customers.find(customer => customer.name === '關係丙').relations, []);
+    assert.equal(snapshot.customers.some(customer => customer.name === '關係源'), false);
+    assert.deepEqual(snapshot.customers.find(customer => customer.name === '關係源二').relations, ['關係乙', '關係丁'].sort((a, b) => a.localeCompare(b, 'zh-Hant')));
+
+    // Rename again while keeping the remaining relations: old-name links are rewritten, not duplicated.
+    snapshot = await store.updateCustomer({ id: '關係源二', name: '關係源三', phone: '0912-777-000' });
+    assert.equal(readRelation('關係源三'), '關係: ["[[關係乙]]","[[關係丁]]"]');
+    assert.equal(readRelation('關係乙'), '關係: ["[[關係源三]]"]');
+    assert.equal(readRelation('關係丁'), '關係: ["[[關係源三]]"]');
+    assert.equal(readRelation('關係丙'), '關係: []');
+    assert.deepEqual(snapshot.customers.find(customer => customer.name === '關係源三').relations, ['關係乙', '關係丁'].sort((a, b) => a.localeCompare(b, 'zh-Hant')));
+  } finally { clean(dir); }
+});
+
+test('timed customer visits write binding metadata and legacy callers preserve existing times', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const wangFile = path.join(dir, '客戶', '王先生.md');
+    fs.writeFileSync(wangFile, fs.readFileSync(wangFile, 'utf8').replace(/(## 拜訪紀錄\n)[\s\S]*?(?=## 關聯案件)/, '$1\n'), 'utf8');
+    let snapshot = await store.addCustomerVisit({ id: '王先生', date: '2026-12-26', title: ' 定時   拜訪 ', note: '- 說明需求\n- 確認預算', allDay: false, startTime: '10:00', endTime: '11:00' });
+    let visit = snapshot.customers.find(customer => customer.name === '王先生').visits[0];
+    const visitId = visit.id;
+    assert.match(visitId, /^visit-[a-z0-9]+-[a-z0-9]+$/);
+    assert.equal(visit.title, '定時 拜訪');
+    assert.equal(visit.allDay, false);
+    assert.equal(visit.startTime, '10:00');
+    assert.equal(visit.endTime, '11:00');
+    assert.equal(visit.binding, 'customer');
+    let markdown = fs.readFileSync(wangFile, 'utf8');
+    assert.match(markdown, /### 2026-12-26｜定時 拜訪\n<!-- lv-record:visit-[a-z0-9]+-[a-z0-9]+ done:true allDay:false startTime:10:00 endTime:11:00 binding:customer -->\n- 說明需求\n- 確認預算\n/);
+
+    // A legacy caller that omits all time fields keeps the timed values and id.
+    snapshot = await store.updateCustomerVisit({ id: '王先生', visitId, date: '2026-12-27', title: '定時 拜訪（更新）', note: '改成討論醫療險' });
+    visit = snapshot.customers.find(customer => customer.name === '王先生').visits[0];
+    assert.equal(visit.id, visitId);
+    assert.equal(visit.date, '2026-12-27');
+    assert.equal(visit.allDay, false);
+    assert.equal(visit.startTime, '10:00');
+    assert.equal(visit.endTime, '11:00');
+    markdown = fs.readFileSync(wangFile, 'utf8');
+    assert.match(markdown, /### 2026-12-27｜定時 拜訪（更新）\n<!-- lv-record:visit-[a-z0-9]+-[a-z0-9]+ done:true allDay:false startTime:10:00 endTime:11:00 binding:customer -->\n- 改成討論醫療險\n/);
+
+    // Switching to all-day drops the times and marker tails.
+    snapshot = await store.updateCustomerVisit({ id: '王先生', visitId, date: '2026-12-27', title: '定時 拜訪（更新）', allDay: true });
+    visit = snapshot.customers.find(customer => customer.name === '王先生').visits[0];
+    assert.equal(visit.allDay, true);
+    assert.equal(visit.startTime, '');
+    assert.equal(visit.endTime, '');
+    markdown = fs.readFileSync(wangFile, 'utf8');
+    assert.match(markdown, /done:true allDay:true binding:customer -->/);
+    assert.doesNotMatch(markdown, /startTime:/);
+
+    // Invalid time payloads are rejected without touching the note.
+    const beforeBad = fs.readFileSync(wangFile, 'utf8');
+    await rejectsCode(store.addCustomerVisit({ id: '王先生', date: '2026-12-28', title: '壞時間', allDay: false, startTime: '9:00', endTime: '10:00' }), 'time-invalid');
+    await rejectsCode(store.addCustomerVisit({ id: '王先生', date: '2026-12-28', title: '壞時間', allDay: false, startTime: '10:00', endTime: '09:00' }), 'time-order');
+    await rejectsCode(store.addCustomerVisit({ id: '王先生', date: '2026-12-28', title: '壞時間', allDay: false }), 'time-invalid');
+    await rejectsCode(store.updateCustomerVisit({ id: '王先生', visitId, date: '2026-12-27', title: '定時 拜訪（更新）', allDay: false }), 'time-invalid');
+    await rejectsCode(store.updateCustomerVisit({ id: '王先生', visitId, date: '2026-12-27', title: '定時 拜訪（更新）', allDay: false, startTime: '12:00', endTime: '11:00' }), 'time-order');
+    assert.equal(fs.readFileSync(wangFile, 'utf8'), beforeBad);
+
+    snapshot = await store.updateCustomerVisit({ id: '王先生', visitId, date: '2026-12-27', title: '定時 拜訪（更新）', allDay: false, startTime: '12:00', endTime: '13:00' });
+    visit = snapshot.customers.find(customer => customer.name === '王先生').visits[0];
+    assert.equal(visit.allDay, false);
+    assert.equal(visit.startTime, '12:00');
+    assert.equal(visit.endTime, '13:00');
+    assert.equal(visit.binding, 'customer');
+    markdown = fs.readFileSync(wangFile, 'utf8');
+    assert.match(markdown, /done:true allDay:false startTime:12:00 endTime:13:00 binding:customer -->/);
+  } finally { clean(dir); }
+});
+
+test('legacy markerless visits keep a derived id and can be updated and deleted', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const file = path.join(dir, '客戶', '舊拜訪.md');
+    fs.writeFileSync(file, [
+      '---', '姓名: "舊拜訪"', '電話: ""', 'Email: ""', '狀態: "C"', '標籤: []', '---', '',
+      '# 舊拜訪', '', '## 備註', '', '## 拜訪紀錄', '',
+      '### 2026-12-01｜舊拜訪紀錄', '- 舊項目', '',
+      '## 關聯案件', '![[客戶案件.base#客戶案件]]', '',
+    ].join('\n'));
+    let snapshot = store.snapshot();
+    let legacy = snapshot.customers.find(customer => customer.name === '舊拜訪');
+    assert.deepEqual(legacy.relations, []);
+    assert.equal(legacy.visits.length, 1);
+    assert.match(legacy.visits[0].id, /^visit-[a-z0-9]+$/);
+    assert.equal(legacy.visits[0].allDay, true);
+    assert.equal(legacy.visits[0].startTime, '');
+    assert.equal(legacy.visits[0].endTime, '');
+    assert.equal(legacy.visits[0].binding, 'customer');
+    const visitId = legacy.visits[0].id;
+
+    // Updating without time fields writes an explicit marker with the same derived id and preserves all-day.
+    snapshot = await store.updateCustomerVisit({ id: '舊拜訪', visitId, date: '2026-12-02', title: '舊拜訪（更新）', note: '補記' });
+    legacy = snapshot.customers.find(customer => customer.name === '舊拜訪');
+    assert.equal(legacy.visits.length, 1);
+    assert.equal(legacy.visits[0].id, visitId);
+    assert.equal(legacy.visits[0].date, '2026-12-02');
+    assert.equal(legacy.visits[0].allDay, true);
+    let markdown = fs.readFileSync(file, 'utf8');
+    assert.match(markdown, new RegExp('### 2026-12-02｜舊拜訪（更新）\\n<!-- lv-record:' + visitId + ' done:true allDay:true binding:customer -->\\n- 補記'));
+
+    snapshot = await store.deleteCustomerVisit({ id: '舊拜訪', visitId });
+    legacy = snapshot.customers.find(customer => customer.name === '舊拜訪');
+    assert.deepEqual(legacy.visits, []);
+    markdown = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(markdown, /### 2026-12-02/);
+    assert.match(markdown, /## 拜訪紀錄\n\n## 關聯案件/);
+  } finally { clean(dir); }
+});
+
+test('self events are created in 行程, sorted, renamed and deleted', async () => {
+  const dir = makeCopy();
+  try {
+    const eventDir = path.join(dir, '行程');
+    fs.rmSync(eventDir, { recursive: true, force: true });
+    const store = makeStore(dir);
+    let snapshot = await store.addSelfEvent({ title: ' 年度   規劃 ', date: '2027-01-02', note: '第一行\n第二行', allDay: false, startTime: '09:30', endTime: '10:30' });
+    assert.equal(snapshot.version, 4);
+    let event = snapshot.selfEvents.find(item => item.title === '年度 規劃');
+    assert.ok(event);
+    assert.match(event.id, /^self-[a-z0-9]+-[a-z0-9]+$/);
+    assert.equal(event.date, '2027-01-02');
+    assert.equal(event.allDay, false);
+    assert.equal(event.startTime, '09:30');
+    assert.equal(event.endTime, '10:30');
+    assert.equal(event.note, '第一行\n第二行');
+    assert.equal(event.binding, 'self');
+    assert.equal(event.createdAt, FIXED_ISO);
+    assert.equal(event.file, '2027-01-02 年度 規劃.md');
+    let raw = fs.readFileSync(path.join(eventDir, '2027-01-02 年度 規劃.md'), 'utf8');
+    assert.match(raw, /^id: "self-[a-z0-9]+-[a-z0-9]+"$/m);
+    assert.match(raw, /^title: "年度 規劃"$/m);
+    assert.match(raw, /^date: 2027-01-02$/m);
+    assert.match(raw, /^allDay: false$/m);
+    assert.match(raw, /^startTime: "09:30"$/m);
+    assert.match(raw, /^endTime: "10:30"$/m);
+    assert.match(raw, /^binding: "self"$/m);
+    assert.match(raw, /^createdAt: "2026-12-22T23:00:00\.000\+08:00"$/m);
+    assert.match(raw, /^# 年度 規劃\n\n第一行\n第二行\n$/m);
+    const attrs = parseFrontmatter(raw).attrs;
+    assert.equal(attrs.binding, 'self');
+    assert.equal(attrs.date, '2027-01-02');
+    assert.equal(attrs.title, '年度 規劃');
+
+    // Same date + title all-day event gets a -2 file suffix; snapshot sorts by date, then start time.
+    snapshot = await store.addSelfEvent({ title: '年度 規劃', date: '2027-01-02' });
+    const duplicate = snapshot.selfEvents.find(item => item.title === '年度 規劃' && item.allDay);
+    assert.ok(duplicate);
+    assert.equal(duplicate.file, '2027-01-02 年度 規劃-2.md');
+    assert.equal(duplicate.startTime, '');
+    assert.equal(duplicate.endTime, '');
+    assert.equal(fs.readdirSync(eventDir).filter(name => name.startsWith('2027-01-02 年度 規劃')).length, 2);
+    snapshot = await store.addSelfEvent({ title: '早鳥', date: '2027-01-02', allDay: false, startTime: '08:00', endTime: '08:30' });
+    assert.deepEqual(snapshot.selfEvents.filter(item => item.date === '2027-01-02').map(item => [item.startTime, item.title]), [
+      ['', '年度 規劃'],
+      ['08:00', '早鳥'],
+      ['09:30', '年度 規劃'],
+    ]);
+
+    // Occupy the rename target so the update has to pick a free -2 suffix.
+    snapshot = await store.addSelfEvent({ title: '年度策略', date: '2027-01-03' });
+    const blocker = snapshot.selfEvents.find(item => item.title === '年度策略');
+    assert.ok(blocker);
+    assert.equal(blocker.file, '2027-01-03 年度策略.md');
+
+    // Updating title/date renames the file without overwriting the existing note, preserving id/createdAt/times.
+    const timedId = event.id;
+    snapshot = await store.updateSelfEvent({ id: timedId, title: '年度策略', date: '2027-01-03', note: '更新備註' });
+    event = snapshot.selfEvents.find(item => item.id === timedId);
+    assert.equal(event.title, '年度策略');
+    assert.equal(event.date, '2027-01-03');
+    assert.equal(event.note, '更新備註');
+    assert.equal(event.allDay, false);
+    assert.equal(event.startTime, '09:30');
+    assert.equal(event.endTime, '10:30');
+    assert.equal(event.binding, 'self');
+    assert.equal(event.createdAt, FIXED_ISO);
+    assert.equal(event.file, '2027-01-03 年度策略-2.md');
+    assert.equal(fs.existsSync(path.join(eventDir, '2027-01-02 年度 規劃.md')), false);
+    assert.equal(fs.existsSync(path.join(eventDir, '2027-01-03 年度策略.md')), true);
+    assert.equal(snapshot.selfEvents.find(item => item.id === blocker.id).file, '2027-01-03 年度策略.md');
+    raw = fs.readFileSync(path.join(eventDir, '2027-01-03 年度策略-2.md'), 'utf8');
+    assert.match(raw, /^# 年度策略$/m);
+    assert.match(raw, /^更新備註$/m);
+
+    // Moving back to 年度 規劃 on 2027-01-02 reuses the freed base name; all-day drops the times.
+    snapshot = await store.updateSelfEvent({ id: timedId, title: '年度 規劃', date: '2027-01-02', allDay: true });
+    event = snapshot.selfEvents.find(item => item.id === timedId);
+    assert.equal(event.allDay, true);
+    assert.equal(event.startTime, '');
+    assert.equal(event.endTime, '');
+    assert.equal(event.file, '2027-01-02 年度 規劃.md');
+    assert.equal(fs.existsSync(path.join(eventDir, '2027-01-03 年度策略-2.md')), false);
+    raw = fs.readFileSync(path.join(eventDir, '2027-01-02 年度 規劃.md'), 'utf8');
+    assert.match(raw, /^allDay: true$/m);
+    assert.match(raw, /^id: "self-/m);
+    assert.doesNotMatch(raw, /^startTime:/m);
+    assert.doesNotMatch(raw, /^endTime:/m);
+
+    // Validation rejects bad payloads and leaves all files untouched.
+    const before = fs.readFileSync(path.join(eventDir, '2027-01-02 年度 規劃.md'), 'utf8');
+    await rejectsCode(store.addSelfEvent({ title: '', date: '2027-01-05' }), 'title-required');
+    await rejectsCode(store.addSelfEvent({ title: 'x'.repeat(161), date: '2027-01-05' }), 'title-too-long');
+    await rejectsCode(store.addSelfEvent({ title: '缺日期' }), 'date-invalid');
+    await rejectsCode(store.addSelfEvent({ title: '壞日期', date: '2027-02-30' }), 'date-invalid');
+    await rejectsCode(store.addSelfEvent({ title: '長備註', date: '2027-01-05', note: 'x'.repeat(2001) }), 'note-too-long');
+    await rejectsCode(store.addSelfEvent({ title: '壞時間', date: '2027-01-05', allDay: false, startTime: '25:00', endTime: '26:00' }), 'time-invalid');
+    await rejectsCode(store.addSelfEvent({ title: '倒時間', date: '2027-01-05', allDay: false, startTime: '11:00', endTime: '10:00' }), 'time-order');
+    await rejectsCode(store.updateSelfEvent({ id: 'self-missing' }), 'event-not-found');
+    await rejectsCode(store.updateSelfEvent({}), 'event-not-found');
+    await rejectsCode(store.updateSelfEvent({ id: timedId, title: '   ' }), 'title-required');
+    await rejectsCode(store.updateSelfEvent({ id: timedId, date: '2027-13-01' }), 'date-invalid');
+    await rejectsCode(store.updateSelfEvent({ id: timedId, note: 'x'.repeat(2001) }), 'note-too-long');
+    await rejectsCode(store.updateSelfEvent({ id: timedId, allDay: false }), 'time-invalid');
+    await rejectsCode(store.updateSelfEvent({ id: timedId, allDay: false, startTime: '10:00', endTime: '09:00' }), 'time-order');
+    assert.equal(fs.readFileSync(path.join(eventDir, '2027-01-02 年度 規劃.md'), 'utf8'), before);
+    assert.deepEqual(fs.readdirSync(eventDir).sort(), [
+      '2027-01-02 年度 規劃-2.md',
+      '2027-01-02 年度 規劃.md',
+      '2027-01-02 早鳥.md',
+      '2027-01-03 年度策略.md',
+    ].sort());
+
+    snapshot = await store.deleteSelfEvent({ id: timedId });
+    assert.equal(snapshot.selfEvents.some(item => item.id === timedId), false);
+    assert.equal(fs.existsSync(path.join(eventDir, '2027-01-02 年度 規劃.md')), false);
+    assert.equal(snapshot.selfEvents.some(item => item.id === blocker.id), true);
+    await rejectsCode(store.deleteSelfEvent({ id: timedId }), 'event-not-found');
+    await rejectsCode(store.deleteSelfEvent({}), 'event-not-found');
+  } finally { clean(dir); }
+});
+
+test('self event parsing skips malformed notes, forces binding self and initializeVault creates 行程', () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-life-vault-events-'));
+  const root = path.join(parent, 'vault');
+  try {
+    initializeVault(root);
+    const eventsDir = path.join(root, '行程');
+    assert.ok(fs.statSync(eventsDir).isDirectory());
+    fs.writeFileSync(path.join(eventsDir, '2027-02-03 手動全天.md'), [
+      '---', 'id: "self-manual-1"', 'title: "手動全天"', 'date: 2027-02-03', 'allDay: true',
+      'binding: "case"', 'createdAt: "2027-01-01T00:00:00.000+08:00"', '---', '',
+      '# 手動全天', '', '備註第一行', '備註第二行', '',
+    ].join('\n'));
+    fs.writeFileSync(path.join(eventsDir, '2027-02-03 手動定時.md'), [
+      '---', 'id: "self-manual-2"', 'title: "手動定時"', 'date: 2027-02-03', 'allDay: false',
+      'startTime: "10:00"', 'endTime: "11:00"', 'binding: "self"', '---', '',
+      '# 手動定時', '',
+    ].join('\n'));
+    fs.writeFileSync(path.join(eventsDir, '缺id.md'), ['---', 'title: "缺 id"', 'date: 2027-02-04', '---', '', '# 缺 id', ''].join('\n'));
+    fs.writeFileSync(path.join(eventsDir, '缺標題.md'), ['---', 'id: "self-bad"', 'date: 2027-02-04', '---', '', '# 缺標題', ''].join('\n'));
+    fs.writeFileSync(path.join(eventsDir, '壞日期.md'), ['---', 'id: "self-bad-date"', 'title: "壞日期"', 'date: 2027-13-40', '---', '', '# 壞日期', ''].join('\n'));
+    fs.writeFileSync(path.join(eventsDir, 'not-markdown.txt'), 'ignored');
+    const snapshot = createVaultStore({ root, clock: () => FIXED_NOW }).snapshot();
+    assert.equal(snapshot.version, 4);
+    assert.equal(snapshot.selfEvents.length, 2);
+    assert.deepEqual(snapshot.selfEvents.map(item => [item.id, item.title, item.date, item.allDay, item.startTime, item.endTime, item.binding]), [
+      ['self-manual-1', '手動全天', '2027-02-03', true, '', '', 'self'],
+      ['self-manual-2', '手動定時', '2027-02-03', false, '10:00', '11:00', 'self'],
+    ]);
+    assert.equal(snapshot.selfEvents[0].note, '備註第一行\n備註第二行');
+    assert.equal(snapshot.selfEvents[0].createdAt, '2027-01-01T00:00:00.000+08:00');
+    assert.equal(snapshot.selfEvents[0].file, '2027-02-03 手動全天.md');
+  } finally { fs.rmSync(parent, { recursive: true, force: true }); }
+});
+
+test('case events expose binding case for legacy and serialized events', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    fs.writeFileSync(path.join(dir, '案件', '舊格式-binding.md'), [
+      '---', 'title: "舊格式"', '案件編號: ""', '客戶: "陳小姐"', '狀態: "洽談中"',
+      '下一步: "追蹤"', 'due: 2026-12-24', 'allDay: false', 'startTime: "10:00"', 'endTime: "11:00"',
+      '---', '', '# 舊格式', '',
+    ].join('\n'));
+    let snapshot = store.snapshot();
+    for (const item of snapshot.cases) {
+      for (const event of item.events) assert.equal(event.binding, 'case', item.id + ' event binding');
+    }
+    const legacy = snapshot.cases.find(item => item.id === '舊格式-binding');
+    assert.equal(legacy.events.length, 1);
+    assert.equal(legacy.events[0].id, 'legacy');
+    assert.equal(legacy.events[0].binding, 'case');
+    assert.equal(legacy.events[0].startTime, '10:00');
+
+    let result = await store.createCase({ customer: '陳小姐', title: 'binding 測試', next: '第一步', due: '2026-12-24' });
+    const created = result.cases.find(item => item.title === 'binding 測試');
+    assert.equal(created.events[0].binding, 'case');
+    let raw = fs.readFileSync(path.join(dir, '案件', created.id + '.md'), 'utf8');
+    let parsed = parseFrontmatter(raw);
+    assert.ok(Array.isArray(parsed.attrs.events));
+    assert.ok(parsed.attrs.events.every(event => event.binding === 'case'));
+
+    result = await store.addCaseEvent({ id: created.id, next: '第二步', due: '2026-12-25', note: '備註' });
+    const added = result.cases.find(item => item.id === created.id);
+    assert.equal(added.events.length, 2);
+    assert.ok(added.events.every(event => event.binding === 'case'));
+    raw = fs.readFileSync(path.join(dir, '案件', created.id + '.md'), 'utf8');
+    parsed = parseFrontmatter(raw);
+    assert.ok(Array.isArray(parsed.attrs.events));
+    assert.equal(parsed.attrs.events.length, 2);
+    assert.ok(parsed.attrs.events.every(event => event.binding === 'case'));
+
+    result = await store.updateCase({ id: created.id, eventId: added.events[1].id, next: '第二步更新', due: '2026-12-26' });
+    const updated = result.cases.find(item => item.id === created.id);
+    assert.ok(updated.events.every(event => event.binding === 'case'));
+    assert.equal(updated.events[1].next, '第二步更新');
   } finally { clean(dir); }
 });

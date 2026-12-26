@@ -521,6 +521,34 @@ window.__ModuleLoader__.load({
 .lv-day-hours { flex: none; min-width: 56px; width: auto; padding-top: 0; }
 .lv-day-hour-label { box-sizing: border-box; padding-right: var(--lv-space-2); text-align: right; color: var(--lv-text-2); font-size: var(--lv-font-caption); line-height: 1; font-variant-numeric: tabular-nums; }
 .lv-day-track { position: relative; flex: 1; min-width: 0; border-left: 1px solid var(--lv-border); background: var(--lv-raised); }
+.lv-day-track--selectable { cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.lv-day-track--selectable .lv-day-hour-line { pointer-events: none; }
+.lv-day-drag { position: absolute; left: 0; right: 0; z-index: 4; border: 1.5px solid var(--lv-accent); border-radius: var(--lv-radius-s); background: var(--lv-accent-soft); pointer-events: none; }
+.lv-day-drag-hint { display: flex; align-items: center; gap: var(--lv-space-1); margin: 0 0 var(--lv-space-2); color: var(--lv-text-2); font-size: var(--lv-font-caption); line-height: var(--lv-leading-caption); }
+.lv-binding-fieldset { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.lv-binding-options { display: flex; flex-direction: column; gap: 8px; }
+.lv-binding-card { display: flex; align-items: flex-start; gap: 10px; min-height: var(--lv-touch); padding: 10px 12px; border: 1px solid var(--lv-control-border); border-radius: var(--lv-radius-m); background: var(--lv-surface); cursor: pointer; }
+.lv-binding-card.is-selected { border-color: var(--lv-accent); background: var(--lv-accent-soft); }
+.lv-binding-card input[type="radio"] { flex: none; width: 16px; height: 16px; margin: 4px 0 0; accent-color: var(--lv-accent); }
+.lv-binding-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--lv-fill); color: var(--lv-text-2); }
+.lv-binding-card.is-selected .lv-binding-icon { color: var(--lv-accent-text); }
+.lv-binding-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lv-binding-name { color: var(--lv-text); font-size: var(--lv-font-callout); font-weight: var(--lv-weight-semibold); line-height: var(--lv-leading-callout); }
+.lv-binding-desc { color: var(--lv-text-2); font-size: var(--lv-font-footnote); line-height: var(--lv-leading-footnote); overflow-wrap: anywhere; }
+.lv-event-derived, .lv-self-event-note { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--lv-text-2); font-size: var(--lv-font-footnote); line-height: var(--lv-leading-footnote); overflow-wrap: anywhere; }
+.lv-self-event-note { padding: 10px 12px; border-radius: var(--lv-radius-m); background: var(--lv-fill); }
+.lv-form-actions--split { justify-content: flex-start; flex-wrap: wrap; }
+.lv-form-action-spacer { flex: 1 1 auto; }
+.lv-danger-text-btn { border-color: var(--lv-danger-border); color: var(--lv-danger-text); }
+.lv-inline-confirm { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--lv-danger-border); border-radius: var(--lv-radius-m); background: var(--lv-danger-soft); }
+.lv-inline-confirm p { margin: 0; color: var(--lv-danger-text); font-size: var(--lv-font-footnote); line-height: var(--lv-leading-footnote); }
+.lv-inline-confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--lv-space-2); }
+.lv-relation-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lv-relation-link, .lv-relation-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; border: 1px solid var(--lv-control-border); border-radius: 999px; background: var(--lv-surface); color: var(--lv-text); font: inherit; font-size: var(--lv-font-footnote); line-height: var(--lv-leading-footnote); }
+.lv-relation-link { border-color: var(--lv-accent-border); color: var(--lv-accent-text); cursor: pointer; }
+.lv-relation-link:hover { background: var(--lv-accent-soft); }
+.lv-relation-link:active { background: var(--dsw-alias-interactive-bg-active); }
+.lv-event--self .lv-event-customer { color: var(--lv-text-2); }
 .lv-day-hour-line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--lv-divider); pointer-events: none; }
 .lv-day-event { position: absolute; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 28px; overflow: hidden; padding: var(--lv-space-1) var(--lv-space-2); border: 1px solid var(--lv-control-border); border-left: 3px solid var(--lv-accent); border-radius: var(--lv-radius-s); background: var(--lv-accent-soft); color: var(--lv-text); text-align: left; cursor: pointer; font-family: inherit; }
 .lv-day-event:active { background: var(--dsw-alias-interactive-bg-active); }
@@ -923,8 +951,8 @@ select.lv-input { appearance: auto; }
   .lv-page .lv-search-leaving { display: none; }
 }
 `;
-    const ZH = {"locale":"zh-TW","nav":"壽險工作台-apple-hig","skipToContent":"跳至主要內容","eyebrow":"壽險案件・每日工作台","title":"壽險工作台-apple-hig","subtitle":"Apple HIG 重構版：把案件進度、客戶資料與每日例行，收在同一張行事曆上。","demo":"Obsidian Vault","todayChip":"今天","refresh":"重新整理","refreshing":"整理中…","stats.open":"進行中案件","stats.openNote":"{total} 件案件・{closed} 件已結案","stats.overdue":"逾期未處理","stats.overdueNote":"有 {n} 件需要優先處理","stats.overdueNone":"目前沒有逾期案件","stats.today":"今日代辦","stats.todayUnit":"項未完成","stats.todayNote":"今日 {total} 項・已完成 {done} 項","stats.todayNone":"今天沒有排定例行","stats.next":"最近的期限","stats.nextNote":"{customer}・{next}","stats.nextNone":"目前沒有待追蹤的期限","stats.viewTodo":"查看今日代辦事項","calendar.more":"另有 {n} 件","calendar.openDay":"開啟 {date} 的當日行程","calendar.empty":"這個月沒有可顯示的資料。","legend.overdue":"逾期","legend.today":"今天","legend.upcoming":"待追蹤","cases.title":"案件","cases.empty":"還沒有案件","cases.emptyHint":"新增第一筆案件，開始追蹤下一步。","cases.goCustomers":"前往客戶頁","cases.noCustomersHint":"需要先建立客戶，才能新增案件。","cases.subtitle":"{open} 件進行中・{closed} 件已結案・依 Base 狀態順序，點開查看完整紀錄","case.next":"下一步","case.view":"查看紀錄","case.closedShort":"已結案，沒有待辦下一步","case.closedOn":"已於 {date} 結案","case.overdue":"逾期 {n} 天","case.today":"今天到期","case.upcoming":"{n} 天後到期","todo.eyebrow":"今日代辦事項","todo.titleToday":"今日代辦事項","todo.doneOf":"{done} / {total} 完成","todo.empty":"今天沒有排定例行","todo.emptyHint":"今天沒有例行任務，好好休息。","todo.allDone":"這天的例行全部完成了，辛苦了。","todo.hint":"點一下即可完成。例行任務會寫入當日 override 筆記並更新主筆記的 skipDates；取消時可能移除該 override。","dialog.eyebrow":"案件紀錄","dialog.close":"關閉視窗","dialog.nextLabel":"下一步","dialog.nextPlaceholder":"例如：追蹤要保書簽回","dialog.dateLabel":"日期","dialog.noteLabel":"本次進度（選填）","dialog.notePlaceholder":"記下剛剛發生的事、客戶回覆或要注意的地方","dialog.saving":"儲存中…","dialog.saved":"已儲存，行事曆已更新","dialog.errorRequired":"請填寫下一步與日期。","dialog.errorDate":"請選擇有效的日期。","dialog.error":"儲存失敗：{message}","dialog.closedTitle":"此案已結案","dialog.closedText":"這件案件已完成，沒有下一次時間點。過往紀錄仍完整保留在下方。","dialog.historyTitle":"進度紀錄","dialog.historyCount":"{n} 筆","dialog.historyEmpty":"還沒有進度紀錄。","dialog.detailsTitle":"基本資料","dialog.source":"資料來自 Obsidian Vault 的 Markdown 筆記；儲存後會寫回原檔。","dialog.viewCalendar":"查看行事曆","dialog.savedOffCalendar":"已儲存；此日期在目前顯示月份之外","dialog.noCalendarDate":"這個日期不在目前顯示的月份，儲存後仍會更新案件與最近期限，但不會出現在目前的月曆。","dialog.requiredAria":"必填","notice.taskFailed":"待辦更新失敗：{message}","notice.caseMissing":"找不到案件，請重新整理後再試。","notice.refreshFailed":"重新整理失敗：{message}","notice.refreshed":"已重新整理","notice.dismiss":"關閉通知","loading.title":"正在整理今天的工作台…","loading.hint":"讀取案件、待辦與行事曆","error.title":"無法載入工作台","error.hint":"請確認 DSH 外掛仍在執行，然後再試一次。","error.retry":"再試一次","error.unknown":"未知錯誤","footer.source":"資料來源：{vault}・個案與例行任務以 Obsidian 筆記為準","footer.local":"月曆與例行同步回 Markdown","page.calendar":"行事曆","page.cases":"案件","page.customers":"客戶","page.navAria":"工作台頁面","calendar.monthPrev":"上個月","calendar.monthNext":"下個月","calendar.thisMonth":"本月","calendar.monthLoading":"載入中…","calendar.daysCount":"{count} 天","dialog.discardTitle":"要放棄未儲存的變更嗎？","dialog.discardText":"你在這個表單裡的修改尚未儲存。","dialog.discardKeep":"繼續編輯","dialog.discardConfirm":"放棄變更","dialog.cancel":"取消","dialog.customerTitle":"客戶","dialog.noCustomer":"尚未建立這位客戶的筆記","case.viewCustomer":"查看客戶","cases.add":"新增案件","cases.createTitle":"新增案件","cases.createEyebrow":"案件紀錄","cases.customerLabel":"客戶","cases.create":"建立案件","cases.creating":"建立中…","cases.errorCustomer":"請選擇客戶。","cases.errorTitle":"請填寫案件標題。","cases.errorNext":"請填寫下一步。","cases.errorDate":"請選擇有效的日期。","cases.createHint":"建立後會寫入案件筆記與行事曆。","cases.error":"建立失敗：{message}","customers.title":"客戶","customers.subtitle":"{count} 位客戶・案件以姓名對應客戶","customers.add":"新增客戶","customers.empty":"還沒有客戶","customers.emptyHint":"新增第一位客戶，之後就能關聯案件。","customers.view":"查看客戶","customers.casesCount":"{n} 件案件","customers.noCases":"尚未有案件","customers.noOpenCases":"目前沒有進行中案件","customers.noContact":"尚未填寫聯絡方式","customers.createEyebrow":"客戶資料","customers.editEyebrow":"客戶資料","customers.createHint":"建立後會新增客戶筆記。","customers.editHint":"修改會直接寫回客戶筆記；改名時同步更新關聯案件。","customers.createTitle":"新增客戶","customers.nameLabel":"姓名","customers.phoneLabel":"電話","customers.emailLabel":"Email","customers.notesLabel":"備註","customers.notesPlaceholder":"記載客戶偏好、家庭成員或要注意的事","customers.save":"儲存客戶","customers.create":"建立客戶","customers.saving":"儲存中…","customers.errorRequired":"請填寫客戶姓名。","customers.error":"儲存失敗：{message}","customers.linkedTitle":"關聯案件","customers.linkedEmpty":"這位客戶目前沒有案件。","notice.monthFailed":"切換月份失敗：{message}","dialog.closeCaseTitle":"將此案件標記為已結案","dialog.closeCaseHint":"結案後會把狀態改成「已結案」、下一步改成「—」、移除 due，行事曆不再顯示這件案件；仍可查看歷史紀錄。","dialog.closeNoteLabel":"結案說明（選填）","dialog.closeNotePlaceholder":"例如：理賠金已入帳，通知客戶確認","dialog.closeCaseCancel":"先不結案","dialog.closeCaseConfirm":"確認結案","dialog.closing":"結案中…","dialog.closeCaseError":"結案失敗：{message}","notice.caseClosed":"案件已結案","dialog.allDay":"全天","dialog.startTime":"開始時間","dialog.endTime":"結束時間","dialog.errorTime":"結束時間必須晚於開始時間。","dialog.reopenCase":"重新開啟案件","dialog.reopenCaseTitle":"將此案件重新開啟","dialog.reopenCaseHint":"案件會變回進行中，今天會重新出現在行事曆上。","dialog.reopenCaseConfirmHint":"重新開啟後，狀態會設為第一個未結案狀態、下一步為「重新開啟案件」、到期日為今天。","dialog.reopenCaseConfirm":"確認重新開啟","dialog.reopening":"重新開啟中…","dialog.reopenError":"重新開啟失敗：{message}","notice.caseReopened":"案件已重新開啟","day.actionsAria":"當日行程操作","page.todos":"代辦事項","todos.title":"代辦事項","todos.subtitle":"{count} 個代辦事項・依分類整理","todos.add":"新增代辦事項","todos.empty":"還沒有代辦事項","todos.emptyHint":"新增第一個代辦事項，安排每日例行。","todos.everyDay":"每天","todos.everyDays":"每 {n} 天","todos.weeklyOn":"每週 {days}","todos.everyNWeeks":"每 {n} 週","todos.allDay":"全天","todos.fromDate":"{date} 起","todos.nameLabel":"名稱","todos.categoryLabel":"分類","todos.repeatLabel":"重複方式","todos.repeatDaily":"每天","todos.repeatWeekly":"每週指定星期","todos.intervalLabel":"重複間隔","todos.intervalDailyHint":"每幾天重複一次（1 = 每天）","todos.intervalWeeklyHint":"每幾週重複一次（1 = 每週）","todos.weekdaysLabel":"重複星期","todos.startDateLabel":"開始日期","todos.save":"儲存代辦事項","todos.create":"建立代辦事項","todos.saving":"儲存中…","todos.editEyebrow":"代辦事項設定","todos.createEyebrow":"代辦事項設定","todos.editHint":"修改後會直接寫回 Obsidian 的例行主筆記。","todos.createHint":"建立後會新增一個例行主筆記，行事曆與當日行程同步更新。","todos.createTitle":"新增代辦事項","todos.errorTitle":"請填寫代辦事項名稱。","todos.errorDays":"請至少選擇一個重複星期。","todos.errorStart":"請選擇有效的開始日期。","todos.errorInterval":"重複間隔必須是 1 到 365 的整數。","todos.error":"儲存失敗：{message}","day.prev":"前一天","day.next":"後一天","day.allDay":"全天","day.noAllDay":"沒有全天行程","calendar.todoItems":"項代辦事項","todos.uncategorized":"未分類","todos.categoryPlaceholder":"選擇或輸入分類","todos.repeatWeekday":"每個工作日","todos.everyWeekday":"每個工作日","todos.intervalWeekdayHint":"每個工作日重複（不套用間隔）","dialog.actionsAria":"案件操作","dialog.actionCompleted":"已完成","dialog.actionNext":"新增下一步","dialog.actionClose":"結案","case.noNext":"尚未安排下一步","dialog.actionEdit":"修改","dialog.editTitle":"修改本次活動","dialog.editHint":"修改行事曆上這次活動的內容；儲存後會更新這一次的行程。","dialog.editSave":"儲存修改","dialog.addTitle":"新增下一步","dialog.addHint":"為這個案件再新增一個預計事項或進度，不會修改目前的活動。","dialog.addSave":"新增下一步","case.closedStatus":"已結案","case.overdueStatus":"已過期","dialog.historyShowMore":"展開其餘 {n} 筆","dialog.historyCollapse":"收合","dialog.historyTopicLabel":"主題","dialog.historyNoteLabel":"備忘內容","dialog.historyTitleRequired":"請填寫主題。","cases.titleLabel":"標題","cases.titlePlaceholder":"輸入這次案件的標題","cases.eventNoteLabel":"這次行程的敘述（選填）","dialog.hourLabel":"時","dialog.minuteLabel":"分","dialog.editHistoryTitle":"修改這筆進度紀錄","dialog.editHistoryHint":"修改時間軸上這筆紀錄的內容；儲存後直接覆寫原本這一筆。","todos.repeatToggle":"重複","todos.repeatCountLabel":"重複次數","todos.repeatCountPlaceholder":"留空表示不限","todos.repeatCountHint":"重複幾次（選填，留空表示持續重複）","todos.noRepeat":"單次，不重複","todos.repeatTimes":"共 {n} 次","todos.errorRepeatCount":"重複次數必須是 1 到 999 的整數（留空表示不限）。","todos.repeatMonthly":"每月","todos.repeatYearly":"每年","todos.intervalMonthlyHint":"每隔幾個月重複（1 = 每個月）","todos.intervalYearlyHint":"每隔幾年重複（1 = 每年）","todos.everyMonth":"每個月","todos.everyMonths":"每 {n} 個月","todos.everyYear":"每年","todos.everyNYears":"每 {n} 年","setup.eyebrow":"首次設定","setup.title":"先選一個資料夾，開始你的壽險工作台。","setup.lead":"這個 Vault 是你自己的 Obsidian 資料夾，案件、客戶、例行代辦與每日行程都會存放在這裡。","setup.start":"選擇資料夾並建立 Vault","setup.foot":"路徑只會儲存在這台電腦，之後不必再選一次。","setup.step1Title":"選擇位置","setup.step1Text":"挑一個新的或空的資料夾","setup.step2Title":"建立 Vault","setup.step2Text":"自動建立案件、客戶、例行與每日資料夾","setup.step3Title":"空白開始","setup.step3Text":"不預載示範資料，第一眼就是乾淨的工作台","setup.visualTitle":"我的壽險 Vault","setup.visualCaption":"建立後的空白工作台","setup.pickerEyebrow":"選擇 Vault 資料夾","setup.pickerTitle":"這個 Vault 要放在哪裡？","setup.pickerLead":"請選擇新的或空的資料夾，我們會在這裡建立 Obsidian Vault 的資料夾結構。","setup.pathLabel":"資料夾路徑","setup.pathPlaceholder":"C:\\Users\\你的名字\\壽險行事曆Vault","setup.browse":"瀏覽資料夾","setup.browsing":"開啟選擇視窗…","setup.cancel":"返回","setup.create":"建立 Vault 並開始","setup.creating":"正在建立 Vault…","setup.pathRequired":"請先選擇或輸入資料夾路徑。","setup.note":"會建立 .obsidian、案件、客戶、例行、每日與範本資料夾；不會放入任何範例案件。","setup.treeCase":"案件","setup.treeCustomer":"客戶","setup.treeRoutine":"例行","setup.treeDaily":"每日","setup.previewPath":"建立位置","setup.previewPathEmpty":"尚未選擇資料夾","setup.errorNotEmpty":"這個資料夾不是空的，請選擇新的或空的資料夾。","setup.errorPathInvalid":"這個路徑不是資料夾，請重新選擇。","setup.errorPicker":"無法開啟資料夾選擇視窗，請直接輸入完整路徑。","setup.errorGeneric":"無法建立 Vault，請再試一次。","dialog.back":"返回","search.clear":"清除搜尋","cases.searchPlaceholder":"搜尋客戶、案件標題、案件編號或標籤","customers.searchPlaceholder":"搜尋姓名、電話、Email 或標籤","todos.searchPlaceholder":"搜尋代辦事項或分類","cases.searchEmpty":"找不到符合「{query}」的案件。","customers.searchEmpty":"找不到符合「{query}」的客戶。","todos.searchEmpty":"找不到符合「{query}」的代辦事項。","picker.addEvent":"新增行程","picker.title":"選擇要新增行程的案件","picker.hint":"選擇案件後，會直接開啟該案件的新增行程表單。","search.results":"找到 {n} 筆結果","todos.renameCategoryAria":"修改分類「{category}」","todos.renameCategoryLabel":"分類名稱","todos.errorCategory":"請填寫分類名稱。","todos.errorCategoryRename":"分類改名失敗：{message}","todos.categoryRenamed":"已將分類「{from}」改名為「{to}」","cases.customerPlaceholder":"輸入姓名搜尋客戶","cases.customerNoMatches":"找不到符合的客戶","customers.tierLabel":"客戶分類","customers.tierA":"A","customers.tierB":"B","customers.tierC":"C","customers.tierD":"D","todos.renameCategoryHold":"按住 0.5 秒修改分類「{category}」","cases.caseNumberLabel":"案件編號（選填）","cases.caseNumberPlaceholder":"例如 20261226-001","cases.caseNumberHint":"選填；留空表示尚未編號。","dialog.caseNumber":"案件編號","card.holdHint":"按住 0.5 秒或按右鍵開啟選項","customers.nextEvent":"下一個行程 {date}","customers.noNextEvent":"尚未安排下一個行程","customers.closedCase":"已結案","menu.aria":"卡片選項","menu.confirmEyebrow":"請確認","menu.edit":"修改","menu.delete":"刪除","menu.cancel":"取消","menu.confirmDelete":"刪除","menu.deleting":"刪除中…","menu.error":"操作失敗：{message}","menu.deleteCaseTitle":"刪除這個案件？","menu.deleteCaseText":"將刪除案件筆記與所有進度紀錄，無法復原。","menu.deleteCustomerTitle":"刪除這位客戶？","menu.deleteCustomerText":"將刪除客戶筆記；{n} 件關聯案件不會被刪除，但會失去客戶資料，無法復原。","cases.editTitle":"修改案件","cases.editEyebrow":"案件基本資訊","cases.editHint":"修改會直接寫回案件筆記；不改動行程與進度紀錄。","cases.save":"儲存案件","cases.saving":"儲存中…","cases.errorUpdate":"儲存失敗：{message}","notice.caseUpdated":"案件已更新","notice.caseDeleted":"案件已刪除","notice.customerDeleted":"客戶已刪除","menu.deleteRoutineTitle":"刪除這個代辦事項？","menu.deleteRoutineText":"將刪除這個代辦事項與所有已對應的單日完成紀錄，無法復原。","notice.routineDeleted":"代辦事項已刪除","view.list":"清單","view.listAria":"切換為清單顯示","view.cards":"卡片","view.cardsAria":"切換為卡片顯示","tags.label":"標籤","tags.placeholder":"選擇現有標籤或輸入新標籤","tags.hint":"點一下欄位會列出既有標籤；也可直接輸入新標籤，儲存後即成為選項。既有標籤可按垃圾桶或 Delete 刪除（會先確認）。","tags.create":"建立新標籤「{tag}」","tags.createHint":"輸入的名稱會存成新標籤","tags.listAria":"既有標籤","tags.empty":"還沒有標籤，直接輸入即可新增","customers.viewEyebrow":"客戶資料","customers.viewHint":"檢視客戶資訊、拜訪紀錄與關聯案件；要修改請長按客戶卡片或清單列，選「修改」。","customers.addVisit":"新增拜訪紀錄","customers.infoTitle":"基本資料","customers.visitsTitle":"拜訪紀錄","customers.visitsEmpty":"還沒有拜訪紀錄。","customers.visitEyebrow":"拜訪紀錄","customers.visitCreateTitle":"新增拜訪紀錄","customers.visitCreateDesc":"客戶：{name}。記錄這次拜訪的日期、主題與重點。","customers.visitTitleLabel":"拜訪主題","customers.visitTitlePlaceholder":"例如：首次拜訪、電話追蹤","customers.visitNoteLabel":"拜訪重點","customers.visitNotePlaceholder":"每行一點，會存成一行文字（例如：說明需求、下次帶建議書）","customers.visitNoteHint":"每行會保存為一行文字；可留空。","customers.visitErrorDate":"請選擇有效的拜訪日期。","customers.visitErrorTitle":"請填寫拜訪主題。","customers.visitError":"無法儲存拜訪紀錄：{message}","customers.visitSaving":"儲存中…","customers.visitSave":"新增拜訪紀錄","customers.visitSourceNote":"拜訪紀錄會寫入客戶筆記的「拜訪紀錄」段，格式與案件進度紀錄相同。","notice.visitAdded":"已新增拜訪紀錄","notice.visitMissing":"找不到客戶，無法新增拜訪紀錄。","tags.multiHint":"可選多個標籤；已選的會顯示在最上方，點選項可加入或移除，也可直接輸入新標籤。既有標籤可按垃圾桶或 Delete 刪除（會先確認）。","tags.multiPlaceholder":"搜尋或輸入新標籤","tags.remove":"移除標籤「{tag}」","filter.label":"標籤篩選","filter.all":"全部標籤","filter.buttonAria":"依標籤篩選：{summary}","filter.noTags":"還沒有標籤可篩選","filter.multiHint":"可多選；符合任一已選標籤；垃圾桶可刪除標籤（會先確認）","filter.singleHint":"單選；垃圾桶可刪除標籤（會先確認）","filter.empty":"沒有符合所選標籤的項目","filter.emptyHint":"調整或清除標籤篩選後再試。","filter.results":"符合標籤篩選：{n} 筆","customers.visitEditTitle":"修改拜訪紀錄","customers.visitEditDesc":"客戶：{name}。修改這次拜訪的日期、主題與重點。","customers.visitUpdate":"儲存變更","customers.visitNotFound":"找不到這筆拜訪紀錄，請重新整理後再試。","customers.confirmDeleteVisit":"確定刪除這筆拜訪紀錄？","customers.visitDeleteError":"無法刪除拜訪紀錄：{message}","notice.visitUpdated":"已更新拜訪紀錄","notice.visitDeleted":"已刪除拜訪紀錄","dialog.confirmDeleteRecord":"確定刪除這筆進度紀錄？","dialog.deleteError":"刪除失敗：{message}","tags.deleteAction":"刪除標籤「{tag}」","tags.deleteTitle":"刪除標籤「{tag}」？","tags.deleteDesc":"會從所有案件與客戶移除這個標籤；案件與客戶本身不會被刪除。","tags.notFound":"找不到使用這個標籤的案件或客戶，請重新整理後再試。","notice.tagDeleted":"已刪除標籤「{tag}」"};
-    const EN = {"locale":"en-US","nav":"Life vault Apple HIG","skipToContent":"Skip to main content","eyebrow":"Life insurance · daily workspace","title":"Life vault Apple HIG","subtitle":"Apple HIG refit: keep cases, customers and daily routines together on one calendar.","demo":"Obsidian Vault","todayChip":"Today","refresh":"Refresh","refreshing":"Refreshing…","stats.open":"Open cases","stats.openNote":"{total} cases · {closed} closed","stats.overdue":"Overdue","stats.overdueNote":"{n} need attention first","stats.overdueNone":"No overdue cases right now","stats.today":"Today’s to-dos","stats.todayUnit":"left","stats.todayNote":"{total} today · {done} done","stats.todayNone":"No routines scheduled for today","stats.next":"Nearest deadline","stats.nextNote":"{customer} · {next}","stats.nextNone":"No upcoming deadline","stats.viewTodo":"View today’s to-dos","calendar.more":"+{n} more","calendar.openDay":"Open agenda for {date}","calendar.empty":"Nothing to show for this month.","legend.overdue":"Overdue","legend.today":"Today","legend.upcoming":"Upcoming","cases.title":"Cases","cases.empty":"No cases yet","cases.emptyHint":"Add your first case to start tracking next steps.","cases.goCustomers":"Go to Customers","cases.noCustomersHint":"Create a customer before adding a case.","cases.subtitle":"{open} open · {closed} closed · Ordered by Base status; open a case for its full history","case.next":"Next step","case.view":"View history","case.closedShort":"Closed — no next step","case.closedOn":"Closed on {date}","case.overdue":"{n} days overdue","case.today":"Due today","case.upcoming":"Due in {n} days","todo.eyebrow":"Today’s to-do list","todo.titleToday":"Today’s to-dos","todo.doneOf":"{done} / {total} done","todo.empty":"No routines scheduled for today","todo.emptyHint":"No routines today. Enjoy the break.","todo.allDone":"All routines for this day are done. Nice work.","todo.hint":"Click to complete. Routine tasks write a per-day override note and update the master's skipDates; unchecking may remove that override.","dialog.eyebrow":"Case record","dialog.close":"Close window","dialog.nextLabel":"Next step","dialog.nextPlaceholder":"e.g. Follow up on the signed application","dialog.dateLabel":"Date","dialog.noteLabel":"Progress note (optional)","dialog.notePlaceholder":"What just happened, what the client said, or anything to remember","dialog.saving":"Saving…","dialog.saved":"Saved — the calendar is updated","dialog.errorRequired":"Enter a next step and a date.","dialog.errorDate":"Choose a valid date.","dialog.error":"Could not save: {message}","dialog.closedTitle":"This case is closed","dialog.closedText":"This case is complete and has no next date. Its history stays below.","dialog.historyTitle":"Progress history","dialog.historyCount":"{n} entries","dialog.historyEmpty":"No progress entries yet.","dialog.detailsTitle":"Case details","dialog.source":"Stored as Markdown notes in the Obsidian vault; saving writes back to the original files.","dialog.viewCalendar":"View calendar","dialog.savedOffCalendar":"Saved — this date is outside the displayed month","dialog.noCalendarDate":"This date is outside the displayed month. Saving updates the case and nearest deadline, but no event appears in the current month.","dialog.requiredAria":"required","notice.taskFailed":"Could not update the to-do: {message}","notice.caseMissing":"Case not found. Refresh and try again.","notice.refreshFailed":"Could not refresh: {message}","notice.refreshed":"Refreshed","notice.dismiss":"Dismiss notification","loading.title":"Getting your workspace ready…","loading.hint":"Loading cases, to-dos and the calendar","error.title":"Could not load the workspace","error.hint":"Check that the DSH plugin is still running, then try again.","error.retry":"Try again","error.unknown":"Unknown error","footer.source":"Source: {vault} · Cases and routines follow the Obsidian notes","footer.local":"Month calendar and routines sync back to Markdown","page.calendar":"Calendar","page.cases":"Cases","page.customers":"Customers","page.navAria":"Workbench pages","calendar.monthPrev":"Previous month","calendar.monthNext":"Next month","calendar.thisMonth":"This month","calendar.monthLoading":"Loading…","calendar.daysCount":"{count} days","dialog.discardTitle":"Discard unsaved changes?","dialog.discardText":"Your edits in this form have not been saved.","dialog.discardKeep":"Keep editing","dialog.discardConfirm":"Discard changes","dialog.cancel":"Cancel","dialog.customerTitle":"Customer","dialog.noCustomer":"No customer note for this case","case.viewCustomer":"View customer","cases.add":"New case","cases.createTitle":"New case","cases.createEyebrow":"Case record","cases.customerLabel":"Customer","cases.create":"Create case","cases.creating":"Creating…","cases.errorCustomer":"Choose a customer.","cases.errorTitle":"Enter a case title.","cases.errorNext":"Enter the next step.","cases.errorDate":"Choose a valid date.","cases.createHint":"Creates a case note and adds it to the calendar.","cases.error":"Could not create: {message}","customers.title":"Customers","customers.subtitle":"{count} customers · cases link to customers by name","customers.add":"New customer","customers.empty":"No customers yet","customers.emptyHint":"Add your first customer to link cases.","customers.view":"View customer","customers.casesCount":"{n} cases","customers.noCases":"No cases yet","customers.noOpenCases":"No open cases","customers.noContact":"No contact info","customers.createEyebrow":"Customer record","customers.editEyebrow":"Customer record","customers.createHint":"Creates a customer note.","customers.editHint":"Saves to the customer note; renaming updates linked cases.","customers.createTitle":"New customer","customers.nameLabel":"Name","customers.phoneLabel":"Phone","customers.emailLabel":"Email","customers.notesLabel":"Notes","customers.notesPlaceholder":"Preferences, family, or things to remember","customers.save":"Save customer","customers.create":"Create customer","customers.saving":"Saving…","customers.errorRequired":"Enter a customer name.","customers.error":"Could not save: {message}","customers.linkedTitle":"Linked cases","customers.linkedEmpty":"No cases linked to this customer yet.","notice.monthFailed":"Could not load month: {message}","dialog.closeCaseTitle":"Mark this case as closed","dialog.closeCaseHint":"Closing sets the status to closed, sets the next step to —, removes due, and hides the case from the calendar. History stays available.","dialog.closeNoteLabel":"Closing note (optional)","dialog.closeNotePlaceholder":"e.g. Claim paid; customer confirmed receipt","dialog.closeCaseCancel":"Not yet","dialog.closeCaseConfirm":"Confirm close","dialog.closing":"Closing…","dialog.closeCaseError":"Could not close: {message}","notice.caseClosed":"Case closed","dialog.allDay":"All day","dialog.startTime":"Start time","dialog.endTime":"End time","dialog.errorTime":"End time must be later than start time.","dialog.reopenCase":"Reopen case","dialog.reopenCaseTitle":"Reopen this case","dialog.reopenCaseHint":"The case becomes active again and returns to today’s calendar.","dialog.reopenCaseConfirmHint":"Reopening sets the first open status, the next step to “Reopen case”, and due to today.","dialog.reopenCaseConfirm":"Confirm reopen","dialog.reopening":"Reopening…","dialog.reopenError":"Could not reopen: {message}","notice.caseReopened":"Case reopened","day.actionsAria":"Day agenda actions","page.todos":"To-dos","todos.title":"To-dos","todos.subtitle":"{count} to-dos · grouped by category","todos.add":"New to-do","todos.empty":"No to-dos yet","todos.emptyHint":"Add your first to-do to plan your routines.","todos.everyDay":"Every day","todos.everyDays":"Every {n} days","todos.weeklyOn":"Every week on {days}","todos.everyNWeeks":"every {n} weeks","todos.allDay":"All day","todos.fromDate":"From {date}","todos.nameLabel":"Name","todos.categoryLabel":"Category","todos.repeatLabel":"Repeat","todos.repeatDaily":"Daily","todos.repeatWeekly":"Weekly on selected days","todos.intervalLabel":"Repeat interval","todos.intervalDailyHint":"Every N days (1 = daily)","todos.intervalWeeklyHint":"Every N weeks (1 = weekly)","todos.weekdaysLabel":"Repeat on","todos.startDateLabel":"Start date","todos.save":"Save to-do","todos.create":"Create to-do","todos.saving":"Saving…","todos.editEyebrow":"To-do settings","todos.createEyebrow":"To-do settings","todos.editHint":"Saving writes back to the routine note in Obsidian.","todos.createHint":"Creates a new routine note and updates the calendar and day agenda.","todos.createTitle":"New to-do","todos.errorTitle":"Enter a to-do name.","todos.errorDays":"Select at least one weekday.","todos.errorStart":"Choose a valid start date.","todos.errorInterval":"Repeat interval must be a whole number from 1 to 365.","todos.error":"Could not save: {message}","day.prev":"Previous day","day.next":"Next day","day.allDay":"All day","day.noAllDay":"No all-day events","calendar.todoItems":"to-dos","todos.uncategorized":"Uncategorized","todos.categoryPlaceholder":"Choose or type a category","todos.repeatWeekday":"Every weekday","todos.everyWeekday":"Every weekday","todos.intervalWeekdayHint":"Repeats every weekday (interval not applied)","dialog.actionsAria":"Case actions","dialog.actionCompleted":"Completed","dialog.actionNext":"Add next step","dialog.actionClose":"Close case","case.noNext":"No next step scheduled","dialog.actionEdit":"Edit","dialog.editTitle":"Edit this activity","dialog.editHint":"Update the content of this calendar occurrence; saving updates this event only.","dialog.editSave":"Save changes","dialog.addTitle":"Add next step","dialog.addHint":"Add another planned item or progress note to this case without changing the current activity.","dialog.addSave":"Add next step","case.closedStatus":"Closed","case.overdueStatus":"Overdue","dialog.historyShowMore":"Show {n} more entries","dialog.historyCollapse":"Collapse","dialog.historyTopicLabel":"Title","dialog.historyNoteLabel":"Notes","dialog.historyTitleRequired":"Enter a title.","cases.titleLabel":"Title","cases.titlePlaceholder":"Enter a title for this case","cases.eventNoteLabel":"Activity notes (optional)","dialog.hourLabel":"Hour","dialog.minuteLabel":"Minute","dialog.editHistoryTitle":"Edit this progress record","dialog.editHistoryHint":"Edit this timeline record; saving overwrites this entry in place.","todos.repeatToggle":"Repeat","todos.repeatCountLabel":"Repeat count","todos.repeatCountPlaceholder":"Leave empty for unlimited","todos.repeatCountHint":"How many times to repeat (optional; leave empty for unlimited)","todos.noRepeat":"One time only","todos.repeatTimes":"{n} times total","todos.errorRepeatCount":"Repeat count must be a whole number from 1 to 999 (leave empty for unlimited).","todos.repeatMonthly":"Monthly","todos.repeatYearly":"Yearly","todos.intervalMonthlyHint":"Repeat every N months (1 = monthly)","todos.intervalYearlyHint":"Repeat every N years (1 = yearly)","todos.everyMonth":"Every month","todos.everyMonths":"Every {n} months","todos.everyYear":"Every year","todos.everyNYears":"Every {n} years","setup.eyebrow":"First-time setup","setup.title":"Pick a folder to start your insurance workbench.","setup.lead":"This Vault is your own Obsidian folder for cases, customers, routines and daily schedules.","setup.start":"Choose a folder and create Vault","setup.foot":"The path stays on this computer; you only choose it once.","setup.step1Title":"Choose a location","setup.step1Text":"Pick a new or empty folder","setup.step2Title":"Create the Vault","setup.step2Text":"Cases, customers, routines and daily folders are created automatically","setup.step3Title":"Start blank","setup.step3Text":"No sample data, so your first view is a clean workbench","setup.visualTitle":"My insurance Vault","setup.visualCaption":"Blank workbench after setup","setup.pickerEyebrow":"Choose Vault folder","setup.pickerTitle":"Where should this Vault live?","setup.pickerLead":"Choose a new or empty folder. We will create the Obsidian Vault folder structure there.","setup.pathLabel":"Folder path","setup.pathPlaceholder":"C:\\Users\\YourName\\InsuranceVault","setup.browse":"Browse folders","setup.browsing":"Opening folder picker…","setup.cancel":"Back","setup.create":"Create Vault and start","setup.creating":"Creating Vault…","setup.pathRequired":"Choose or type a folder path first.","setup.note":"Creates .obsidian, cases, customers, routines, daily and template folders; no sample cases are added.","setup.treeCase":"Cases","setup.treeCustomer":"Customers","setup.treeRoutine":"Routines","setup.treeDaily":"Daily","setup.previewPath":"Location","setup.previewPathEmpty":"No folder selected yet","setup.errorNotEmpty":"This folder is not empty. Choose a new or empty folder.","setup.errorPathInvalid":"This path is not a folder. Choose another location.","setup.errorPicker":"Could not open the folder picker. Type the full path instead.","setup.errorGeneric":"Could not create the Vault. Please try again.","dialog.back":"Back","search.clear":"Clear search","cases.searchPlaceholder":"Search customer, case title, case number or tag","customers.searchPlaceholder":"Search name, phone, email or tag","todos.searchPlaceholder":"Search todo or category","cases.searchEmpty":"No cases match “{query}”.","customers.searchEmpty":"No customers match “{query}”.","todos.searchEmpty":"No todos match “{query}”.","picker.addEvent":"Add event","picker.title":"Choose a case to add an event","picker.hint":"Selecting a case opens its add-event form.","search.results":"{n} results","todos.renameCategoryAria":"Rename category “{category}”","todos.renameCategoryLabel":"Category name","todos.errorCategory":"Enter a category name.","todos.errorCategoryRename":"Could not rename category: {message}","todos.categoryRenamed":"Renamed category “{from}” to “{to}”","cases.customerPlaceholder":"Type a name to search customers","cases.customerNoMatches":"No matching customers","customers.tierLabel":"Customer tier","customers.tierA":"A","customers.tierB":"B","customers.tierC":"C","customers.tierD":"D","todos.renameCategoryHold":"Hold for 0.5 seconds to rename category “{category}”","cases.caseNumberLabel":"Case number (optional)","cases.caseNumberPlaceholder":"e.g. 20261226-001","cases.caseNumberHint":"Optional; leave blank if not numbered yet.","dialog.caseNumber":"Case number","card.holdHint":"Hold 0.5 seconds or right-click for options","customers.nextEvent":"Next event {date}","customers.noNextEvent":"No upcoming event scheduled","customers.closedCase":"Closed","menu.aria":"Card options","menu.confirmEyebrow":"Confirm","menu.edit":"Edit","menu.delete":"Delete","menu.cancel":"Cancel","menu.confirmDelete":"Delete","menu.deleting":"Deleting…","menu.error":"Could not complete: {message}","menu.deleteCaseTitle":"Delete this case?","menu.deleteCaseText":"This deletes the case note and all progress history. This cannot be undone.","menu.deleteCustomerTitle":"Delete this customer?","menu.deleteCustomerText":"This deletes the customer note. {n} linked cases stay, but lose their customer details. This cannot be undone.","cases.editTitle":"Edit case","cases.editEyebrow":"Case details","cases.editHint":"Saving writes to the case note; events and history stay unchanged.","cases.save":"Save case","cases.saving":"Saving…","cases.errorUpdate":"Could not save: {message}","notice.caseUpdated":"Case updated","notice.caseDeleted":"Case deleted","notice.customerDeleted":"Customer deleted","menu.deleteRoutineTitle":"Delete this to-do?","menu.deleteRoutineText":"This deletes the to-do and all linked single-day completion notes. This cannot be undone.","notice.routineDeleted":"To-do deleted","view.list":"List","view.listAria":"Switch to list view","view.cards":"Cards","view.cardsAria":"Switch to card view","tags.label":"Tag","tags.placeholder":"Choose a tag or type a new one","tags.hint":"Click the field to list existing tags; type a new tag to add it on save. Use the trash button or Delete to remove an existing tag (with confirmation).","tags.create":"Create tag “{tag}”","tags.createHint":"Your text will be saved as a new tag","tags.listAria":"Existing tags","tags.empty":"No tags yet — type to add one","customers.viewEyebrow":"Customer record","customers.viewHint":"Review customer details, visit records and linked cases. To edit, long-press the customer card or list row and choose Edit.","customers.addVisit":"Add visit record","customers.infoTitle":"Details","customers.visitsTitle":"Visit records","customers.visitsEmpty":"No visit records yet.","customers.visitEyebrow":"Visit record","customers.visitCreateTitle":"Add visit record","customers.visitCreateDesc":"Customer: {name}. Record the date, topic and key points.","customers.visitTitleLabel":"Visit topic","customers.visitTitlePlaceholder":"e.g. First visit, follow-up call","customers.visitNoteLabel":"Visit notes","customers.visitNotePlaceholder":"One point per line; each line is saved as plain text (e.g. needs, next materials)","customers.visitNoteHint":"Each line is saved as one line of text; optional.","customers.visitErrorDate":"Choose a valid visit date.","customers.visitErrorTitle":"Enter a visit topic.","customers.visitError":"Could not save visit record: {message}","customers.visitSaving":"Saving…","customers.visitSave":"Add visit record","customers.visitSourceNote":"Visit records are saved under “Visit records” in the customer note, in the same format as case progress records.","notice.visitAdded":"Visit record added","notice.visitMissing":"Customer not found; the visit record was not added.","tags.multiHint":"Pick multiple tags; selected tags appear at the top. Click to add or remove, or type a new tag. Use the trash button or Delete to remove an existing tag (with confirmation).","tags.multiPlaceholder":"Search or type a new tag","tags.remove":"Remove tag “{tag}”","filter.label":"Filter by tag","filter.all":"All tags","filter.buttonAria":"Filter by tag: {summary}","filter.noTags":"No tags to filter yet","filter.multiHint":"Multi-select; matches any selected tag; trash deletes a tag (with confirmation)","filter.singleHint":"Single-select; trash deletes a tag (with confirmation)","filter.empty":"No items match the selected tags","filter.emptyHint":"Adjust or clear the tag filter and try again.","filter.results":"Tag filter matches: {n}","customers.visitEditTitle":"Edit visit record","customers.visitEditDesc":"Customer: {name}. Edit this visit date, topic and key points.","customers.visitUpdate":"Save changes","customers.visitNotFound":"Visit record not found. Refresh and try again.","customers.confirmDeleteVisit":"Delete this visit record?","customers.visitDeleteError":"Could not delete visit record: {message}","notice.visitUpdated":"Visit record updated","notice.visitDeleted":"Visit record deleted","dialog.confirmDeleteRecord":"Delete this progress record?","dialog.deleteError":"Delete failed: {message}","tags.deleteAction":"Delete tag “{tag}”","tags.deleteTitle":"Delete tag “{tag}”?","tags.deleteDesc":"This removes the tag from all cases and customers; the cases and customers themselves are not deleted.","tags.notFound":"No case or customer uses this tag. Refresh and try again.","notice.tagDeleted":"Deleted tag “{tag}”"};
+    const ZH = {"locale":"zh-TW","nav":"壽險工作台-apple-hig","skipToContent":"跳至主要內容","eyebrow":"壽險案件・每日工作台","title":"壽險工作台-apple-hig","subtitle":"Apple HIG 重構版：把案件進度、客戶資料與每日例行，收在同一張行事曆上。","demo":"Obsidian Vault","todayChip":"今天","refresh":"重新整理","refreshing":"整理中…","stats.open":"進行中案件","stats.openNote":"{total} 件案件・{closed} 件已結案","stats.overdue":"逾期未處理","stats.overdueNote":"有 {n} 件需要優先處理","stats.overdueNone":"目前沒有逾期案件","stats.today":"今日代辦","stats.todayUnit":"項未完成","stats.todayNote":"今日 {total} 項・已完成 {done} 項","stats.todayNone":"今天沒有排定例行","stats.next":"最近的期限","stats.nextNote":"{customer}・{next}","stats.nextNone":"目前沒有待追蹤的期限","stats.viewTodo":"查看今日代辦事項","calendar.more":"另有 {n} 件","calendar.openDay":"開啟 {date} 的當日行程","calendar.empty":"這個月沒有可顯示的資料。","legend.overdue":"逾期","legend.today":"今天","legend.upcoming":"待追蹤","cases.title":"案件","cases.empty":"還沒有案件","cases.emptyHint":"新增第一筆案件，開始追蹤下一步。","cases.goCustomers":"前往客戶頁","cases.noCustomersHint":"需要先建立客戶，才能新增案件。","cases.subtitle":"{open} 件進行中・{closed} 件已結案・依 Base 狀態順序，點開查看完整紀錄","case.next":"下一步","case.view":"查看紀錄","case.closedShort":"已結案，沒有待辦下一步","case.closedOn":"已於 {date} 結案","case.overdue":"逾期 {n} 天","case.today":"今天到期","case.upcoming":"{n} 天後到期","todo.eyebrow":"今日代辦事項","todo.titleToday":"今日代辦事項","todo.doneOf":"{done} / {total} 完成","todo.empty":"今天沒有排定例行","todo.emptyHint":"今天沒有例行任務，好好休息。","todo.allDone":"這天的例行全部完成了，辛苦了。","todo.hint":"點一下即可完成。例行任務會寫入當日 override 筆記並更新主筆記的 skipDates；取消時可能移除該 override。","dialog.eyebrow":"案件紀錄","dialog.close":"關閉視窗","dialog.nextLabel":"下一步","dialog.nextPlaceholder":"例如：追蹤要保書簽回","dialog.dateLabel":"日期","dialog.noteLabel":"本次進度（選填）","dialog.notePlaceholder":"記下剛剛發生的事、客戶回覆或要注意的地方","dialog.saving":"儲存中…","dialog.saved":"已儲存，行事曆已更新","dialog.errorRequired":"請填寫下一步與日期。","dialog.errorDate":"請選擇有效的日期。","dialog.error":"儲存失敗：{message}","dialog.closedTitle":"此案已結案","dialog.closedText":"這件案件已完成，沒有下一次時間點。過往紀錄仍完整保留在下方。","dialog.historyTitle":"進度紀錄","dialog.historyCount":"{n} 筆","dialog.historyEmpty":"還沒有進度紀錄。","dialog.detailsTitle":"基本資料","dialog.source":"資料來自 Obsidian Vault 的 Markdown 筆記；儲存後會寫回原檔。","dialog.viewCalendar":"查看行事曆","dialog.savedOffCalendar":"已儲存；此日期在目前顯示月份之外","dialog.noCalendarDate":"這個日期不在目前顯示的月份，儲存後仍會更新案件與最近期限，但不會出現在目前的月曆。","dialog.requiredAria":"必填","notice.taskFailed":"待辦更新失敗：{message}","notice.caseMissing":"找不到案件，請重新整理後再試。","notice.refreshFailed":"重新整理失敗：{message}","notice.refreshed":"已重新整理","notice.dismiss":"關閉通知","loading.title":"正在整理今天的工作台…","loading.hint":"讀取案件、待辦與行事曆","error.title":"無法載入工作台","error.hint":"請確認 DSH 外掛仍在執行，然後再試一次。","error.retry":"再試一次","error.unknown":"未知錯誤","footer.source":"資料來源：{vault}・個案與例行任務以 Obsidian 筆記為準","footer.local":"月曆與例行同步回 Markdown","page.calendar":"行事曆","page.cases":"案件","page.customers":"客戶","page.navAria":"工作台頁面","calendar.monthPrev":"上個月","calendar.monthNext":"下個月","calendar.thisMonth":"本月","calendar.monthLoading":"載入中…","calendar.daysCount":"{count} 天","dialog.discardTitle":"要放棄未儲存的變更嗎？","dialog.discardText":"你在這個表單裡的修改尚未儲存。","dialog.discardKeep":"繼續編輯","dialog.discardConfirm":"放棄變更","dialog.cancel":"取消","dialog.customerTitle":"客戶","dialog.noCustomer":"尚未建立這位客戶的筆記","case.viewCustomer":"查看客戶","cases.add":"新增案件","cases.createTitle":"新增案件","cases.createEyebrow":"案件紀錄","cases.customerLabel":"客戶","cases.create":"建立案件","cases.creating":"建立中…","cases.errorCustomer":"請選擇客戶。","cases.errorTitle":"請填寫案件標題。","cases.errorNext":"請填寫下一步。","cases.errorDate":"請選擇有效的日期。","cases.createHint":"建立後會寫入案件筆記與行事曆。","cases.error":"建立失敗：{message}","customers.title":"客戶","customers.subtitle":"{count} 位客戶・案件以姓名對應客戶","customers.add":"新增客戶","customers.empty":"還沒有客戶","customers.emptyHint":"新增第一位客戶，之後就能關聯案件。","customers.view":"查看客戶","customers.casesCount":"{n} 件案件","customers.noCases":"尚未有案件","customers.noOpenCases":"目前沒有進行中案件","customers.noContact":"尚未填寫聯絡方式","customers.createEyebrow":"客戶資料","customers.editEyebrow":"客戶資料","customers.createHint":"建立後會新增客戶筆記。","customers.editHint":"修改會直接寫回客戶筆記；改名時同步更新關聯案件。","customers.createTitle":"新增客戶","customers.nameLabel":"姓名","customers.phoneLabel":"電話","customers.emailLabel":"Email","customers.notesLabel":"備註","customers.notesPlaceholder":"記載客戶偏好、家庭成員或要注意的事","customers.save":"儲存客戶","customers.create":"建立客戶","customers.saving":"儲存中…","customers.errorRequired":"請填寫客戶姓名。","customers.error":"儲存失敗：{message}","customers.linkedTitle":"關聯案件","customers.linkedEmpty":"這位客戶目前沒有案件。","notice.monthFailed":"切換月份失敗：{message}","dialog.closeCaseTitle":"將此案件標記為已結案","dialog.closeCaseHint":"結案後會把狀態改成「已結案」、下一步改成「—」、移除 due，行事曆不再顯示這件案件；仍可查看歷史紀錄。","dialog.closeNoteLabel":"結案說明（選填）","dialog.closeNotePlaceholder":"例如：理賠金已入帳，通知客戶確認","dialog.closeCaseCancel":"先不結案","dialog.closeCaseConfirm":"確認結案","dialog.closing":"結案中…","dialog.closeCaseError":"結案失敗：{message}","notice.caseClosed":"案件已結案","dialog.allDay":"全天","dialog.startTime":"開始時間","dialog.endTime":"結束時間","dialog.errorTime":"結束時間必須晚於開始時間。","dialog.reopenCase":"重新開啟案件","dialog.reopenCaseTitle":"將此案件重新開啟","dialog.reopenCaseHint":"案件會變回進行中，今天會重新出現在行事曆上。","dialog.reopenCaseConfirmHint":"重新開啟後，狀態會設為第一個未結案狀態、下一步為「重新開啟案件」、到期日為今天。","dialog.reopenCaseConfirm":"確認重新開啟","dialog.reopening":"重新開啟中…","dialog.reopenError":"重新開啟失敗：{message}","notice.caseReopened":"案件已重新開啟","day.actionsAria":"當日行程操作","page.todos":"代辦事項","todos.title":"代辦事項","todos.subtitle":"{count} 個代辦事項・依分類整理","todos.add":"新增代辦事項","todos.empty":"還沒有代辦事項","todos.emptyHint":"新增第一個代辦事項，安排每日例行。","todos.everyDay":"每天","todos.everyDays":"每 {n} 天","todos.weeklyOn":"每週 {days}","todos.everyNWeeks":"每 {n} 週","todos.allDay":"全天","todos.fromDate":"{date} 起","todos.nameLabel":"名稱","todos.categoryLabel":"分類","todos.repeatLabel":"重複方式","todos.repeatDaily":"每天","todos.repeatWeekly":"每週指定星期","todos.intervalLabel":"重複間隔","todos.intervalDailyHint":"每幾天重複一次（1 = 每天）","todos.intervalWeeklyHint":"每幾週重複一次（1 = 每週）","todos.weekdaysLabel":"重複星期","todos.startDateLabel":"開始日期","todos.save":"儲存代辦事項","todos.create":"建立代辦事項","todos.saving":"儲存中…","todos.editEyebrow":"代辦事項設定","todos.createEyebrow":"代辦事項設定","todos.editHint":"修改後會直接寫回 Obsidian 的例行主筆記。","todos.createHint":"建立後會新增一個例行主筆記，行事曆與當日行程同步更新。","todos.createTitle":"新增代辦事項","todos.errorTitle":"請填寫代辦事項名稱。","todos.errorDays":"請至少選擇一個重複星期。","todos.errorStart":"請選擇有效的開始日期。","todos.errorInterval":"重複間隔必須是 1 到 365 的整數。","todos.error":"儲存失敗：{message}","day.prev":"前一天","day.next":"後一天","day.allDay":"全天","day.noAllDay":"沒有全天行程","calendar.todoItems":"項代辦事項","todos.uncategorized":"未分類","todos.categoryPlaceholder":"選擇或輸入分類","todos.repeatWeekday":"每個工作日","todos.everyWeekday":"每個工作日","todos.intervalWeekdayHint":"每個工作日重複（不套用間隔）","dialog.actionsAria":"案件操作","dialog.actionCompleted":"已完成","dialog.actionNext":"新增下一步","dialog.actionClose":"結案","case.noNext":"尚未安排下一步","dialog.actionEdit":"修改","dialog.editTitle":"修改本次活動","dialog.editHint":"修改行事曆上這次活動的內容；儲存後會更新這一次的行程。","dialog.editSave":"儲存修改","dialog.addTitle":"新增下一步","dialog.addHint":"為這個案件再新增一個預計事項或進度，不會修改目前的活動。","dialog.addSave":"新增下一步","case.closedStatus":"已結案","case.overdueStatus":"已過期","dialog.historyShowMore":"展開其餘 {n} 筆","dialog.historyCollapse":"收合","dialog.historyTopicLabel":"主題","dialog.historyNoteLabel":"備忘內容","dialog.historyTitleRequired":"請填寫主題。","cases.titleLabel":"標題","cases.titlePlaceholder":"輸入這次案件的標題","cases.eventNoteLabel":"這次行程的敘述（選填）","dialog.hourLabel":"時","dialog.minuteLabel":"分","dialog.editHistoryTitle":"修改這筆進度紀錄","dialog.editHistoryHint":"修改時間軸上這筆紀錄的內容；儲存後直接覆寫原本這一筆。","todos.repeatToggle":"重複","todos.repeatCountLabel":"重複次數","todos.repeatCountPlaceholder":"留空表示不限","todos.repeatCountHint":"重複幾次（選填，留空表示持續重複）","todos.noRepeat":"單次，不重複","todos.repeatTimes":"共 {n} 次","todos.errorRepeatCount":"重複次數必須是 1 到 999 的整數（留空表示不限）。","todos.repeatMonthly":"每月","todos.repeatYearly":"每年","todos.intervalMonthlyHint":"每隔幾個月重複（1 = 每個月）","todos.intervalYearlyHint":"每隔幾年重複（1 = 每年）","todos.everyMonth":"每個月","todos.everyMonths":"每 {n} 個月","todos.everyYear":"每年","todos.everyNYears":"每 {n} 年","setup.eyebrow":"首次設定","setup.title":"先選一個資料夾，開始你的壽險工作台。","setup.lead":"這個 Vault 是你自己的 Obsidian 資料夾，案件、客戶、例行代辦與每日行程都會存放在這裡。","setup.start":"選擇資料夾並建立 Vault","setup.foot":"路徑只會儲存在這台電腦，之後不必再選一次。","setup.step1Title":"選擇位置","setup.step1Text":"挑一個新的或空的資料夾","setup.step2Title":"建立 Vault","setup.step2Text":"自動建立案件、客戶、例行與每日資料夾","setup.step3Title":"空白開始","setup.step3Text":"不預載示範資料，第一眼就是乾淨的工作台","setup.visualTitle":"我的壽險 Vault","setup.visualCaption":"建立後的空白工作台","setup.pickerEyebrow":"選擇 Vault 資料夾","setup.pickerTitle":"這個 Vault 要放在哪裡？","setup.pickerLead":"請選擇新的或空的資料夾，我們會在這裡建立 Obsidian Vault 的資料夾結構。","setup.pathLabel":"資料夾路徑","setup.pathPlaceholder":"C:\\Users\\你的名字\\壽險行事曆Vault","setup.browse":"瀏覽資料夾","setup.browsing":"開啟選擇視窗…","setup.cancel":"返回","setup.create":"建立 Vault 並開始","setup.creating":"正在建立 Vault…","setup.pathRequired":"請先選擇或輸入資料夾路徑。","setup.note":"會建立 .obsidian、案件、客戶、例行、每日與範本資料夾；不會放入任何範例案件。","setup.treeCase":"案件","setup.treeCustomer":"客戶","setup.treeRoutine":"例行","setup.treeDaily":"每日","setup.previewPath":"建立位置","setup.previewPathEmpty":"尚未選擇資料夾","setup.errorNotEmpty":"這個資料夾不是空的，請選擇新的或空的資料夾。","setup.errorPathInvalid":"這個路徑不是資料夾，請重新選擇。","setup.errorPicker":"無法開啟資料夾選擇視窗，請直接輸入完整路徑。","setup.errorGeneric":"無法建立 Vault，請再試一次。","dialog.back":"返回","search.clear":"清除搜尋","cases.searchPlaceholder":"搜尋客戶、案件標題、案件編號或標籤","customers.searchPlaceholder":"搜尋姓名、電話、Email 或標籤","todos.searchPlaceholder":"搜尋代辦事項或分類","cases.searchEmpty":"找不到符合「{query}」的案件。","customers.searchEmpty":"找不到符合「{query}」的客戶。","todos.searchEmpty":"找不到符合「{query}」的代辦事項。","picker.addEvent":"新增行程","search.results":"找到 {n} 筆結果","todos.renameCategoryAria":"修改分類「{category}」","todos.renameCategoryLabel":"分類名稱","todos.errorCategory":"請填寫分類名稱。","todos.errorCategoryRename":"分類改名失敗：{message}","todos.categoryRenamed":"已將分類「{from}」改名為「{to}」","cases.customerPlaceholder":"輸入姓名搜尋客戶","cases.customerNoMatches":"找不到符合的客戶","customers.tierLabel":"客戶分類","customers.tierA":"A","customers.tierB":"B","customers.tierC":"C","customers.tierD":"D","todos.renameCategoryHold":"按住 0.5 秒修改分類「{category}」","cases.caseNumberLabel":"案件編號（選填）","cases.caseNumberPlaceholder":"例如 20261226-001","cases.caseNumberHint":"選填；留空表示尚未編號。","dialog.caseNumber":"案件編號","card.holdHint":"按住 0.5 秒或按右鍵開啟選項","customers.nextEvent":"下一個行程 {date}","customers.noNextEvent":"尚未安排下一個行程","customers.closedCase":"已結案","menu.aria":"卡片選項","menu.confirmEyebrow":"請確認","menu.edit":"修改","menu.delete":"刪除","menu.cancel":"取消","menu.confirmDelete":"刪除","menu.deleting":"刪除中…","menu.error":"操作失敗：{message}","menu.deleteCaseTitle":"刪除這個案件？","menu.deleteCaseText":"將刪除案件筆記與所有進度紀錄，無法復原。","menu.deleteCustomerTitle":"刪除這位客戶？","menu.deleteCustomerText":"將刪除客戶筆記；{n} 件關聯案件不會被刪除，但會失去客戶資料，無法復原。","cases.editTitle":"修改案件","cases.editEyebrow":"案件基本資訊","cases.editHint":"修改會直接寫回案件筆記；不改動行程與進度紀錄。","cases.save":"儲存案件","cases.saving":"儲存中…","cases.errorUpdate":"儲存失敗：{message}","notice.caseUpdated":"案件已更新","notice.caseDeleted":"案件已刪除","notice.customerDeleted":"客戶已刪除","menu.deleteRoutineTitle":"刪除這個代辦事項？","menu.deleteRoutineText":"將刪除這個代辦事項與所有已對應的單日完成紀錄，無法復原。","notice.routineDeleted":"代辦事項已刪除","view.list":"清單","view.listAria":"切換為清單顯示","view.cards":"卡片","view.cardsAria":"切換為卡片顯示","tags.label":"標籤","tags.placeholder":"選擇現有標籤或輸入新標籤","tags.hint":"點一下欄位會列出既有標籤；也可直接輸入新標籤，儲存後即成為選項。既有標籤可按垃圾桶或 Delete 刪除（會先確認）。","tags.create":"建立新標籤「{tag}」","tags.createHint":"輸入的名稱會存成新標籤","tags.listAria":"既有標籤","tags.empty":"還沒有標籤，直接輸入即可新增","customers.viewEyebrow":"客戶資料","customers.viewHint":"檢視客戶資訊、拜訪紀錄與關聯案件；要修改請長按客戶卡片或清單列，選「修改」。","customers.addVisit":"新增拜訪紀錄","customers.infoTitle":"基本資料","customers.visitsTitle":"拜訪紀錄","customers.visitsEmpty":"還沒有拜訪紀錄。","customers.visitEyebrow":"拜訪紀錄","customers.visitCreateTitle":"新增拜訪紀錄","customers.visitCreateDesc":"客戶：{name}。記錄這次拜訪的日期、主題與重點。","customers.visitTitleLabel":"拜訪主題","customers.visitTitlePlaceholder":"例如：首次拜訪、電話追蹤","customers.visitNoteLabel":"拜訪重點","customers.visitNotePlaceholder":"每行一點，會存成一行文字（例如：說明需求、下次帶建議書）","customers.visitNoteHint":"每行會保存為一行文字；可留空。","customers.visitErrorDate":"請選擇有效的拜訪日期。","customers.visitErrorTitle":"請填寫拜訪主題。","customers.visitError":"無法儲存拜訪紀錄：{message}","customers.visitSaving":"儲存中…","customers.visitSave":"新增拜訪紀錄","customers.visitSourceNote":"拜訪紀錄會寫入客戶筆記的「拜訪紀錄」段；設定時段後會標記時間，並會顯示在行事曆上。","notice.visitAdded":"已新增拜訪紀錄","notice.visitMissing":"找不到客戶，無法新增拜訪紀錄。","tags.multiHint":"可選多個標籤；已選的會顯示在最上方，點選項可加入或移除，也可直接輸入新標籤。既有標籤可按垃圾桶或 Delete 刪除（會先確認）。","tags.multiPlaceholder":"搜尋或輸入新標籤","tags.remove":"移除標籤「{tag}」","filter.label":"標籤篩選","filter.all":"全部標籤","filter.buttonAria":"依標籤篩選：{summary}","filter.noTags":"還沒有標籤可篩選","filter.multiHint":"可多選；符合任一已選標籤；垃圾桶可刪除標籤（會先確認）","filter.singleHint":"單選；垃圾桶可刪除標籤（會先確認）","filter.empty":"沒有符合所選標籤的項目","filter.emptyHint":"調整或清除標籤篩選後再試。","filter.results":"符合標籤篩選：{n} 筆","customers.visitEditTitle":"修改拜訪紀錄","customers.visitEditDesc":"客戶：{name}。修改這次拜訪的日期、主題與重點。","customers.visitUpdate":"儲存變更","customers.visitNotFound":"找不到這筆拜訪紀錄，請重新整理後再試。","customers.confirmDeleteVisit":"確定刪除這筆拜訪紀錄？","customers.visitDeleteError":"無法刪除拜訪紀錄：{message}","notice.visitUpdated":"已更新拜訪紀錄","notice.visitDeleted":"已刪除拜訪紀錄","dialog.confirmDeleteRecord":"確定刪除這筆進度紀錄？","dialog.deleteError":"刪除失敗：{message}","tags.deleteAction":"刪除標籤「{tag}」","tags.deleteTitle":"刪除標籤「{tag}」？","tags.deleteDesc":"會從所有案件與客戶移除這個標籤；案件與客戶本身不會被刪除。","tags.notFound":"找不到使用這個標籤的案件或客戶，請重新整理後再試。","notice.tagDeleted":"已刪除標籤「{tag}」","event.selfName":"個人","day.dragHint":"在時間格拖曳可框選時段；點一下空白處預設 1 小時。","customers.relationLabel":"關係（選填）","customers.relationRemove":"移除關係「{name}」","customers.relationPlaceholder":"搜尋並加入其他客戶","customers.relationHint":"可選多位；雙向連結，儲存後對方也會看到你。","customers.relationListAria":"其他客戶","customers.relationNoMatches":"沒有符合的客戶","customers.relationsLabel":"關係","customers.relationOpen":"開啟客戶「{name}」","event.caseLabel":"案件","event.casePlaceholder":"搜尋客戶或案件標題","event.caseDerived":"客戶：{customer}（由案件帶入）","event.caseHint":"客戶會依所選案件自動帶入。","event.caseMeta":"案件","event.caseNoMatches":"沒有符合的案件","event.errorCustomer":"請選擇客戶。","event.errorCase":"請選擇案件。","event.errorTitle":"請填寫行程標題。","event.errorDate":"請選擇有效的日期。","event.bindingLabel":"綁定對象","event.bindingSelf":"自己","event.bindingSelfDesc":"留給自己的時間（行政、整理資料），不建立拜訪紀錄或案件進度。","event.bindingCustomer":"客戶","event.bindingCustomerDesc":"拜訪客戶；建立一筆拜訪紀錄，不加入案件進度。","event.bindingCase":"案件","event.bindingCaseDesc":"既有案件行程；客戶由案件帶入，並加入案件進度追蹤。","event.caseCustomer":"客戶：{customer}","event.titleLabel":"行程標題","event.titlePlaceholder":"例如：送禮、拜訪、整理文件","event.titleHint":"只填一次；行事曆與關聯頁面共用這個標題。","event.noteLabel":"備註（選填）","event.notePlaceholder":"行程的補充說明","event.saving":"儲存中…","event.submit":"新增行程","event.sourceNote":"綁定會標記在行程資料中：自己＝不需拜訪紀錄或案件進度；客戶＝只需拜訪紀錄；案件＝同時加入案件進度追蹤。","event.title":"新增行程","event.desc":"先選擇綁定對象；行程標題只需要填一次。","event.deleteError":"無法刪除行程：{message}","event.selfSourceNote":"這是留給自己的時間；不會建立拜訪紀錄或案件進度。","event.confirmDelete":"確定刪除這筆行程？","event.delete":"刪除行程","event.save":"儲存變更","event.editTitle":"修改行程","event.editDesc":"修改這筆個人行程的標題、日期、時間與備註。","notice.selfEventAdded":"已新增個人行程","notice.eventAdded":"已新增案件行程","notice.selfEventUpdated":"已更新個人行程","notice.selfEventDeleted":"已刪除個人行程"};
+    const EN = {"locale":"en-US","nav":"Life vault Apple HIG","skipToContent":"Skip to main content","eyebrow":"Life insurance · daily workspace","title":"Life vault Apple HIG","subtitle":"Apple HIG refit: keep cases, customers and daily routines together on one calendar.","demo":"Obsidian Vault","todayChip":"Today","refresh":"Refresh","refreshing":"Refreshing…","stats.open":"Open cases","stats.openNote":"{total} cases · {closed} closed","stats.overdue":"Overdue","stats.overdueNote":"{n} need attention first","stats.overdueNone":"No overdue cases right now","stats.today":"Today’s to-dos","stats.todayUnit":"left","stats.todayNote":"{total} today · {done} done","stats.todayNone":"No routines scheduled for today","stats.next":"Nearest deadline","stats.nextNote":"{customer} · {next}","stats.nextNone":"No upcoming deadline","stats.viewTodo":"View today’s to-dos","calendar.more":"+{n} more","calendar.openDay":"Open agenda for {date}","calendar.empty":"Nothing to show for this month.","legend.overdue":"Overdue","legend.today":"Today","legend.upcoming":"Upcoming","cases.title":"Cases","cases.empty":"No cases yet","cases.emptyHint":"Add your first case to start tracking next steps.","cases.goCustomers":"Go to Customers","cases.noCustomersHint":"Create a customer before adding a case.","cases.subtitle":"{open} open · {closed} closed · Ordered by Base status; open a case for its full history","case.next":"Next step","case.view":"View history","case.closedShort":"Closed — no next step","case.closedOn":"Closed on {date}","case.overdue":"{n} days overdue","case.today":"Due today","case.upcoming":"Due in {n} days","todo.eyebrow":"Today’s to-do list","todo.titleToday":"Today’s to-dos","todo.doneOf":"{done} / {total} done","todo.empty":"No routines scheduled for today","todo.emptyHint":"No routines today. Enjoy the break.","todo.allDone":"All routines for this day are done. Nice work.","todo.hint":"Click to complete. Routine tasks write a per-day override note and update the master's skipDates; unchecking may remove that override.","dialog.eyebrow":"Case record","dialog.close":"Close window","dialog.nextLabel":"Next step","dialog.nextPlaceholder":"e.g. Follow up on the signed application","dialog.dateLabel":"Date","dialog.noteLabel":"Progress note (optional)","dialog.notePlaceholder":"What just happened, what the client said, or anything to remember","dialog.saving":"Saving…","dialog.saved":"Saved — the calendar is updated","dialog.errorRequired":"Enter a next step and a date.","dialog.errorDate":"Choose a valid date.","dialog.error":"Could not save: {message}","dialog.closedTitle":"This case is closed","dialog.closedText":"This case is complete and has no next date. Its history stays below.","dialog.historyTitle":"Progress history","dialog.historyCount":"{n} entries","dialog.historyEmpty":"No progress entries yet.","dialog.detailsTitle":"Case details","dialog.source":"Stored as Markdown notes in the Obsidian vault; saving writes back to the original files.","dialog.viewCalendar":"View calendar","dialog.savedOffCalendar":"Saved — this date is outside the displayed month","dialog.noCalendarDate":"This date is outside the displayed month. Saving updates the case and nearest deadline, but no event appears in the current month.","dialog.requiredAria":"required","notice.taskFailed":"Could not update the to-do: {message}","notice.caseMissing":"Case not found. Refresh and try again.","notice.refreshFailed":"Could not refresh: {message}","notice.refreshed":"Refreshed","notice.dismiss":"Dismiss notification","loading.title":"Getting your workspace ready…","loading.hint":"Loading cases, to-dos and the calendar","error.title":"Could not load the workspace","error.hint":"Check that the DSH plugin is still running, then try again.","error.retry":"Try again","error.unknown":"Unknown error","footer.source":"Source: {vault} · Cases and routines follow the Obsidian notes","footer.local":"Month calendar and routines sync back to Markdown","page.calendar":"Calendar","page.cases":"Cases","page.customers":"Customers","page.navAria":"Workbench pages","calendar.monthPrev":"Previous month","calendar.monthNext":"Next month","calendar.thisMonth":"This month","calendar.monthLoading":"Loading…","calendar.daysCount":"{count} days","dialog.discardTitle":"Discard unsaved changes?","dialog.discardText":"Your edits in this form have not been saved.","dialog.discardKeep":"Keep editing","dialog.discardConfirm":"Discard changes","dialog.cancel":"Cancel","dialog.customerTitle":"Customer","dialog.noCustomer":"No customer note for this case","case.viewCustomer":"View customer","cases.add":"New case","cases.createTitle":"New case","cases.createEyebrow":"Case record","cases.customerLabel":"Customer","cases.create":"Create case","cases.creating":"Creating…","cases.errorCustomer":"Choose a customer.","cases.errorTitle":"Enter a case title.","cases.errorNext":"Enter the next step.","cases.errorDate":"Choose a valid date.","cases.createHint":"Creates a case note and adds it to the calendar.","cases.error":"Could not create: {message}","customers.title":"Customers","customers.subtitle":"{count} customers · cases link to customers by name","customers.add":"New customer","customers.empty":"No customers yet","customers.emptyHint":"Add your first customer to link cases.","customers.view":"View customer","customers.casesCount":"{n} cases","customers.noCases":"No cases yet","customers.noOpenCases":"No open cases","customers.noContact":"No contact info","customers.createEyebrow":"Customer record","customers.editEyebrow":"Customer record","customers.createHint":"Creates a customer note.","customers.editHint":"Saves to the customer note; renaming updates linked cases.","customers.createTitle":"New customer","customers.nameLabel":"Name","customers.phoneLabel":"Phone","customers.emailLabel":"Email","customers.notesLabel":"Notes","customers.notesPlaceholder":"Preferences, family, or things to remember","customers.save":"Save customer","customers.create":"Create customer","customers.saving":"Saving…","customers.errorRequired":"Enter a customer name.","customers.error":"Could not save: {message}","customers.linkedTitle":"Linked cases","customers.linkedEmpty":"No cases linked to this customer yet.","notice.monthFailed":"Could not load month: {message}","dialog.closeCaseTitle":"Mark this case as closed","dialog.closeCaseHint":"Closing sets the status to closed, sets the next step to —, removes due, and hides the case from the calendar. History stays available.","dialog.closeNoteLabel":"Closing note (optional)","dialog.closeNotePlaceholder":"e.g. Claim paid; customer confirmed receipt","dialog.closeCaseCancel":"Not yet","dialog.closeCaseConfirm":"Confirm close","dialog.closing":"Closing…","dialog.closeCaseError":"Could not close: {message}","notice.caseClosed":"Case closed","dialog.allDay":"All day","dialog.startTime":"Start time","dialog.endTime":"End time","dialog.errorTime":"End time must be later than start time.","dialog.reopenCase":"Reopen case","dialog.reopenCaseTitle":"Reopen this case","dialog.reopenCaseHint":"The case becomes active again and returns to today’s calendar.","dialog.reopenCaseConfirmHint":"Reopening sets the first open status, the next step to “Reopen case”, and due to today.","dialog.reopenCaseConfirm":"Confirm reopen","dialog.reopening":"Reopening…","dialog.reopenError":"Could not reopen: {message}","notice.caseReopened":"Case reopened","day.actionsAria":"Day agenda actions","page.todos":"To-dos","todos.title":"To-dos","todos.subtitle":"{count} to-dos · grouped by category","todos.add":"New to-do","todos.empty":"No to-dos yet","todos.emptyHint":"Add your first to-do to plan your routines.","todos.everyDay":"Every day","todos.everyDays":"Every {n} days","todos.weeklyOn":"Every week on {days}","todos.everyNWeeks":"every {n} weeks","todos.allDay":"All day","todos.fromDate":"From {date}","todos.nameLabel":"Name","todos.categoryLabel":"Category","todos.repeatLabel":"Repeat","todos.repeatDaily":"Daily","todos.repeatWeekly":"Weekly on selected days","todos.intervalLabel":"Repeat interval","todos.intervalDailyHint":"Every N days (1 = daily)","todos.intervalWeeklyHint":"Every N weeks (1 = weekly)","todos.weekdaysLabel":"Repeat on","todos.startDateLabel":"Start date","todos.save":"Save to-do","todos.create":"Create to-do","todos.saving":"Saving…","todos.editEyebrow":"To-do settings","todos.createEyebrow":"To-do settings","todos.editHint":"Saving writes back to the routine note in Obsidian.","todos.createHint":"Creates a new routine note and updates the calendar and day agenda.","todos.createTitle":"New to-do","todos.errorTitle":"Enter a to-do name.","todos.errorDays":"Select at least one weekday.","todos.errorStart":"Choose a valid start date.","todos.errorInterval":"Repeat interval must be a whole number from 1 to 365.","todos.error":"Could not save: {message}","day.prev":"Previous day","day.next":"Next day","day.allDay":"All day","day.noAllDay":"No all-day events","calendar.todoItems":"to-dos","todos.uncategorized":"Uncategorized","todos.categoryPlaceholder":"Choose or type a category","todos.repeatWeekday":"Every weekday","todos.everyWeekday":"Every weekday","todos.intervalWeekdayHint":"Repeats every weekday (interval not applied)","dialog.actionsAria":"Case actions","dialog.actionCompleted":"Completed","dialog.actionNext":"Add next step","dialog.actionClose":"Close case","case.noNext":"No next step scheduled","dialog.actionEdit":"Edit","dialog.editTitle":"Edit this activity","dialog.editHint":"Update the content of this calendar occurrence; saving updates this event only.","dialog.editSave":"Save changes","dialog.addTitle":"Add next step","dialog.addHint":"Add another planned item or progress note to this case without changing the current activity.","dialog.addSave":"Add next step","case.closedStatus":"Closed","case.overdueStatus":"Overdue","dialog.historyShowMore":"Show {n} more entries","dialog.historyCollapse":"Collapse","dialog.historyTopicLabel":"Title","dialog.historyNoteLabel":"Notes","dialog.historyTitleRequired":"Enter a title.","cases.titleLabel":"Title","cases.titlePlaceholder":"Enter a title for this case","cases.eventNoteLabel":"Activity notes (optional)","dialog.hourLabel":"Hour","dialog.minuteLabel":"Minute","dialog.editHistoryTitle":"Edit this progress record","dialog.editHistoryHint":"Edit this timeline record; saving overwrites this entry in place.","todos.repeatToggle":"Repeat","todos.repeatCountLabel":"Repeat count","todos.repeatCountPlaceholder":"Leave empty for unlimited","todos.repeatCountHint":"How many times to repeat (optional; leave empty for unlimited)","todos.noRepeat":"One time only","todos.repeatTimes":"{n} times total","todos.errorRepeatCount":"Repeat count must be a whole number from 1 to 999 (leave empty for unlimited).","todos.repeatMonthly":"Monthly","todos.repeatYearly":"Yearly","todos.intervalMonthlyHint":"Repeat every N months (1 = monthly)","todos.intervalYearlyHint":"Repeat every N years (1 = yearly)","todos.everyMonth":"Every month","todos.everyMonths":"Every {n} months","todos.everyYear":"Every year","todos.everyNYears":"Every {n} years","setup.eyebrow":"First-time setup","setup.title":"Pick a folder to start your insurance workbench.","setup.lead":"This Vault is your own Obsidian folder for cases, customers, routines and daily schedules.","setup.start":"Choose a folder and create Vault","setup.foot":"The path stays on this computer; you only choose it once.","setup.step1Title":"Choose a location","setup.step1Text":"Pick a new or empty folder","setup.step2Title":"Create the Vault","setup.step2Text":"Cases, customers, routines and daily folders are created automatically","setup.step3Title":"Start blank","setup.step3Text":"No sample data, so your first view is a clean workbench","setup.visualTitle":"My insurance Vault","setup.visualCaption":"Blank workbench after setup","setup.pickerEyebrow":"Choose Vault folder","setup.pickerTitle":"Where should this Vault live?","setup.pickerLead":"Choose a new or empty folder. We will create the Obsidian Vault folder structure there.","setup.pathLabel":"Folder path","setup.pathPlaceholder":"C:\\Users\\YourName\\InsuranceVault","setup.browse":"Browse folders","setup.browsing":"Opening folder picker…","setup.cancel":"Back","setup.create":"Create Vault and start","setup.creating":"Creating Vault…","setup.pathRequired":"Choose or type a folder path first.","setup.note":"Creates .obsidian, cases, customers, routines, daily and template folders; no sample cases are added.","setup.treeCase":"Cases","setup.treeCustomer":"Customers","setup.treeRoutine":"Routines","setup.treeDaily":"Daily","setup.previewPath":"Location","setup.previewPathEmpty":"No folder selected yet","setup.errorNotEmpty":"This folder is not empty. Choose a new or empty folder.","setup.errorPathInvalid":"This path is not a folder. Choose another location.","setup.errorPicker":"Could not open the folder picker. Type the full path instead.","setup.errorGeneric":"Could not create the Vault. Please try again.","dialog.back":"Back","search.clear":"Clear search","cases.searchPlaceholder":"Search customer, case title, case number or tag","customers.searchPlaceholder":"Search name, phone, email or tag","todos.searchPlaceholder":"Search todo or category","cases.searchEmpty":"No cases match “{query}”.","customers.searchEmpty":"No customers match “{query}”.","todos.searchEmpty":"No todos match “{query}”.","picker.addEvent":"Add event","search.results":"{n} results","todos.renameCategoryAria":"Rename category “{category}”","todos.renameCategoryLabel":"Category name","todos.errorCategory":"Enter a category name.","todos.errorCategoryRename":"Could not rename category: {message}","todos.categoryRenamed":"Renamed category “{from}” to “{to}”","cases.customerPlaceholder":"Type a name to search customers","cases.customerNoMatches":"No matching customers","customers.tierLabel":"Customer tier","customers.tierA":"A","customers.tierB":"B","customers.tierC":"C","customers.tierD":"D","todos.renameCategoryHold":"Hold for 0.5 seconds to rename category “{category}”","cases.caseNumberLabel":"Case number (optional)","cases.caseNumberPlaceholder":"e.g. 20261226-001","cases.caseNumberHint":"Optional; leave blank if not numbered yet.","dialog.caseNumber":"Case number","card.holdHint":"Hold 0.5 seconds or right-click for options","customers.nextEvent":"Next event {date}","customers.noNextEvent":"No upcoming event scheduled","customers.closedCase":"Closed","menu.aria":"Card options","menu.confirmEyebrow":"Confirm","menu.edit":"Edit","menu.delete":"Delete","menu.cancel":"Cancel","menu.confirmDelete":"Delete","menu.deleting":"Deleting…","menu.error":"Could not complete: {message}","menu.deleteCaseTitle":"Delete this case?","menu.deleteCaseText":"This deletes the case note and all progress history. This cannot be undone.","menu.deleteCustomerTitle":"Delete this customer?","menu.deleteCustomerText":"This deletes the customer note. {n} linked cases stay, but lose their customer details. This cannot be undone.","cases.editTitle":"Edit case","cases.editEyebrow":"Case details","cases.editHint":"Saving writes to the case note; events and history stay unchanged.","cases.save":"Save case","cases.saving":"Saving…","cases.errorUpdate":"Could not save: {message}","notice.caseUpdated":"Case updated","notice.caseDeleted":"Case deleted","notice.customerDeleted":"Customer deleted","menu.deleteRoutineTitle":"Delete this to-do?","menu.deleteRoutineText":"This deletes the to-do and all linked single-day completion notes. This cannot be undone.","notice.routineDeleted":"To-do deleted","view.list":"List","view.listAria":"Switch to list view","view.cards":"Cards","view.cardsAria":"Switch to card view","tags.label":"Tag","tags.placeholder":"Choose a tag or type a new one","tags.hint":"Click the field to list existing tags; type a new tag to add it on save. Use the trash button or Delete to remove an existing tag (with confirmation).","tags.create":"Create tag “{tag}”","tags.createHint":"Your text will be saved as a new tag","tags.listAria":"Existing tags","tags.empty":"No tags yet — type to add one","customers.viewEyebrow":"Customer record","customers.viewHint":"Review customer details, visit records and linked cases. To edit, long-press the customer card or list row and choose Edit.","customers.addVisit":"Add visit record","customers.infoTitle":"Details","customers.visitsTitle":"Visit records","customers.visitsEmpty":"No visit records yet.","customers.visitEyebrow":"Visit record","customers.visitCreateTitle":"Add visit record","customers.visitCreateDesc":"Customer: {name}. Record the date, topic and key points.","customers.visitTitleLabel":"Visit topic","customers.visitTitlePlaceholder":"e.g. First visit, follow-up call","customers.visitNoteLabel":"Visit notes","customers.visitNotePlaceholder":"One point per line; each line is saved as plain text (e.g. needs, next materials)","customers.visitNoteHint":"Each line is saved as one line of text; optional.","customers.visitErrorDate":"Choose a valid visit date.","customers.visitErrorTitle":"Enter a visit topic.","customers.visitError":"Could not save visit record: {message}","customers.visitSaving":"Saving…","customers.visitSave":"Add visit record","customers.visitSourceNote":"The visit is written under 拜訪紀錄 in the customer note; timed visits are marked with a time and shown on the calendar.","notice.visitAdded":"Visit record added","notice.visitMissing":"Customer not found; the visit record was not added.","tags.multiHint":"Pick multiple tags; selected tags appear at the top. Click to add or remove, or type a new tag. Use the trash button or Delete to remove an existing tag (with confirmation).","tags.multiPlaceholder":"Search or type a new tag","tags.remove":"Remove tag “{tag}”","filter.label":"Filter by tag","filter.all":"All tags","filter.buttonAria":"Filter by tag: {summary}","filter.noTags":"No tags to filter yet","filter.multiHint":"Multi-select; matches any selected tag; trash deletes a tag (with confirmation)","filter.singleHint":"Single-select; trash deletes a tag (with confirmation)","filter.empty":"No items match the selected tags","filter.emptyHint":"Adjust or clear the tag filter and try again.","filter.results":"Tag filter matches: {n}","customers.visitEditTitle":"Edit visit record","customers.visitEditDesc":"Customer: {name}. Edit this visit date, topic and key points.","customers.visitUpdate":"Save changes","customers.visitNotFound":"Visit record not found. Refresh and try again.","customers.confirmDeleteVisit":"Delete this visit record?","customers.visitDeleteError":"Could not delete visit record: {message}","notice.visitUpdated":"Visit record updated","notice.visitDeleted":"Visit record deleted","dialog.confirmDeleteRecord":"Delete this progress record?","dialog.deleteError":"Delete failed: {message}","tags.deleteAction":"Delete tag “{tag}”","tags.deleteTitle":"Delete tag “{tag}”?","tags.deleteDesc":"This removes the tag from all cases and customers; the cases and customers themselves are not deleted.","tags.notFound":"No case or customer uses this tag. Refresh and try again.","notice.tagDeleted":"Deleted tag “{tag}”","event.selfName":"Personal","day.dragHint":"Drag on the time grid to select a slot; click empty time for a 1-hour block.","customers.relationLabel":"Relationships (optional)","customers.relationRemove":"Remove relationship with “{name}”","customers.relationPlaceholder":"Search and add other customers","customers.relationHint":"Select multiple; links are bidirectional and the other customer sees you too.","customers.relationListAria":"Other customers","customers.relationNoMatches":"No matching customers","customers.relationsLabel":"Relationships","customers.relationOpen":"Open customer “{name}”","event.caseLabel":"Case","event.casePlaceholder":"Search by customer or case title","event.caseDerived":"Customer: {customer} (from the case)","event.caseHint":"The customer is derived from the selected case.","event.caseMeta":"Case","event.caseNoMatches":"No matching cases","event.errorCustomer":"Choose a customer.","event.errorCase":"Choose a case.","event.errorTitle":"Enter an appointment title.","event.errorDate":"Choose a valid date.","event.bindingLabel":"Linked to","event.bindingSelf":"Self","event.bindingSelfDesc":"Personal time for admin and planning; creates no visit record or case progress.","event.bindingCustomer":"Customer","event.bindingCustomerDesc":"A customer visit; creates a visit record only, not case progress.","event.bindingCase":"Case","event.bindingCaseDesc":"An existing case appointment; the customer comes from the case and it also joins case progress tracking.","event.caseCustomer":"Customer: {customer}","event.titleLabel":"Appointment title","event.titlePlaceholder":"e.g. Gift visit, follow-up, paperwork","event.titleHint":"Enter once; the calendar and linked pages share this title.","event.noteLabel":"Notes (optional)","event.notePlaceholder":"Extra details for this appointment","event.saving":"Saving…","event.submit":"Add appointment","event.sourceNote":"The link is stored with the appointment: Self = no visit record or case progress; Customer = visit record only; Case = also joins case progress tracking.","event.title":"Add appointment","event.desc":"Choose what it is linked to; enter the appointment title only once.","event.deleteError":"Could not delete appointment: {message}","event.selfSourceNote":"This is personal time; no visit record or case progress will be created.","event.confirmDelete":"Delete this appointment?","event.delete":"Delete appointment","event.save":"Save changes","event.editTitle":"Edit appointment","event.editDesc":"Edit the title, date, time and notes of this personal appointment.","notice.selfEventAdded":"Personal appointment added","notice.eventAdded":"Case appointment added","notice.selfEventUpdated":"Personal appointment updated","notice.selfEventDeleted":"Personal appointment deleted"};
 
     const DAY = 86400000;
 
@@ -1100,6 +1128,13 @@ select.lv-input { appearance: auto; }
       const minutes = Number(match[1]) * 60 + Number(match[2]);
       const rounded = Math.min(1439, Math.max(0, Math.round(minutes / 5) * 5));
       return TIME_OPTIONS[Math.max(0, Math.floor(rounded / 5))];
+    }
+    function timeAfterOneHour(value) {
+      const normalized = timeSelectValue(value);
+      const minutes = minutesFromTime(normalized);
+      if (minutes === null) return '10:00';
+      const end = Math.min(23 * 60 + 55, minutes + 60);
+      return String(Math.floor(end / 60)).padStart(2, '0') + ':' + String(end % 60).padStart(2, '0');
     }
     function TimeSelect({ value, onChange, label, t, invalid, describedBy }) {
       const normalized = timeSelectValue(value);
@@ -1328,6 +1363,62 @@ select.lv-input { appearance: auto; }
       return out;
     }
 
+    function calendarEntriesForDate(snapshot, date) {
+      const out = [];
+      const cases = (snapshot && snapshot.cases) || [];
+      const customers = (snapshot && snapshot.customers) || [];
+      const selfEvents = (snapshot && snapshot.selfEvents) || [];
+      for (const item of cases) {
+        const events = Array.isArray(item.events) ? item.events : [];
+        for (const caseEvent of events) {
+          if (caseEvent.due !== date) continue;
+          if (isClosed(item) && !caseEvent.completed) continue;
+          out.push({
+            kind: 'case', key: 'case|' + item.id + '|' + caseEvent.id, item, event: caseEvent,
+            customer: customerName(item),
+            title: caseEvent.next && caseEvent.next !== '—' ? caseEvent.next : (item.title || ''),
+            date, allDay: caseEvent.allDay !== false, startTime: caseEvent.startTime || '', endTime: caseEvent.endTime || '',
+            completed: Boolean(caseEvent.completed), binding: 'case',
+          });
+        }
+      }
+      for (const customer of customers) {
+        const visits = Array.isArray(customer.visits) ? customer.visits : [];
+        for (const visit of visits) {
+          if (visit.date !== date) continue;
+          out.push({
+            kind: 'visit', key: 'visit|' + customer.id + '|' + visit.id, customerItem: customer, visit,
+            customer: customer.name, title: visit.title || '', date,
+            allDay: visit.allDay !== false, startTime: visit.startTime || '', endTime: visit.endTime || '',
+            completed: false, binding: 'customer',
+          });
+        }
+      }
+      for (const selfEvent of selfEvents) {
+        if (selfEvent.date !== date) continue;
+        out.push({
+          kind: 'self', key: 'self|' + selfEvent.id, event: selfEvent, customer: '', title: selfEvent.title || '',
+          date, allDay: selfEvent.allDay !== false, startTime: selfEvent.startTime || '', endTime: selfEvent.endTime || '',
+          completed: false, binding: 'self',
+        });
+      }
+      const order = { case: 0, visit: 1, self: 2 };
+      out.sort((a, b) => (Number(b.allDay) - Number(a.allDay))
+        || String(a.startTime || '99:99').localeCompare(String(b.startTime || '99:99'))
+        || (order[a.kind] - order[b.kind])
+        || String(a.title || '').localeCompare(String(b.title || ''), 'zh-Hant'));
+      return out;
+    }
+
+    function calendarEntryTone(entry, today) {
+      if (entry.kind === 'case') return entry.completed ? 'done' : toneFromDue(entry.date, today);
+      if (entry.date === today) return 'today';
+      return entry.date < today ? 'done' : 'upcoming';
+    }
+
+    function calendarEntryLabel(entry, t) {
+      return entry.kind === 'self' ? t('event.selfName') : (entry.customer || '');
+    }
     async function readApi(response) {
       let body = null;
       try { body = await response.json(); } catch (error) {}
@@ -2095,18 +2186,24 @@ select.lv-input { appearance: auto; }
         }, h(Icon, { name: tab.icon, size: 18 }), h('span', null, tab.label))));
     }
 
-    function MonthDayCell({ day, today, cases, t, lang, onOpenCase, onOpenDay, focusDate, onFocusDay, onDayKeyDown }) {
+    function MonthDayCell({ day, today, snapshot, t, lang, onOpenCase, onOpenCustomer, onOpenSelfEvent, onOpenDay, focusDate, onFocusDay, onDayKeyDown }) {
       const tasks = day.tasks || [];
       const isToday = day.date === today;
-      const dueEvents = caseEventsForDate(cases, day.date);
-      const shown = dueEvents.slice(0, 3);
-      const rest = dueEvents.length - shown.length;
-      const hiddenEvents = dueEvents.slice(shown.length);
-      const hiddenSummary = hiddenEvents.map(entry => customerName(entry.item) + (entry.event.next && entry.event.next !== '—' ? ' · ' + entry.event.next : '')).join(' / ');
+      const entries = calendarEntriesForDate(snapshot, day.date);
+      const shown = entries.slice(0, 3);
+      const rest = entries.length - shown.length;
+      const hiddenEntries = entries.slice(shown.length);
+      const hiddenSummary = hiddenEntries.map(entry => calendarEntryLabel(entry, t) + (entry.title ? ' · ' + entry.title : '')).join(' / ');
       const compactTasks = tasks.length > 2;
       const remainingTasks = tasks.reduce((count, task) => count + (task.done ? 0 : 1), 0);
       const taskTitleText = tasks.map(task => (task.time ? task.time + ' ' : '') + task.title).join(' · ');
       const dayLabel = longDate(day.date, lang) + (isToday ? (lang.indexOf('zh') === 0 ? '，' : ', ') + t('todayChip') : '');
+      function openEntry(entry, event) {
+        event.stopPropagation();
+        if (entry.kind === 'case') onOpenCase(entry.item.id, entry.event.id);
+        else if (entry.kind === 'visit') onOpenCustomer(entry.customerItem.id);
+        else onOpenSelfEvent(entry.event.id);
+      }
       return h('div', {
         className: 'lv-day lv-month-day' + (isToday ? ' is-today' : '') + (day.inMonth === false ? ' is-outside' : ''),
         role: 'group',
@@ -2139,20 +2236,18 @@ select.lv-input { appearance: auto; }
                 key: task.id, className: 'lv-day-task' + (task.done ? ' is-done' : ''),
                 title: (task.time ? task.time + ' ' : '') + task.title,
               }, (task.time ? task.time + ' ' : '') + task.title))) : null,
-        dueEvents.length ? h('div', { className: 'lv-day-events' },
+        entries.length ? h('div', { className: 'lv-day-events' },
           shown.map(entry => {
-            const item = entry.item;
-            const caseEvent = entry.event;
-            const tone = entry.completed ? 'done' : toneFromDue(caseEvent.due, today);
-            const timePrefix = caseEvent.allDay === false && caseEvent.startTime ? caseEvent.startTime + ' ' : '';
-            const nextLabel = caseEvent.next && caseEvent.next !== '—' ? caseEvent.next : (item.title || '');
-            const customer = customerName(item);
+            const tone = calendarEntryTone(entry, today);
+            const label = calendarEntryLabel(entry, t);
+            const titleText = entry.title || '';
+            const timePrefix = entry.allDay === false && entry.startTime ? entry.startTime + ' ' : '';
             const toneLabel = tone === 'overdue' ? t('legend.overdue') : tone === 'today' ? t('legend.today') : tone === 'done' ? t('dialog.actionCompleted') : '';
             return h('button', {
-              key: entry.key, type: 'button', tabIndex: -1, className: 'lv-event is-' + tone + (entry.completed ? ' is-done' : ''),
-              title: timePrefix + customer + (nextLabel ? ' · ' + nextLabel : ''),
-              'aria-label': customer + (nextLabel ? ' · ' + nextLabel : '') + (timePrefix ? ' · ' + timePrefix.trim() : '') + (toneLabel ? ' · ' + toneLabel : ''),
-              onClick: (event) => { event.stopPropagation(); onOpenCase(item.id, caseEvent.id); },
+              key: entry.key, type: 'button', tabIndex: -1, className: 'lv-event is-' + tone + (entry.completed ? ' is-done' : '') + ' lv-event--' + entry.kind,
+              title: timePrefix + label + (titleText ? ' · ' + titleText : ''),
+              'aria-label': label + (titleText ? ' · ' + titleText : '') + (timePrefix ? ' · ' + timePrefix.trim() : '') + (toneLabel ? ' · ' + toneLabel : ''),
+              onClick: (event) => openEntry(entry, event),
             },
               h('span', { className: 'lv-event-mark' + (tone === 'upcoming' ? ' is-dot' : ''), 'aria-hidden': 'true' },
                 tone === 'overdue' ? h(Icon, { name: 'alert', size: 10, strokeWidth: 2.1 })
@@ -2160,9 +2255,9 @@ select.lv-input { appearance: auto; }
                   : tone === 'done' ? h(Icon, { name: 'check', size: 10, strokeWidth: 2.2 })
                   : h('span', { className: 'lv-event-dot' })),
               h('span', { className: 'lv-event-name' },
-                h('span', { className: 'lv-event-customer' }, customer),
-                nextLabel ? h('span', { className: 'lv-event-sep', 'aria-hidden': 'true' }, '·') : null,
-                nextLabel ? h('span', { className: 'lv-event-title' }, nextLabel) : null));
+                h('span', { className: 'lv-event-customer' }, label),
+                titleText ? h('span', { className: 'lv-event-sep', 'aria-hidden': 'true' }, '·') : null,
+                titleText ? h('span', { className: 'lv-event-title' }, titleText) : null));
           }),
           rest > 0 ? h('button', {
             type: 'button', tabIndex: -1, className: 'lv-event-more',
@@ -2172,9 +2267,8 @@ select.lv-input { appearance: auto; }
           }, fill(t('calendar.more'), { n: rest })) : null) : null);
     }
 
-    function MonthCalendar({ snapshot, t, lang, monthBusy, onPrevMonth, onNextMonth, onToday, onOpenCase, onOpenDay }) {
+    function MonthCalendar({ snapshot, t, lang, monthBusy, onPrevMonth, onNextMonth, onToday, onOpenCase, onOpenCustomer, onOpenSelfEvent, onOpenDay }) {
       const days = snapshot.days || [];
-      const cases = snapshot.cases || [];
       const month = snapshot.month;
       const currentMonth = snapshot.today.slice(0, 7);
       const weekdays = days.slice(0, 7);
@@ -2230,12 +2324,12 @@ select.lv-input { appearance: auto; }
                 weekdays.map(day => h('span', { key: day.date }, weekdayShort(day.date, lang)))),
               h('div', { className: 'lv-month' },
                 days.map(day => h(MonthDayCell, {
-                  key: day.date, day, today: snapshot.today, cases, t, lang, onOpenCase, onOpenDay,
+                  key: day.date, day, today: snapshot.today, snapshot, t, lang,
+                  onOpenCase, onOpenCustomer, onOpenSelfEvent, onOpenDay,
                   focusDate: activeDate, onFocusDay: setFocusDate, onDayKeyDown,
                 }))))
           : h(EmptyState, { icon: 'calendar', title: t('calendar.empty') }));
     }
-
     function TodoPanel({ day, today, t, lang, busyTaskId, onToggleTask }) {
       const tasks = day && Array.isArray(day.tasks) ? day.tasks : [];
       const done = tasks.reduce((count, task) => count + (task.done ? 1 : 0), 0);
@@ -2270,12 +2364,17 @@ select.lv-input { appearance: auto; }
         total > 0 ? h('p', { className: 'lv-todo-hint' }, t('todo.hint')) : null);
     }
 
-    function DayDialog({ day, today, cases, t, lang, busyTaskId, onToggleTask, onOpenCase, onClose, onNavigateDay, onCreateCase, onCreateEvent, onCreateRoutine }) {
+    function DayDialog({ day, today, snapshot, t, lang, busyTaskId, onToggleTask, onOpenCase, onOpenCustomer, onOpenSelfEvent, onClose, onNavigateDay, onCreateEvent, onCreateRoutine }) {
       const panelRef = useRef(null);
+      const trackRef = useRef(null);
+      const dragRef = useRef(null);
+      const [drag, setDrag] = useState(null);
       useDialogLifecycle(panelRef, onClose);
       if (!day) return null;
+      const HOUR_HEIGHT = 88;
+      const DRAG_SNAP = 15;
       const tasks = Array.isArray(day.tasks) ? day.tasks : [];
-      const dueEvents = caseEventsForDate(cases, day.date);
+      const entries = calendarEntriesForDate(snapshot, day.date);
       const allDay = [];
       const timed = [];
       for (const task of tasks) {
@@ -2288,16 +2387,18 @@ select.lv-input { appearance: auto; }
         const end = endRaw !== null && endRaw > start ? endRaw : Math.min(24 * 60, start + 30);
         timed.push({ key: 'task-' + task.id, kind: 'task', task, title: task.title, done: task.done, start, end });
       }
-      for (const entry of dueEvents) {
-        const item = entry.item;
-        const caseEvent = entry.event;
-        const start = minutesFromTime(caseEvent.startTime);
-        if (caseEvent.allDay === false && start !== null) {
-          const endRaw = minutesFromTime(caseEvent.endTime);
+      for (const entry of entries) {
+        const start = minutesFromTime(entry.startTime);
+        const done = entry.kind === 'case' ? Boolean(entry.completed) : false;
+        const tone = calendarEntryTone(entry, today);
+        const label = calendarEntryLabel(entry, t);
+        const titleText = entry.kind === 'case' ? label : (entry.title ? label + ' · ' + entry.title : label);
+        if (entry.allDay === false && start !== null) {
+          const endRaw = minutesFromTime(entry.endTime);
           const end = endRaw !== null && endRaw > start ? endRaw : Math.min(24 * 60, start + 30);
-          timed.push({ key: entry.key, kind: 'case', item, caseEvent, title: customerName(item), done: entry.completed, start, end, tone: entry.completed ? 'done' : toneFromDue(caseEvent.due, today) });
+          timed.push({ key: entry.key, kind: entry.kind, entry, title: titleText, done, start, end, tone });
         } else {
-          allDay.push({ key: entry.key, kind: 'case', item, caseEvent, title: customerName(item), done: entry.completed, tone: entry.completed ? 'done' : toneFromDue(caseEvent.due, today) });
+          allDay.push({ key: entry.key, kind: entry.kind, entry, title: titleText, done, tone });
         }
       }
       timed.sort((a, b) => a.start - b.start || a.end - b.end);
@@ -2327,16 +2428,28 @@ select.lv-input { appearance: auto; }
         }
         for (const event of cluster) event.cols = colEnds.length;
       }
-      const HOUR_HEIGHT = 88;
       const hours = Array.from({ length: 24 }, (_, index) => index);
       const openEvent = (event) => {
-        if (event.kind === 'case') { onClose(); onOpenCase(event.item.id, event.caseEvent && event.caseEvent.id); return; }
-        if (event.task) onToggleTask(event.task);
+        if (event.kind === 'task') { if (event.task) onToggleTask(event.task); return; }
+        const entry = event.entry;
+        if (!entry) return;
+        onClose();
+        if (entry.kind === 'case') onOpenCase(entry.item.id, entry.event.id);
+        else if (entry.kind === 'visit') onOpenCustomer(entry.customerItem.id);
+        else if (entry.kind === 'self') onOpenSelfEvent(entry.event.id);
+      };
+      const iconFor = (event) => {
+        if (event.done) return 'check';
+        if (event.tone === 'overdue') return 'alert';
+        if (event.kind === 'task') return 'checklist';
+        if (event.kind === 'visit') return 'users';
+        if (event.kind === 'self') return 'clock';
+        return null;
       };
       const renderChip = (event) => {
         const cls = 'lv-day-chip lv-day-chip--' + event.kind + (event.done ? ' is-done' : '') + (event.tone ? ' is-' + event.tone : '');
         const statusPrefix = event.done ? t('dialog.actionCompleted') : (event.tone === 'overdue' ? t('legend.overdue') : '');
-        const iconName = event.done ? 'check' : (event.tone === 'overdue' ? 'alert' : (event.kind === 'task' ? 'checklist' : null));
+        const iconName = iconFor(event);
         return h('button', {
           key: event.key, type: 'button', className: cls,
           title: event.title, 'aria-label': (statusPrefix ? statusPrefix + ' · ' : '') + event.title,
@@ -2350,11 +2463,11 @@ select.lv-input { appearance: auto; }
         const short = event.end - event.start < 30;
         const height = Math.max((event.end - event.start) / 60 * HOUR_HEIGHT, 30);
         const cls = 'lv-day-event lv-day-event--' + event.kind + (event.done ? ' is-done' : '') + (event.tone ? ' is-' + event.tone : '') + (short ? ' is-short' : '');
-        const startLabel = (event.task && event.task.time) || (event.caseEvent && event.caseEvent.startTime) || '';
-        const endLabel = (event.task && event.task.endTime) || (event.caseEvent && event.caseEvent.endTime) || '';
+        const startLabel = (event.entry && event.entry.startTime) || (event.task && event.task.time) || '';
+        const endLabel = (event.entry && event.entry.endTime) || (event.task && event.task.endTime) || '';
         const range = endLabel ? startLabel + '–' + endLabel : startLabel;
         const statusPrefix = event.done ? t('dialog.actionCompleted') : (event.tone === 'overdue' ? t('legend.overdue') : '');
-        const iconName = event.done ? 'check' : (event.tone === 'overdue' ? 'alert' : (event.kind === 'task' ? 'checklist' : null));
+        const iconName = iconFor(event);
         return h('button', {
           key: event.key, type: 'button', className: cls,
           style: {
@@ -2377,6 +2490,54 @@ select.lv-input { appearance: auto; }
         const minutes = Number(parts[0]) * 60 + Number(parts[1]);
         return h('div', { className: 'lv-day-now', style: { top: (minutes / 60 * HOUR_HEIGHT) + 'px' }, 'aria-hidden': 'true' });
       })() : null;
+      function minuteFromPointer(event) {
+        const node = trackRef.current;
+        if (!node) return 9 * 60;
+        const rect = node.getBoundingClientRect();
+        if (!rect.height) return 9 * 60;
+        const ratio = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+        return Math.min(23 * 60 + 45, Math.max(0, Math.round(ratio * 24 * 60 / DRAG_SNAP) * DRAG_SNAP));
+      }
+      function formatMinute(minutes) {
+        const safe = Math.min(23 * 60 + 55, Math.max(0, minutes));
+        return String(Math.floor(safe / 60)).padStart(2, '0') + ':' + String(safe % 60).padStart(2, '0');
+      }
+      function handleTrackPointerDown(event) {
+        if (event.button !== undefined && event.button !== 0) return;
+        if (event.pointerType === 'touch') return;
+        if (event.target && typeof event.target.closest === 'function' && event.target.closest('button')) return;
+        const start = minuteFromPointer(event);
+        dragRef.current = { start, pointerId: event.pointerId };
+        setDrag({ start, end: start });
+        if (event.currentTarget && typeof event.currentTarget.setPointerCapture === 'function') {
+          try { event.currentTarget.setPointerCapture(event.pointerId); } catch (error) {}
+        }
+        event.preventDefault();
+      }
+      function handleTrackPointerMove(event) {
+        if (!dragRef.current || event.pointerId !== dragRef.current.pointerId) return;
+        setDrag({ start: dragRef.current.start, end: minuteFromPointer(event) });
+      }
+      function handleTrackPointerUp(event) {
+        const currentDrag = dragRef.current;
+        if (!currentDrag || event.pointerId !== currentDrag.pointerId) return;
+        dragRef.current = null;
+        setDrag(null);
+        const pointerMinute = minuteFromPointer(event);
+        let start = Math.min(currentDrag.start, pointerMinute);
+        let end = Math.max(currentDrag.start, pointerMinute);
+        if (end - start < DRAG_SNAP) { start = currentDrag.start; end = Math.min(23 * 60 + 55, start + 60); }
+        end = Math.min(23 * 60 + 55, Math.max(end, start + 5));
+        if (end <= start) start = Math.max(0, end - 60);
+        if (event.currentTarget && typeof event.currentTarget.releasePointerCapture === 'function') {
+          try { event.currentTarget.releasePointerCapture(event.pointerId); } catch (error) {}
+        }
+        onCreateEvent({ allDay: false, startTime: formatMinute(start), endTime: formatMinute(end) });
+      }
+      function handleTrackPointerCancel() {
+        dragRef.current = null;
+        setDrag(null);
+      }
       const header = h('header', { className: 'lv-day-toolbar' },
         h('button', { type: 'button', className: 'lv-today-btn', onClick: () => onNavigateDay(today) }, t('todayChip')),
         h('div', { className: 'lv-day-nav' },
@@ -2388,21 +2549,32 @@ select.lv-input { appearance: auto; }
         h('button', { type: 'button', className: 'lv-icon-btn lv-day-close', 'aria-label': t('dialog.close'), onClick: onClose },
           h(Icon, { name: 'close', size: 18 })));
       const actions = h('div', { className: 'lv-day-actions', role: 'group', 'aria-label': t('day.actionsAria') },
-        h('button', { type: 'button', className: 'lv-btn-secondary lv-day-action', onClick: onCreateCase },
-          h(Icon, { name: 'plus', size: 16 }), t('cases.add')),
-        h('button', { type: 'button', className: 'lv-btn-secondary lv-day-action', onClick: onCreateEvent },
+        h('button', { type: 'button', className: 'lv-btn-primary lv-day-action', onClick: () => onCreateEvent() },
           h(Icon, { name: 'plus', size: 16 }), t('picker.addEvent')),
         h('button', { type: 'button', className: 'lv-btn-secondary lv-day-action', onClick: onCreateRoutine },
           h(Icon, { name: 'plus', size: 16 }), t('todos.add')));
+      const dragHint = h('p', { className: 'lv-day-drag-hint' },
+        h(Icon, { name: 'calendar', size: 13 }), t('day.dragHint'));
       const allDayRow = h('div', { className: 'lv-day-allday' },
         h('span', { className: 'lv-day-allday-label' }, t('day.allDay')),
         h('div', { className: 'lv-day-allday-list' },
           allDay.length ? allDay.map(renderChip) : h('span', { className: 'lv-day-allday-empty' }, t('day.noAllDay'))));
       const hoursColumn = h('div', { className: 'lv-day-hours', 'aria-hidden': 'true' },
         hours.map(hour => h('div', { key: hour, className: 'lv-day-hour-label', style: { height: HOUR_HEIGHT + 'px' } }, String(hour).padStart(2, '0') + ':00')));
-      const track = h('div', { className: 'lv-day-track', style: { height: (24 * HOUR_HEIGHT) + 'px' } },
+      const dragTop = drag ? Math.min(drag.start, drag.end) / 60 * HOUR_HEIGHT : 0;
+      const dragHeight = drag ? Math.max(12, Math.abs(drag.end - drag.start) / 60 * HOUR_HEIGHT) : 0;
+      const track = h('div', {
+        className: 'lv-day-track lv-day-track--selectable',
+        ref: trackRef,
+        style: { height: (24 * HOUR_HEIGHT) + 'px' },
+        onPointerDown: handleTrackPointerDown,
+        onPointerMove: handleTrackPointerMove,
+        onPointerUp: handleTrackPointerUp,
+        onPointerCancel: handleTrackPointerCancel,
+      },
         hours.map(hour => h('div', { key: hour, className: 'lv-day-hour-line', style: { top: (hour * HOUR_HEIGHT) + 'px' } })),
         nowLine,
+        drag ? h('div', { className: 'lv-day-drag', style: { top: dragTop + 'px', height: dragHeight + 'px' }, 'aria-hidden': 'true' }) : null,
         timed.map(renderTimed));
       const grid = h('div', { className: 'lv-day-grid' }, hoursColumn, track);
       return h('div', { className: 'lv-day-overlay', onMouseDown: (event) => { if (event.target === event.currentTarget) onClose(); } },
@@ -2412,13 +2584,13 @@ select.lv-input { appearance: auto; }
         },
           header,
           actions,
+          dragHint,
           allDayRow,
           h('div', { className: 'lv-day-scroll' }, grid)));
     }
-
-    function CalendarPage({ snapshot, t, lang, monthBusy, onPrevMonth, onNextMonth, onToday, onOpenCase, onOpenDay, busyTaskId, onToggleTask }) {
+    function CalendarPage({ snapshot, t, lang, monthBusy, onPrevMonth, onNextMonth, onToday, onOpenCase, onOpenCustomer, onOpenSelfEvent, onOpenDay, busyTaskId, onToggleTask }) {
       return h('div', { className: 'lv-month-layout' },
-        h(MonthCalendar, { snapshot, t, lang, monthBusy, onPrevMonth, onNextMonth, onToday, onOpenCase, onOpenDay }),
+        h(MonthCalendar, { snapshot, t, lang, monthBusy, onPrevMonth, onNextMonth, onToday, onOpenCase, onOpenCustomer, onOpenSelfEvent, onOpenDay }),
         h(TodoPanel, { day: snapshot.todayDay, today: snapshot.today, t, lang, busyTaskId, onToggleTask }));
     }
 
@@ -2705,7 +2877,7 @@ select.lv-input { appearance: auto; }
       const editing = Boolean(routine);
       const initial = routine || {
         title: '', category: '',
-        allDay: false, startTime: '09:00', endTime: '09:30',
+        allDay: false, startTime: '09:00', endTime: '10:00',
         repeat: false, repeatCount: 0,
         fcrDaily: true, daysOfWeek: ['M', 'T', 'W', 'R', 'F'], repeatInterval: 1, startRecur: today,
       };
@@ -2831,7 +3003,7 @@ select.lv-input { appearance: auto; }
           h('div', { className: 'lv-time-selects' },
             h('div', { className: 'lv-field lv-time-field' },
               h('span', { className: 'lv-field-label' }, t('dialog.startTime')),
-              h(TimeSelect, { value: startTime, onChange: (value) => { setStartTime(value); clearError(); }, label: t('dialog.startTime'), t, invalid: errorField === 'time', describedBy: errorField === 'time' ? errorId : undefined })),
+              h(TimeSelect, { value: startTime, onChange: (value) => { setStartTime(value); setEndTime(timeAfterOneHour(value)); clearError(); }, label: t('dialog.startTime'), t, invalid: errorField === 'time', describedBy: errorField === 'time' ? errorId : undefined })),
             h('div', { className: 'lv-field lv-time-field' },
               h('span', { className: 'lv-field-label' }, t('dialog.endTime')),
               h(TimeSelect, { value: endTime, onChange: (value) => { setEndTime(value); clearError(); }, label: t('dialog.endTime'), t, invalid: errorField === 'time', describedBy: errorField === 'time' ? errorId : undefined })))) : null,
@@ -3158,51 +3330,6 @@ select.lv-input { appearance: auto; }
         listNode);
     }
 
-    function CasePickerDialog({ cases, statusOrder, t, lang, today, onSelect, onClose }) {
-      const panelRef = useRef(null);
-      useDialogLifecycle(panelRef, onClose);
-      const ordered = sortCasesByProximity(cases || [], today);
-      const [query, setQuery] = useState('');
-      const gridRef = useRef(null);
-      const trimmed = query.trim();
-      const searching = Boolean(normalizeSearchText(trimmed));
-      const visible = searching ? ordered.filter(item => searchMatches(query, [item.title, item.customer, item.caseNumber])) : ordered;
-      const visibleIds = new Set(visible.map(itemId));
-      const leavingRaw = useSearchLeaving(ordered, visible, query, itemId);
-      const leaving = searching ? leavingRaw.filter(item => !visibleIds.has(itemId(item))) : [];
-      const signature = normalizeSearchText(query) + '|' + visible.map(itemId).join(',') + '|' + leaving.map(itemId).join(',');
-      useCardFlip(gridRef, signature);
-      const hitClass = searching ? 'is-search-hit' : '';
-      const listNode = (visible.length || leaving.length)
-        ? h('div', { className: 'lv-case-grid' + (searching ? ' is-searching' : ''), ref: gridRef },
-            visible.map(item => h(CaseCard, { key: item.id, item, t, lang, today, onOpen: onSelect, className: hitClass })),
-            leaving.map(item => h(CaseCard, { key: 'out-' + item.id, item, t, lang, today, onOpen: onSelect, className: 'lv-search-leaving' })))
-        : h(EmptyState, {
-            icon: searching ? 'search' : 'briefcase',
-            title: searching ? fill(t('cases.searchEmpty'), { query: trimmed }) : t('cases.empty'),
-            hint: searching ? null : t('cases.emptyHint'),
-          });
-      const searchStatus = h('p', { className: 'lv-sr-only', role: 'status', 'aria-live': 'polite' },
-        searching ? fill(t('search.results'), { n: visible.length }) : '');
-      return h('div', { className: 'lv-overlay', onMouseDown: (event) => { if (event.target === event.currentTarget) onClose(); } },
-        h('div', {
-          className: 'lv-dialog lv-case-picker', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lv-case-picker-title',
-          tabIndex: -1, ref: panelRef,
-        },
-          h('button', { type: 'button', className: 'lv-icon-btn lv-dialog-close', 'aria-label': t('dialog.close'), onClick: onClose },
-            h(Icon, { name: 'close', size: 18 })),
-          h('header', { className: 'lv-dialog-head' },
-            h('p', { className: 'lv-dialog-eyebrow' }, h(Icon, { name: 'plus', size: 14 }), t('picker.addEvent')),
-            h('h2', { className: 'lv-dialog-title', id: 'lv-case-picker-title' }, t('picker.title'))),
-          h('div', { className: 'lv-dialog-body' },
-            h('div', { className: 'lv-picker-search' },
-              h(SearchField, { value: query, onChange: setQuery, placeholder: t('cases.searchPlaceholder'), clearLabel: t('search.clear') })),
-            h('p', { className: 'lv-picker-hint' }, t('picker.hint')),
-            searchStatus,
-            listNode,
-            h('p', { className: 'lv-source-note' }, t('dialog.source')))));
-    }
-
     function CaseDialog({ item, occurrenceId, customer, t, lang, today, calendarDates, onClose, onSave, onSaveHistoryRecord, onDeleteCaseEvent, onDeleteHistoryRecord, onCloseCase, onReopenCase, onViewCalendar, onOpenCustomer, initialFormMode, onAddSaved, onBack }) {
       const startingAdd = initialFormMode === 'add';
       const events = Array.isArray(item.events) ? item.events : [];
@@ -3527,7 +3654,7 @@ select.lv-input { appearance: auto; }
           !allDay ? h('div', { className: 'lv-time-selects' },
             h('div', { className: 'lv-field lv-time-field' },
               h('span', { className: 'lv-field-label' }, t('dialog.startTime')),
-              h(TimeSelect, { value: startTime, onChange: (value) => { setStartTime(value); setFormDirty(true); clearError(); if (saved) setSaved(false); }, label: t('dialog.startTime'), t, invalid: errorField === 'time', describedBy: errorField === 'time' ? 'lv-form-error' : undefined })),
+              h(TimeSelect, { value: startTime, onChange: (value) => { setStartTime(value); setEndTime(timeAfterOneHour(value)); setFormDirty(true); clearError(); if (saved) setSaved(false); }, label: t('dialog.startTime'), t, invalid: errorField === 'time', describedBy: errorField === 'time' ? 'lv-form-error' : undefined })),
             h('div', { className: 'lv-field lv-time-field' },
               h('span', { className: 'lv-field-label' }, t('dialog.endTime')),
               h(TimeSelect, { value: endTime, onChange: (value) => { setEndTime(value); setFormDirty(true); clearError(); if (saved) setSaved(false); }, label: t('dialog.endTime'), t, invalid: errorField === 'time', describedBy: errorField === 'time' ? 'lv-form-error' : undefined }))) : null),
@@ -3699,7 +3826,7 @@ select.lv-input { appearance: auto; }
                   !historyEditAllDay ? h('div', { className: 'lv-time-selects' },
                     h('div', { className: 'lv-field lv-time-field' },
                       h('span', { className: 'lv-field-label' }, t('dialog.startTime')),
-                      h(TimeSelect, { value: historyEditStartTime, onChange: (value) => { setHistoryEditStartTime(value); setHistoryDirty(true); clearHistoryError(); }, label: t('dialog.startTime'), t, invalid: historyErrorField === 'time', describedBy: historyErrorField === 'time' ? historyErrorId : undefined })),
+                      h(TimeSelect, { value: historyEditStartTime, onChange: (value) => { setHistoryEditStartTime(value); setHistoryEditEndTime(timeAfterOneHour(value)); setHistoryDirty(true); clearHistoryError(); }, label: t('dialog.startTime'), t, invalid: historyErrorField === 'time', describedBy: historyErrorField === 'time' ? historyErrorId : undefined })),
                     h('div', { className: 'lv-field lv-time-field' },
                       h('span', { className: 'lv-field-label' }, t('dialog.endTime')),
                       h(TimeSelect, { value: historyEditEndTime, onChange: (value) => { setHistoryEditEndTime(value); setHistoryDirty(true); clearHistoryError(); }, label: t('dialog.endTime'), t, invalid: historyErrorField === 'time', describedBy: historyErrorField === 'time' ? historyErrorId : undefined }))) : null),
@@ -3972,6 +4099,269 @@ select.lv-input { appearance: auto; }
             : h('li', { key: 'empty', className: 'lv-combobox-empty', role: 'option', 'aria-disabled': 'true' }, t('cases.customerNoMatches'))) : null);
     }
 
+    function CustomerMultiCombobox({ customers, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError, excludeNames }) {
+      const wrapRef = useRef(null);
+      const inputRef = useRef(null);
+      const listRef = useRef(null);
+      const [query, setQuery] = useState('');
+      const [open, setOpen] = useState(false);
+      const [active, setActive] = useState(-1);
+      const listboxId = inputId + '-listbox';
+      const hintId = inputId + '-hint';
+      const selected = Array.isArray(value) ? value.filter(Boolean) : [];
+      const excluded = new Set((Array.isArray(excludeNames) ? excludeNames : []).filter(Boolean));
+      const candidates = (Array.isArray(customers) ? customers : []).filter(item => item && item.name && !excluded.has(item.name));
+      const selectedSet = new Set(selected);
+      const available = candidates.filter(item => !selectedSet.has(item.name));
+      const typed = query.trim();
+      const matches = typed ? available.filter(item => searchMatches(typed, [item.name, item.phone, item.email])) : available;
+      const activeId = open && active >= 0 && matches[active] ? inputId + '-option-' + active : undefined;
+
+      useEffect(() => {
+        if (!open) return undefined;
+        function handleOutside(event) {
+          if (wrapRef.current && wrapRef.current.contains(event.target)) return;
+          setOpen(false);
+          setActive(-1);
+          setQuery('');
+        }
+        document.addEventListener('mousedown', handleOutside, true);
+        return () => document.removeEventListener('mousedown', handleOutside, true);
+      }, [open]);
+
+      useEffect(() => {
+        if (!open || active < 0 || !listRef.current) return;
+        const node = listRef.current.children[active];
+        if (node && typeof node.scrollIntoView === 'function') node.scrollIntoView({ block: 'nearest' });
+      }, [open, active]);
+
+      function openList() {
+        if (disabled) return;
+        setOpen(true);
+        setActive(-1);
+      }
+
+      function toggle(name) {
+        const next = selected.includes(name) ? selected.filter(item => item !== name) : [...selected, name];
+        onChange(next);
+        if (onClearError) onClearError();
+        setQuery('');
+        setActive(-1);
+        if (inputRef.current && typeof inputRef.current.focus === 'function') inputRef.current.focus();
+      }
+
+      function handleKeyDown(event) {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          if (!open) { openList(); return; }
+          if (matches.length) setActive(current => current < 0 ? 0 : (current + 1) % matches.length);
+          return;
+        }
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          if (!open) { openList(); return; }
+          if (matches.length) setActive(current => current <= 0 ? matches.length - 1 : current - 1);
+          return;
+        }
+        if (event.key === 'Enter') {
+          if (!open) return;
+          const picked = matches[active];
+          if (picked) { event.preventDefault(); toggle(picked.name); }
+          return;
+        }
+        if (event.key === 'Backspace' && !query && selected.length) {
+          event.preventDefault();
+          toggle(selected[selected.length - 1]);
+          return;
+        }
+        if (event.key === 'Escape') {
+          if (!open) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+          setActive(-1);
+          setQuery('');
+          return;
+        }
+        if (event.key === 'Tab' && open) {
+          setOpen(false);
+          setActive(-1);
+          setQuery('');
+        }
+      }
+
+      const described = describedBy ? hintId + ' ' + describedBy : hintId;
+      return h('div', { className: 'lv-field lv-combobox lv-tag-multi lv-relation-field' + (open ? ' is-open' : ''), ref: wrapRef },
+        h('label', { className: 'lv-field-label', htmlFor: inputId }, t('customers.relationLabel')),
+        selected.length ? h('div', { className: 'lv-multi-tags' }, selected.map(name => h('span', { key: name, className: 'lv-tag-selected' },
+          h('span', { className: 'lv-tag-selected-text', title: name }, name),
+          h('button', {
+            type: 'button', className: 'lv-tag-remove', 'aria-label': fill(t('customers.relationRemove'), { name }), title: fill(t('customers.relationRemove'), { name }),
+            onMouseDown: (event) => event.preventDefault(), onClick: () => toggle(name),
+          }, h(Icon, { name: 'close', size: 12 }))))) : null,
+        h('div', { className: 'lv-combobox-control' },
+          h('input', {
+            id: inputId, ref: inputRef, className: 'lv-input lv-combobox-input', type: 'text', role: 'combobox',
+            value: query, disabled, placeholder: t('customers.relationPlaceholder'), autoComplete: 'off', spellCheck: false,
+            'aria-haspopup': 'listbox', 'aria-expanded': open ? 'true' : 'false',
+            'aria-controls': open ? listboxId : undefined, 'aria-autocomplete': 'list',
+            'aria-activedescendant': activeId, 'aria-invalid': invalid, 'aria-describedby': described,
+            onFocus: openList,
+            onClick: () => { if (!open) openList(); },
+            onChange: (event) => { setQuery(event.target.value); setOpen(true); setActive(event.target.value.trim() ? 0 : -1); if (onClearError) onClearError(); },
+            onKeyDown: handleKeyDown,
+          }),
+          h('span', { className: 'lv-combobox-chevron', 'aria-hidden': 'true' }, h(Icon, { name: 'chevronRight', size: 14 }))),
+        h('span', { className: 'lv-field-hint', id: hintId }, t('customers.relationHint')),
+        open ? h('ul', { id: listboxId, role: 'listbox', 'aria-multiselectable': 'true', 'aria-label': t('customers.relationListAria'), className: 'lv-combobox-list', ref: listRef },
+          matches.length
+            ? matches.map((item, index) => h('li', {
+                key: item.id, id: inputId + '-option-' + index, role: 'option', 'aria-selected': 'false',
+                className: 'lv-combobox-option' + (index === active ? ' is-active' : ''),
+                onMouseDown: (event) => event.preventDefault(), onMouseEnter: () => setActive(index),
+                onClick: () => toggle(item.name),
+              },
+                h('span', { className: 'lv-combobox-option-main' },
+                  h('span', { className: 'lv-combobox-option-name' }, item.name),
+                  item.phone ? h('span', { className: 'lv-combobox-option-meta' }, item.phone) : null),
+                h(Icon, { name: 'plus', size: 15, className: 'lv-combobox-option-check' })))
+            : h('li', { key: 'empty', className: 'lv-combobox-empty', role: 'option', 'aria-disabled': 'true' }, t('customers.relationNoMatches'))) : null);
+    }
+
+    function CaseCombobox({ cases, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError }) {
+      const wrapRef = useRef(null);
+      const inputRef = useRef(null);
+      const listRef = useRef(null);
+      const safeCases = (Array.isArray(cases) ? cases : []).slice().sort((a, b) => {
+        const ca = String(customerName(a) || '');
+        const cb = String(customerName(b) || '');
+        return ca.localeCompare(cb, 'zh-Hant') || String(a.title || '').localeCompare(String(b.title || ''), 'zh-Hant');
+      });
+      const selectedCase = safeCases.find(item => item.id === value) || null;
+      const labelFor = (item) => customerName(item) + '｜' + String(item.title || '');
+      const [query, setQuery] = useState(selectedCase ? labelFor(selectedCase) : '');
+      const [open, setOpen] = useState(false);
+      const [active, setActive] = useState(-1);
+      const listboxId = inputId + '-listbox';
+      const hintId = inputId + '-hint';
+      const typed = query.trim();
+      const matches = typed && (!selectedCase || typed !== labelFor(selectedCase))
+        ? safeCases.filter(item => searchMatches(typed, [customerName(item), item.title, item.caseNumber]))
+        : safeCases;
+      const activeId = open && active >= 0 && matches[active] ? inputId + '-option-' + active : undefined;
+
+      useEffect(() => {
+        setQuery(selectedCase ? labelFor(selectedCase) : '');
+      }, [value]);
+
+      useEffect(() => {
+        if (!open) return undefined;
+        function handleOutside(event) {
+          if (wrapRef.current && wrapRef.current.contains(event.target)) return;
+          setOpen(false);
+          setActive(-1);
+          setQuery(selectedCase ? labelFor(selectedCase) : '');
+        }
+        document.addEventListener('mousedown', handleOutside, true);
+        return () => document.removeEventListener('mousedown', handleOutside, true);
+      }, [open, value, safeCases.length]);
+
+      useEffect(() => {
+        if (!open || active < 0 || !listRef.current) return;
+        const node = listRef.current.children[active];
+        if (node && typeof node.scrollIntoView === 'function') node.scrollIntoView({ block: 'nearest' });
+      }, [open, active]);
+
+      function openList() {
+        if (disabled || !safeCases.length) return;
+        const index = safeCases.findIndex(item => item.id === value);
+        setOpen(true);
+        setActive(index >= 0 ? index : 0);
+      }
+
+      function selectCase(item) {
+        setQuery(labelFor(item));
+        setOpen(false);
+        setActive(-1);
+        onChange(item.id);
+        if (onClearError) onClearError();
+      }
+
+      function handleKeyDown(event) {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          if (!open) { openList(); return; }
+          if (matches.length) setActive(current => current < 0 ? 0 : (current + 1) % matches.length);
+          return;
+        }
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          if (!open) { openList(); return; }
+          if (matches.length) setActive(current => current <= 0 ? matches.length - 1 : current - 1);
+          return;
+        }
+        if (event.key === 'Enter') {
+          if (!open) return;
+          event.preventDefault();
+          if (matches[active]) selectCase(matches[active]);
+          return;
+        }
+        if (event.key === 'Escape') {
+          if (!open) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+          setActive(-1);
+          setQuery(selectedCase ? labelFor(selectedCase) : '');
+          return;
+        }
+        if (event.key === 'Tab' && open) {
+          setOpen(false);
+          setActive(-1);
+        }
+      }
+
+      const described = describedBy ? hintId + ' ' + describedBy : hintId;
+      return h('div', { className: 'lv-field lv-combobox' + (open ? ' is-open' : ''), ref: wrapRef },
+        h('label', { className: 'lv-field-label', htmlFor: inputId }, t('event.caseLabel'), h('em', { className: 'lv-required', 'aria-hidden': 'true' }, '*')),
+        h('div', { className: 'lv-combobox-control' },
+          h('input', {
+            id: inputId, ref: inputRef, className: 'lv-input lv-combobox-input', type: 'text', role: 'combobox',
+            value: query, disabled, placeholder: t('event.casePlaceholder'), autoComplete: 'off', spellCheck: false,
+            'aria-haspopup': 'listbox', 'aria-expanded': open ? 'true' : 'false',
+            'aria-controls': open ? listboxId : undefined, 'aria-autocomplete': 'list',
+            'aria-activedescendant': activeId, 'aria-required': 'true', 'aria-invalid': invalid, 'aria-describedby': described,
+            onFocus: openList,
+            onClick: () => { if (!open) openList(); if (inputRef.current && typeof inputRef.current.select === 'function') inputRef.current.select(); },
+            onChange: (event) => {
+              const nextQuery = event.target.value;
+              setQuery(nextQuery);
+              if (value) onChange('');
+              setOpen(true);
+              const text = nextQuery.trim();
+              const nextList = text ? safeCases.filter(item => searchMatches(text, [customerName(item), item.title, item.caseNumber])) : safeCases;
+              setActive(nextList.length ? 0 : -1);
+              if (onClearError) onClearError();
+            },
+            onKeyDown: handleKeyDown,
+          }),
+          h('span', { className: 'lv-combobox-chevron', 'aria-hidden': 'true' }, h(Icon, { name: 'chevronRight', size: 14 }))),
+        h('span', { className: 'lv-field-hint', id: hintId }, selectedCase ? fill(t('event.caseDerived'), { customer: customerName(selectedCase) }) : t('event.caseHint')),
+        open ? h('ul', { id: listboxId, role: 'listbox', 'aria-label': t('event.caseLabel'), className: 'lv-combobox-list', ref: listRef },
+          matches.length
+            ? matches.map((item, index) => h('li', {
+                key: item.id, id: inputId + '-option-' + index, role: 'option',
+                'aria-selected': item.id === value ? 'true' : 'false',
+                className: 'lv-combobox-option' + (index === active ? ' is-active' : '') + (item.id === value ? ' is-selected' : ''),
+                onMouseDown: (event) => event.preventDefault(), onMouseEnter: () => setActive(index),
+                onClick: () => selectCase(item),
+              },
+                h('span', { className: 'lv-combobox-option-main' },
+                  h('span', { className: 'lv-combobox-option-name' }, customerName(item) + '｜' + String(item.title || '')),
+                  h('span', { className: 'lv-combobox-option-meta' }, [item.status, item.caseNumber].filter(Boolean).join(' · ') || t('event.caseMeta'))),
+                item.id === value ? h(Icon, { name: 'check', size: 15, className: 'lv-combobox-option-check' }) : null))
+            : h('li', { key: 'empty', className: 'lv-combobox-empty', role: 'option', 'aria-disabled': 'true' }, t('event.caseNoMatches'))) : null);
+    }
     function TagCombobox({ tags, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError, onDeleteTag }) {
       const wrapRef = useRef(null);
       const inputRef = useRef(null);
@@ -4370,6 +4760,257 @@ select.lv-input { appearance: auto; }
             : h('li', { key: 'empty', className: 'lv-combobox-empty', role: 'option', 'aria-disabled': 'true' }, t('tags.empty')))) : null);
     }
 
+    function AddEventDialog({ customers, cases, t, lang, initial, onClose, onSave }) {
+      const panelRef = useRef(null);
+      const initialDate = initial && initial.date ? initial.date : '';
+      const initialAllDay = initial && initial.allDay !== undefined ? Boolean(initial.allDay) : true;
+      const initialStart = timeSelectValue(initial && initial.startTime ? initial.startTime : '09:00');
+      const initialEnd = timeSelectValue(initial && initial.endTime ? initial.endTime : timeAfterOneHour(initialStart));
+      const [binding, setBinding] = useState('self');
+      const [customerId, setCustomerId] = useState('');
+      const [caseId, setCaseId] = useState('');
+      const [title, setTitle] = useState('');
+      const [date, setDate] = useState(initialDate);
+      const [allDay, setAllDay] = useState(initialAllDay);
+      const [startTime, setStartTime] = useState(initialStart);
+      const [endTime, setEndTime] = useState(initialEnd);
+      const [note, setNote] = useState('');
+      const [busy, setBusy] = useState(false);
+      const [error, setError] = useState('');
+      const [errorField, setErrorField] = useState('');
+      const safeCustomers = Array.isArray(customers) ? customers : [];
+      const safeCases = Array.isArray(cases) ? cases : [];
+      const dirty = binding !== 'self' || Boolean(customerId) || Boolean(caseId) || Boolean(title) || date !== initialDate
+        || allDay !== initialAllDay || startTime !== initialStart || endTime !== initialEnd || Boolean(note);
+      const guard = useDirtyClose(dirty);
+      useDialogLifecycle(panelRef, () => (guard.confirming ? guard.keepEditing() : guard.request(onClose)));
+      const errorId = 'lv-event-error';
+      const clearError = () => { if (error) { setError(''); setErrorField(''); } };
+      useEffect(() => {
+        if (!errorField || !panelRef.current) return;
+        const node = panelRef.current.querySelector('[aria-invalid="true"]');
+        if (node && typeof node.focus === 'function') node.focus();
+      }, [error, errorField]);
+
+      async function submit(event) {
+        event.preventDefault();
+        if (busy) return;
+        const cleanTitle = title.trim().replace(/\s+/g, ' ');
+        const customer = safeCustomers.find(item => item.id === customerId || item.name === customerId) || null;
+        const pickedCase = safeCases.find(item => item.id === caseId) || null;
+        if (binding === 'customer' && !customer) { setError(t('event.errorCustomer')); setErrorField('customer'); return; }
+        if (binding === 'case' && !pickedCase) { setError(t('event.errorCase')); setErrorField('case'); return; }
+        if (!cleanTitle) { setError(t('event.errorTitle')); setErrorField('title'); return; }
+        if (!date || !isValidDate(date)) { setError(t('event.errorDate')); setErrorField('date'); return; }
+        if (!allDay && endTime <= startTime) { setError(t('dialog.errorTime')); setErrorField('time'); return; }
+        setBusy(true);
+        setError('');
+        setErrorField('');
+        let result;
+        try {
+          result = await onSave({
+            binding, customerId: customer ? customer.id : '', customerName: customer ? customer.name : '',
+            caseId: pickedCase ? pickedCase.id : '', title: cleanTitle, date, allDay,
+            startTime: allDay ? '' : startTime, endTime: allDay ? '' : endTime, note,
+          });
+        } catch (caught) { result = { ok: false, error: caught && caught.message ? caught.message : String(caught) }; }
+        setBusy(false);
+        if (result && result.ok) { onClose(); return; }
+        setError(result && result.error ? result.error : t('error.unknown'));
+      }
+
+      const bindingCard = (value, label, desc, iconName) => h('label', { className: 'lv-binding-card' + (binding === value ? ' is-selected' : '') },
+        h('input', { type: 'radio', name: 'lv-event-binding', value, checked: binding === value, onChange: () => { setBinding(value); clearError(); } }),
+        h('span', { className: 'lv-binding-icon', 'aria-hidden': 'true' }, h(Icon, { name: iconName, size: 16 })),
+        h('span', { className: 'lv-binding-copy' }, h('span', { className: 'lv-binding-name' }, label), h('span', { className: 'lv-binding-desc' }, desc)));
+      const selectedCase = safeCases.find(item => item.id === caseId) || null;
+      const fields = h('div', { className: 'lv-form-stack' },
+        h('fieldset', { className: 'lv-binding-fieldset' },
+          h('legend', { className: 'lv-field-label' }, t('event.bindingLabel')),
+          h('div', { className: 'lv-binding-options' },
+            bindingCard('self', t('event.bindingSelf'), t('event.bindingSelfDesc'), 'user'),
+            bindingCard('customer', t('event.bindingCustomer'), t('event.bindingCustomerDesc'), 'users'),
+            bindingCard('case', t('event.bindingCase'), t('event.bindingCaseDesc'), 'briefcase'))),
+        binding === 'customer' ? h(CustomerCombobox, {
+          customers: safeCustomers, value: customerId, onChange: setCustomerId, t, onClearError: clearError,
+          inputId: 'lv-add-event-customer', invalid: errorField === 'customer' ? 'true' : undefined,
+          describedBy: errorField === 'customer' ? errorId : undefined,
+        }) : null,
+        binding === 'case' ? h('div', { className: 'lv-form-stack' },
+          h(CaseCombobox, {
+            cases: safeCases.filter(item => !isClosed(item)), value: caseId, onChange: setCaseId, t, onClearError: clearError,
+            inputId: 'lv-add-event-case', invalid: errorField === 'case' ? 'true' : undefined,
+            describedBy: errorField === 'case' ? errorId : undefined,
+          }),
+          selectedCase ? h('p', { className: 'lv-event-derived', role: 'status' }, h(Icon, { name: 'user', size: 13 }), fill(t('event.caseCustomer'), { customer: customerName(selectedCase) })) : null) : null,
+        h('label', { className: 'lv-field' },
+          h('span', { className: 'lv-field-label' }, t('event.titleLabel'), h('em', { className: 'lv-required', 'aria-hidden': 'true' }, '*')),
+          h('input', {
+            id: 'lv-event-title', className: 'lv-input', type: 'text', value: title, maxLength: 160,
+            placeholder: t('event.titlePlaceholder'), autoComplete: 'off', 'aria-required': 'true',
+            'aria-invalid': errorField === 'title' ? 'true' : undefined, 'aria-describedby': errorField === 'title' ? errorId : undefined,
+            onChange: (event) => { setTitle(event.target.value); clearError(); },
+          }),
+          h('span', { className: 'lv-field-hint' }, t('event.titleHint'))),
+        h('label', { className: 'lv-field' },
+          h('span', { className: 'lv-field-label' }, t('dialog.dateLabel'), h('em', { className: 'lv-required', 'aria-hidden': 'true' }, '*')),
+          h('input', {
+            id: 'lv-event-date', className: 'lv-input', type: 'date', value: date, lang,
+            'aria-required': 'true', 'aria-invalid': errorField === 'date' ? 'true' : undefined,
+            onChange: (event) => { setDate(event.target.value); clearError(); },
+          })),
+        h('div', { className: 'lv-time-row' },
+          h('label', { className: 'lv-check-field' },
+            h('input', { type: 'checkbox', checked: allDay, onChange: (event) => { setAllDay(event.target.checked); clearError(); } }),
+            h('span', null, t('dialog.allDay'))),
+          !allDay ? h('div', { className: 'lv-time-selects' },
+            h('div', { className: 'lv-field lv-time-field' },
+              h('span', { className: 'lv-field-label' }, t('dialog.startTime')),
+              h(TimeSelect, { value: startTime, onChange: (value) => { setStartTime(value); setEndTime(timeAfterOneHour(value)); clearError(); }, label: t('dialog.startTime'), t, invalid: errorField === 'time', describedBy: errorField === 'time' ? errorId : undefined })),
+            h('div', { className: 'lv-field lv-time-field' },
+              h('span', { className: 'lv-field-label' }, t('dialog.endTime')),
+              h(TimeSelect, { value: endTime, onChange: (value) => { setEndTime(value); clearError(); }, label: t('dialog.endTime'), t, invalid: errorField === 'time', describedBy: errorField === 'time' ? errorId : undefined }))) : null),
+        h('label', { className: 'lv-field' },
+          h('span', { className: 'lv-field-label' }, t('event.noteLabel')),
+          h('textarea', { className: 'lv-textarea', rows: 3, value: note, maxLength: 2000, placeholder: t('event.notePlaceholder'), onChange: (event) => { setNote(event.target.value); clearError(); } })));
+      const actions = h('div', { className: 'lv-form-actions' },
+        h('button', { type: 'button', className: 'lv-btn-secondary', onClick: () => guard.request(onClose) }, t('dialog.cancel')),
+        h('button', { type: 'submit', className: 'lv-btn-primary', disabled: busy, 'aria-busy': busy ? 'true' : undefined },
+          busy ? t('event.saving') : t('event.submit'), busy ? null : h(Icon, { name: 'plus', size: 16 })));
+      const form = h('form', { className: 'lv-next-card', onSubmit: submit, noValidate: true },
+        fields,
+        error ? h('p', { className: 'lv-form-error', id: errorId, role: 'alert' }, error) : null,
+        h('p', { className: 'lv-source-note' }, t('event.sourceNote')),
+        actions);
+      return h('div', { className: 'lv-overlay', onMouseDown: (event) => { if (event.target === event.currentTarget) guard.request(onClose); } },
+        h('div', { className: 'lv-dialog' + (allDay ? ' lv-event-dialog--all-day' : ' lv-event-dialog--timed'), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lv-event-dialog-title', tabIndex: -1, ref: panelRef },
+          h('button', { type: 'button', className: 'lv-icon-btn lv-dialog-close', 'aria-label': t('dialog.close'), onClick: () => guard.request(onClose) }, h(Icon, { name: 'close', size: 18 })),
+          h('header', { className: 'lv-dialog-head' },
+            h('p', { className: 'lv-dialog-eyebrow' }, h(Icon, { name: 'plus', size: 14 }), t('picker.addEvent')),
+            h('h2', { className: 'lv-dialog-title', id: 'lv-event-dialog-title' }, t('event.title')),
+            h('p', { className: 'lv-dialog-desc' }, t('event.desc'))),
+          h('div', { className: 'lv-dialog-body' },
+            guard.confirming ? h(DiscardConfirm, { t, guard }) : null,
+            form)));
+    }
+
+    function SelfEventDialog({ event, t, lang, onClose, onSave, onDelete }) {
+      const panelRef = useRef(null);
+      const initialAllDay = event.allDay !== false;
+      const initialStart = timeSelectValue(event.startTime || '09:00');
+      const initialEnd = timeSelectValue(event.endTime || timeAfterOneHour(initialStart));
+      const [title, setTitle] = useState(event.title || '');
+      const [date, setDate] = useState(event.date || '');
+      const [allDay, setAllDay] = useState(initialAllDay);
+      const [startTime, setStartTime] = useState(initialStart);
+      const [endTime, setEndTime] = useState(initialEnd);
+      const [note, setNote] = useState(event.note || '');
+      const [busy, setBusy] = useState(false);
+      const [error, setError] = useState('');
+      const [errorField, setErrorField] = useState('');
+      const [confirmDelete, setConfirmDelete] = useState(false);
+      const [deleting, setDeleting] = useState(false);
+      const [deleteError, setDeleteError] = useState('');
+      const dirty = title !== (event.title || '') || date !== (event.date || '') || allDay !== initialAllDay
+        || startTime !== initialStart || endTime !== initialEnd || note !== (event.note || '');
+      const guard = useDirtyClose(dirty);
+      useDialogLifecycle(panelRef, () => (guard.confirming ? guard.keepEditing() : guard.request(onClose)));
+      const errorId = 'lv-self-event-error';
+      const clearError = () => { if (error) { setError(''); setErrorField(''); } };
+      useEffect(() => {
+        if (!errorField || !panelRef.current) return;
+        const node = panelRef.current.querySelector('[aria-invalid="true"]');
+        if (node && typeof node.focus === 'function') node.focus();
+      }, [error, errorField]);
+
+      async function submit(e) {
+        e.preventDefault();
+        if (busy) return;
+        const cleanTitle = title.trim().replace(/\s+/g, ' ');
+        if (!cleanTitle) { setError(t('event.errorTitle')); setErrorField('title'); return; }
+        if (!date || !isValidDate(date)) { setError(t('event.errorDate')); setErrorField('date'); return; }
+        if (!allDay && endTime <= startTime) { setError(t('dialog.errorTime')); setErrorField('time'); return; }
+        setBusy(true);
+        setError('');
+        setErrorField('');
+        let result;
+        try { result = await onSave({ id: event.id, title: cleanTitle, date, allDay, startTime: allDay ? '' : startTime, endTime: allDay ? '' : endTime, note }); }
+        catch (caught) { result = { ok: false, error: caught && caught.message ? caught.message : String(caught) }; }
+        setBusy(false);
+        if (result && result.ok) { onClose(); return; }
+        setError(result && result.error ? result.error : t('error.unknown'));
+      }
+
+      async function submitDelete() {
+        if (deleting) return;
+        setDeleting(true);
+        setDeleteError('');
+        let result;
+        try { result = await onDelete(event.id); }
+        catch (caught) { result = { ok: false, error: caught && caught.message ? caught.message : String(caught) }; }
+        setDeleting(false);
+        if (result && result.ok) { onClose(); return; }
+        setDeleteError(fill(t('event.deleteError'), { message: result && result.error ? result.error : t('error.unknown') }));
+      }
+
+      const fields = h('div', { className: 'lv-form-stack' },
+        h('p', { className: 'lv-self-event-note' }, h(Icon, { name: 'user', size: 14 }), t('event.selfSourceNote')),
+        h('label', { className: 'lv-field' },
+          h('span', { className: 'lv-field-label' }, t('event.titleLabel'), h('em', { className: 'lv-required', 'aria-hidden': 'true' }, '*')),
+          h('input', {
+            id: 'lv-self-event-title', className: 'lv-input', type: 'text', value: title, maxLength: 160,
+            placeholder: t('event.titlePlaceholder'), autoComplete: 'off', 'aria-required': 'true',
+            'aria-invalid': errorField === 'title' ? 'true' : undefined, 'aria-describedby': errorField === 'title' ? errorId : undefined,
+            onChange: (e) => { setTitle(e.target.value); clearError(); },
+          })),
+        h('label', { className: 'lv-field' },
+          h('span', { className: 'lv-field-label' }, t('dialog.dateLabel'), h('em', { className: 'lv-required', 'aria-hidden': 'true' }, '*')),
+          h('input', {
+            id: 'lv-self-event-date', className: 'lv-input', type: 'date', value: date, lang,
+            'aria-required': 'true', 'aria-invalid': errorField === 'date' ? 'true' : undefined,
+            onChange: (e) => { setDate(e.target.value); clearError(); },
+          })),
+        h('div', { className: 'lv-time-row' },
+          h('label', { className: 'lv-check-field' },
+            h('input', { type: 'checkbox', checked: allDay, onChange: (e) => { setAllDay(e.target.checked); clearError(); } }),
+            h('span', null, t('dialog.allDay'))),
+          !allDay ? h('div', { className: 'lv-time-selects' },
+            h('div', { className: 'lv-field lv-time-field' },
+              h('span', { className: 'lv-field-label' }, t('dialog.startTime')),
+              h(TimeSelect, { value: startTime, onChange: (value) => { setStartTime(value); setEndTime(timeAfterOneHour(value)); clearError(); }, label: t('dialog.startTime'), t, invalid: errorField === 'time', describedBy: errorField === 'time' ? errorId : undefined })),
+            h('div', { className: 'lv-field lv-time-field' },
+              h('span', { className: 'lv-field-label' }, t('dialog.endTime')),
+              h(TimeSelect, { value: endTime, onChange: (value) => { setEndTime(value); clearError(); }, label: t('dialog.endTime'), t, invalid: errorField === 'time', describedBy: errorField === 'time' ? errorId : undefined }))) : null),
+        h('label', { className: 'lv-field' },
+          h('span', { className: 'lv-field-label' }, t('event.noteLabel')),
+          h('textarea', { className: 'lv-textarea', rows: 3, value: note, maxLength: 2000, placeholder: t('event.notePlaceholder'), onChange: (e) => { setNote(e.target.value); clearError(); } })));
+      const deleteBlock = confirmDelete ? h('div', { className: 'lv-inline-confirm' },
+        h('p', null, t('event.confirmDelete')),
+        h('div', { className: 'lv-inline-confirm-actions' },
+          h('button', { type: 'button', className: 'lv-btn-secondary', disabled: deleting, onClick: () => { setConfirmDelete(false); setDeleteError(''); } }, t('dialog.cancel')),
+          h('button', { type: 'button', className: 'lv-btn-danger', disabled: deleting, 'aria-busy': deleting ? 'true' : undefined, onClick: submitDelete }, deleting ? t('menu.deleting') : t('menu.confirmDelete')))) : null;
+      const actions = h('div', { className: 'lv-form-actions lv-form-actions--split' },
+        confirmDelete ? null : h('button', { type: 'button', className: 'lv-btn-secondary lv-danger-text-btn', onClick: () => { setConfirmDelete(true); setDeleteError(''); } }, h(Icon, { name: 'trash', size: 15 }), t('event.delete')),
+        h('span', { className: 'lv-form-action-spacer' }),
+        h('button', { type: 'button', className: 'lv-btn-secondary', onClick: () => guard.request(onClose) }, t('dialog.cancel')),
+        h('button', { type: 'submit', className: 'lv-btn-primary', disabled: busy || confirmDelete, 'aria-busy': busy ? 'true' : undefined }, busy ? t('event.saving') : t('event.save')));
+      const form = h('form', { className: 'lv-next-card', onSubmit: submit, noValidate: true },
+        fields,
+        error ? h('p', { className: 'lv-form-error', id: errorId, role: 'alert' }, error) : null,
+        deleteBlock,
+        deleteError ? h('p', { className: 'lv-form-error', role: 'alert' }, deleteError) : null,
+        actions);
+      return h('div', { className: 'lv-overlay', onMouseDown: (event) => { if (event.target === event.currentTarget) guard.request(onClose); } },
+        h('div', { className: 'lv-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lv-self-event-dialog-title', tabIndex: -1, ref: panelRef },
+          h('button', { type: 'button', className: 'lv-icon-btn lv-dialog-close', 'aria-label': t('dialog.close'), onClick: () => guard.request(onClose) }, h(Icon, { name: 'close', size: 18 })),
+          h('header', { className: 'lv-dialog-head' },
+            h('p', { className: 'lv-dialog-eyebrow' }, h(Icon, { name: 'user', size: 14 }), t('event.selfName')),
+            h('h2', { className: 'lv-dialog-title', id: 'lv-self-event-dialog-title' }, t('event.editTitle')),
+            h('p', { className: 'lv-dialog-desc' }, t('event.editDesc'))),
+          h('div', { className: 'lv-dialog-body' },
+            guard.confirming ? h(DiscardConfirm, { t, guard }) : null,
+            form)));
+    }
     function NewCaseDialog({ customers, tagOptions, t, lang, today, onClose, onSave, onBack, onGoCustomers, onDeleteTag }) {
       const panelRef = useRef(null);
       const initialCustomer = customers.length ? customers[0].name : '';
@@ -4480,7 +5121,7 @@ select.lv-input { appearance: auto; }
           !allDay ? h('div', { className: 'lv-time-selects' },
             h('div', { className: 'lv-field lv-time-field' },
               h('span', { className: 'lv-field-label' }, t('dialog.startTime')),
-              h(TimeSelect, { value: startTime, onChange: (value) => { setStartTime(value); clearError(); }, label: t('dialog.startTime'), t, invalid: errorField === 'time', describedBy: described('time') })),
+              h(TimeSelect, { value: startTime, onChange: (value) => { setStartTime(value); setEndTime(timeAfterOneHour(value)); clearError(); }, label: t('dialog.startTime'), t, invalid: errorField === 'time', describedBy: described('time') })),
             h('div', { className: 'lv-field lv-time-field' },
               h('span', { className: 'lv-field-label' }, t('dialog.endTime')),
               h(TimeSelect, { value: endTime, onChange: (value) => { setEndTime(value); clearError(); }, label: t('dialog.endTime'), t, invalid: errorField === 'time', describedBy: described('time') }))) : null));
@@ -4607,7 +5248,7 @@ select.lv-input { appearance: auto; }
             guard.confirming ? h(DiscardConfirm, { t, guard }) : null,
             form)));
     }
-    function CustomerDialog({ customer, linkedCases, tagOptions, t, lang, today, startEditing, onClose, onSave, onAddVisit, onUpdateVisit, onDeleteVisit, onOpenCase, onDeleteTag }) {
+    function CustomerDialog({ customer, linkedCases, customers, tagOptions, t, lang, today, startEditing, onClose, onSave, onAddVisit, onUpdateVisit, onDeleteVisit, onOpenCase, onOpenCustomer, onDeleteTag }) {
       const panelRef = useRef(null);
       const editing = Boolean(customer);
       const [mode, setMode] = useState(editing ? (startEditing ? 'edit' : 'view') : 'edit');
@@ -4617,6 +5258,7 @@ select.lv-input { appearance: auto; }
         email: customer ? customer.email : '',
         status: customerTier(customer ? customer.status : 'C'),
         tags: customerTags(customer),
+        relations: customer && Array.isArray(customer.relations) ? customer.relations.slice() : [],
         notes: customer ? (customer.notes || '') : '',
       };
       const [name, setName] = useState(initial.name);
@@ -4624,23 +5266,27 @@ select.lv-input { appearance: auto; }
       const [email, setEmail] = useState(initial.email);
       const [status, setStatus] = useState(initial.status);
       const [tags, setTags] = useState(initial.tags);
+      const [relations, setRelations] = useState(initial.relations);
       const [notes, setNotes] = useState(initial.notes);
       const [busy, setBusy] = useState(false);
       const [error, setError] = useState('');
       const [errorField, setErrorField] = useState('');
       const [visitDate, setVisitDate] = useState(today);
+      const [visitAllDay, setVisitAllDay] = useState(true);
+      const [visitStartTime, setVisitStartTime] = useState('09:00');
+      const [visitEndTime, setVisitEndTime] = useState('10:00');
       const [visitTitle, setVisitTitle] = useState('');
       const [visitNote, setVisitNote] = useState('');
       const [visitBusy, setVisitBusy] = useState(false);
       const [visitError, setVisitError] = useState('');
       const [visitErrorField, setVisitErrorField] = useState('');
-      const [visitInitial, setVisitInitial] = useState({ date: today, title: '', note: '' });
+      const [visitInitial, setVisitInitial] = useState({ date: today, title: '', note: '', allDay: true, startTime: '09:00', endTime: '10:00' });
       const [editingVisitId, setEditingVisitId] = useState(null);
       const [confirmDeleteVisitId, setConfirmDeleteVisitId] = useState(null);
       const [deletingVisit, setDeletingVisit] = useState(false);
       const [visitActionError, setVisitActionError] = useState('');
-      const editDirty = name !== initial.name || phone !== initial.phone || email !== initial.email || status !== initial.status || tags.join('\u0001') !== initial.tags.join('\u0001') || notes !== initial.notes;
-      const visitDirty = mode === 'visit' && (visitDate !== visitInitial.date || visitTitle !== visitInitial.title || visitNote !== visitInitial.note);
+      const editDirty = name !== initial.name || phone !== initial.phone || email !== initial.email || status !== initial.status || tags.join('\u0001') !== initial.tags.join('\u0001') || relations.join('\u0001') !== initial.relations.join('\u0001') || notes !== initial.notes;
+      const visitDirty = mode === 'visit' && (visitDate !== visitInitial.date || visitTitle !== visitInitial.title || visitNote !== visitInitial.note || visitAllDay !== visitInitial.allDay || visitStartTime !== visitInitial.startTime || visitEndTime !== visitInitial.endTime);
       const dirty = mode === 'edit' ? editDirty : (mode === 'visit' ? visitDirty : false);
       const guard = useDirtyClose(dirty);
       useDialogLifecycle(panelRef, () => (guard.confirming ? guard.keepEditing() : guard.request(onClose)));
@@ -4686,15 +5332,16 @@ select.lv-input { appearance: auto; }
           email: customer ? customer.email : '',
           status: customerTier(customer ? customer.status : 'C'),
           tags: customerTags(customer),
+          relations: customer && Array.isArray(customer.relations) ? customer.relations.slice() : [],
           notes: customer ? (customer.notes || '') : '',
         };
-        setName(next.name); setPhone(next.phone); setEmail(next.email); setStatus(next.status); setTags(next.tags); setNotes(next.notes);
+        setName(next.name); setPhone(next.phone); setEmail(next.email); setStatus(next.status); setTags(next.tags); setRelations(next.relations); setNotes(next.notes);
         setError(''); setErrorField('');
       }
 
       function resetVisit(next) {
-        const base = next || { date: today, title: '', note: '' };
-        setVisitDate(base.date); setVisitTitle(base.title); setVisitNote(base.note);
+        const base = next || { date: today, title: '', note: '', allDay: true, startTime: '09:00', endTime: '10:00' };
+        setVisitDate(base.date); setVisitAllDay(base.allDay !== false); setVisitStartTime(timeSelectValue(base.startTime || '09:00')); setVisitEndTime(timeSelectValue(base.endTime || timeAfterOneHour(base.startTime || '09:00'))); setVisitTitle(base.title); setVisitNote(base.note);
         setVisitInitial(base); setVisitError(''); setVisitErrorField(''); setVisitActionError('');
       }
 
@@ -4714,7 +5361,9 @@ select.lv-input { appearance: auto; }
       function openVisitEdit(visit) {
         setEditingVisitId(visit.id);
         setConfirmDeleteVisitId(null);
-        resetVisit({ date: visit.date || today, title: visit.title || '', note: (visit.bullets || []).join('\n') });
+        const visitAllDay = visit.allDay !== false;
+        const visitStart = timeSelectValue(visit.startTime || '09:00');
+        resetVisit({ date: visit.date || today, allDay: visitAllDay, startTime: visitStart, endTime: timeSelectValue(visit.endTime || timeAfterOneHour(visitStart)), title: visit.title || '', note: (visit.bullets || []).join('\n') });
         setMode('visit');
       }
 
@@ -4758,12 +5407,13 @@ select.lv-input { appearance: auto; }
         setError('');
         setErrorField('');
         let result;
-        try { result = await onSave({ id: editing ? customer.id : undefined, name: cleanName, phone: phone.trim(), email: email.trim(), status: customerTier(status), tags: tags.map(tag => tag.trim()).filter(Boolean), notes }); }
+        try { result = await onSave({ id: editing ? customer.id : undefined, name: cleanName, phone: phone.trim(), email: email.trim(), status: customerTier(status), tags: tags.map(tag => tag.trim()).filter(Boolean), relations: relations.map(rel => rel.trim()).filter(Boolean), notes }); }
         catch (caught) { result = { ok: false, error: caught && caught.message ? caught.message : String(caught) }; }
         setBusy(false);
         if (!result || !result.ok) {
           setError(fill(t('customers.error'), { message: result && result.error ? result.error : t('error.unknown') }));
           if (result && result.code === 'tag-too-long') setErrorField('tag');
+          else if (result && (result.code === 'relation-not-found' || result.code === 'relation-self')) setErrorField('relation');
         }
       }
 
@@ -4773,10 +5423,11 @@ select.lv-input { appearance: auto; }
         const cleanTitle = visitTitle.trim().replace(/\s+/g, ' ');
         if (!visitDate || !isValidDate(visitDate)) { setVisitError(t('customers.visitErrorDate')); setVisitErrorField('date'); return; }
         if (!cleanTitle) { setVisitError(t('customers.visitErrorTitle')); setVisitErrorField('title'); return; }
+        if (!visitAllDay && visitEndTime <= visitStartTime) { setVisitError(t('dialog.errorTime')); setVisitErrorField('time'); return; }
         setVisitBusy(true);
         setVisitError('');
         setVisitErrorField('');
-        const payload = { id: customer.id, date: visitDate, title: cleanTitle, note: visitNote };
+        const payload = { id: customer.id, date: visitDate, title: cleanTitle, note: visitNote, allDay: visitAllDay, startTime: visitAllDay ? '' : visitStartTime, endTime: visitAllDay ? '' : visitEndTime };
         let result;
         try { result = editingVisitId ? await onUpdateVisit(Object.assign({ visitId: editingVisitId }, payload)) : await onAddVisit(payload); }
         catch (caught) { result = { ok: false, error: caught && caught.message ? caught.message : String(caught) }; }
@@ -4785,6 +5436,7 @@ select.lv-input { appearance: auto; }
           setVisitError(fill(t('customers.visitError'), { message: result && result.error ? result.error : t('error.unknown') }));
           if (result && (result.code === 'title-required' || result.code === 'title-too-long')) setVisitErrorField('title');
           else if (result && result.code === 'date-invalid') setVisitErrorField('date');
+          else if (result && (result.code === 'time-invalid' || result.code === 'time-order')) setVisitErrorField('time');
           return;
         }
         resetVisit();
@@ -4811,6 +5463,13 @@ select.lv-input { appearance: auto; }
           invalid: errorField === 'tag' ? 'true' : undefined,
           describedBy: errorField === 'tag' ? errorId : undefined,
           inputId: 'lv-customer-tag', onClearError: clearError, onDeleteTag,
+        }),
+        h(CustomerMultiCombobox, {
+          customers, value: relations, onChange: (next) => { setRelations(next); clearError(); }, t,
+          excludeNames: [name.trim(), customer ? customer.name : ''].filter(Boolean),
+          invalid: errorField === 'relation' ? 'true' : undefined,
+          describedBy: errorField === 'relation' ? errorId : undefined,
+          inputId: 'lv-customer-relation',
         }),
         h('div', { className: 'lv-form-row' },
           h('label', { className: 'lv-field' },
@@ -4847,6 +5506,17 @@ select.lv-input { appearance: auto; }
             'aria-describedby': visitErrorField === 'date' ? visitErrorId : undefined,
             onChange: (event) => { setVisitDate(event.target.value); clearVisitError(); },
           })),
+        h('div', { className: 'lv-time-row' },
+          h('label', { className: 'lv-check-field' },
+            h('input', { type: 'checkbox', checked: visitAllDay, onChange: (event) => { setVisitAllDay(event.target.checked); clearVisitError(); } }),
+            h('span', null, t('dialog.allDay'))),
+          !visitAllDay ? h('div', { className: 'lv-time-selects' },
+            h('div', { className: 'lv-field lv-time-field' },
+              h('span', { className: 'lv-field-label' }, t('dialog.startTime')),
+              h(TimeSelect, { value: visitStartTime, onChange: (value) => { setVisitStartTime(value); setVisitEndTime(timeAfterOneHour(value)); clearVisitError(); }, label: t('dialog.startTime'), t, invalid: visitErrorField === 'time', describedBy: visitErrorField === 'time' ? visitErrorId : undefined })),
+            h('div', { className: 'lv-field lv-time-field' },
+              h('span', { className: 'lv-field-label' }, t('dialog.endTime')),
+              h(TimeSelect, { value: visitEndTime, onChange: (value) => { setVisitEndTime(value); clearVisitError(); }, label: t('dialog.endTime'), t, invalid: visitErrorField === 'time', describedBy: visitErrorField === 'time' ? visitErrorId : undefined }))) : null),
         h('label', { className: 'lv-field' },
           h('span', { className: 'lv-field-label' }, t('customers.visitTitleLabel'), h('em', { className: 'lv-required', 'aria-hidden': 'true' }, '*')),
           h('input', {
@@ -4885,6 +5555,14 @@ select.lv-input { appearance: auto; }
           detailCell('name', t('customers.nameLabel'), customer.name),
           detailCell('tier', t('customers.tierLabel'), h('span', { className: 'lv-status lv-tier lv-tier--' + viewTier.toLowerCase(), title: viewTierLabel }, viewTier)),
           detailCell('tag', t('tags.label'), viewTags.length ? h('span', { className: 'lv-tag-chips' }, viewTags.map(tag => h('span', { key: tag, className: 'lv-tag-chip', title: tag }, tag))) : '—'),
+          detailCell('relations', t('customers.relationsLabel'), (customer.relations || []).length
+            ? h('span', { className: 'lv-relation-chips' }, (customer.relations || []).map(relName => {
+                const target = (Array.isArray(customers) ? customers : []).find(item => item.name === relName);
+                return target && onOpenCustomer
+                  ? h('button', { key: relName, type: 'button', className: 'lv-relation-link', title: fill(t('customers.relationOpen'), { name: relName }), onClick: () => guard.request(() => onOpenCustomer(target.id)) }, h(Icon, { name: 'users', size: 13 }), relName)
+                  : h('span', { key: relName, className: 'lv-relation-chip' }, relName);
+              }))
+            : '—'),
           detailCell('notes', t('customers.notesLabel'), customer.notes || '—', 'lv-detail--wide lv-detail--notes'))) : null;
 
       const visitsNode = customer ? h('section', { className: 'lv-history-section lv-visit-section', 'aria-labelledby': 'lv-customer-visits-title' },
@@ -5189,15 +5867,15 @@ select.lv-input { appearance: auto; }
       const [newRoutineOpen, setNewRoutineOpen] = useState(false);
       const [dayDialogDate, setDayDialogDate] = useState(null);
       const [returnDayDate, setReturnDayDate] = useState(null);
-      const [casePickerOpen, setCasePickerOpen] = useState(false);
-      const [caseDialogAddMode, setCaseDialogAddMode] = useState(false);
+      const [addEvent, setAddEvent] = useState(null);
+      const [editSelfEventId, setEditSelfEventId] = useState(null);
       const [cardMenu, setCardMenu] = useState(null);
       const [editCaseId, setEditCaseId] = useState(null);
       const [busyTaskId, setBusyTaskId] = useState(null);
       const [notice, setNotice] = useState(null);
       const [refreshing, setRefreshing] = useState(false);
       const shellRef = useRef(null);
-      const modalOpen = Boolean(openCaseId || openCustomerId || openRoutineId || newCaseOpen || newCustomerOpen || newRoutineOpen || dayDialogDate || casePickerOpen || editCaseId);
+      const modalOpen = Boolean(openCaseId || openCustomerId || openRoutineId || newCaseOpen || newCustomerOpen || newRoutineOpen || dayDialogDate || addEvent || editSelfEventId || editCaseId);
 
       useEffect(() => {
         const node = shellRef.current;
@@ -5232,8 +5910,7 @@ select.lv-input { appearance: auto; }
         return () => window.clearTimeout(timer);
       }, [notice]);
 
-      const closeCase = useCallback(() => { setOpenCaseId(null); setOpenCaseEventId(null); setCaseDialogAddMode(false); setReturnDayDate(null); }, []);
-      const closeCasePicker = useCallback(() => setCasePickerOpen(false), []);
+      const closeCase = useCallback(() => { setOpenCaseId(null); setOpenCaseEventId(null); setReturnDayDate(null); }, []);
       const closeNewCase = useCallback(() => { setNewCaseOpen(false); setReturnDayDate(null); }, []);
       const closeNewRoutine = useCallback(() => { setNewRoutineOpen(false); setReturnDayDate(null); }, []);
       const closeCustomer = useCallback(() => { setOpenCustomerId(null); setCustomerStartEdit(false); }, []);
@@ -5265,6 +5942,7 @@ select.lv-input { appearance: auto; }
       const openCase = openCaseId ? cases.find(item => item.id === openCaseId) || null : null;
       const editCase = editCaseId ? cases.find(item => item.id === editCaseId) || null : null;
       const openCustomer = openCustomerId ? customers.find(item => item.id === openCustomerId) || null : null;
+      const editSelfEvent = editSelfEventId ? (snapshot.selfEvents || []).find(item => item.id === editSelfEventId) || null : null;
       const tagOptions = Array.from(new Set([
         ...cases.map(item => String(item.tag || '').trim()),
         ...customers.flatMap(item => customerTags(item)),
@@ -5509,33 +6187,87 @@ select.lv-input { appearance: auto; }
         }
       }
 
-      function openDayCreate(kind) {
+      function openDayCreate() {
         if (!dayDialogDate) return;
         setReturnDayDate(dayDialogDate);
-        if (kind === 'case') setNewCaseOpen(true);
-        else setNewRoutineOpen(true);
+        setNewRoutineOpen(true);
       }
 
       function backToDay() {
         setNewCaseOpen(false);
         setNewRoutineOpen(false);
-        setCasePickerOpen(false);
         setReturnDayDate(null);
       }
 
-      function openCaseFromPicker(id) {
-        setCasePickerOpen(false);
-        setOpenCaseId(id);
-        setOpenCaseEventId(null);
-        setCaseDialogAddMode(true);
+      function openAddEvent(range) {
+        const start = range && range.startTime ? range.startTime : '09:00';
         setReturnDayDate(dayDialogDate || null);
+        setAddEvent({
+          date: range && range.date ? range.date : (dayDialogDate || snapshot.today),
+          allDay: range && range.allDay !== undefined ? Boolean(range.allDay) : true,
+          startTime: start,
+          endTime: range && range.endTime ? range.endTime : timeAfterOneHour(start),
+        });
       }
 
-      function backToCasePicker() {
-        setOpenCaseId(null);
-        setOpenCaseEventId(null);
-        setCaseDialogAddMode(false);
-        setCasePickerOpen(true);
+      function closeAddEvent() {
+        const back = returnDayDate;
+        setAddEvent(null);
+        setReturnDayDate(null);
+        if (back) setDayDialogDate(back);
+      }
+
+      async function saveAddEvent(payload) {
+        try {
+          let action; let body; let text;
+          if (payload.binding === 'self') {
+            action = 'addSelfEvent';
+            body = { title: payload.title, date: payload.date, allDay: payload.allDay, startTime: payload.startTime, endTime: payload.endTime, note: payload.note };
+            text = t('notice.selfEventAdded');
+          } else if (payload.binding === 'customer') {
+            action = 'addCustomerVisit';
+            body = { id: payload.customerId, date: payload.date, title: payload.title, note: payload.note, allDay: payload.allDay, startTime: payload.startTime, endTime: payload.endTime };
+            text = t('notice.visitAdded');
+          } else {
+            action = 'addCaseEvent';
+            body = { id: payload.caseId, next: payload.title, due: payload.date, allDay: payload.allDay, startTime: payload.startTime, endTime: payload.endTime, note: payload.note };
+            text = t('notice.eventAdded');
+          }
+          const nextSnapshot = await postAction(Object.assign({ action }, body), viewMonth || month);
+          setState({ phase: 'ready', snapshot: nextSnapshot });
+          const back = returnDayDate;
+          setAddEvent(null);
+          setReturnDayDate(null);
+          if (back) setDayDialogDate(back);
+          setNotice({ kind: 'success', text, nonce: Date.now() });
+          return { ok: true };
+        } catch (error) {
+          return { ok: false, error: error && error.message ? error.message : String(error), code: error && error.code ? error.code : undefined };
+        }
+      }
+
+      async function saveSelfEvent(payload) {
+        try {
+          const nextSnapshot = await postAction(Object.assign({ action: 'updateSelfEvent' }, payload), viewMonth || month);
+          setState({ phase: 'ready', snapshot: nextSnapshot });
+          setEditSelfEventId(null);
+          setNotice({ kind: 'success', text: t('notice.selfEventUpdated'), nonce: Date.now() });
+          return { ok: true };
+        } catch (error) {
+          return { ok: false, error: error && error.message ? error.message : String(error), code: error && error.code ? error.code : undefined };
+        }
+      }
+
+      async function deleteSelfEvent(id) {
+        try {
+          const nextSnapshot = await postAction({ action: 'deleteSelfEvent', id }, viewMonth || month);
+          setState({ phase: 'ready', snapshot: nextSnapshot });
+          setEditSelfEventId(null);
+          setNotice({ kind: 'success', text: t('notice.selfEventDeleted'), nonce: Date.now() });
+          return { ok: true };
+        } catch (error) {
+          return { ok: false, error: error && error.message ? error.message : String(error), code: error && error.code ? error.code : undefined };
+        }
       }
 
       async function saveCustomer(payload) {
@@ -5609,7 +6341,6 @@ select.lv-input { appearance: auto; }
       function showCustomer(id) {
         setOpenCaseId(null);
         setOpenCaseEventId(null);
-        setCaseDialogAddMode(false);
         setPage('customers');
         setCustomerStartEdit(false);
         setOpenCustomerId(id);
@@ -5620,7 +6351,6 @@ select.lv-input { appearance: auto; }
         setPage('cases');
         setOpenCaseId(id);
         setOpenCaseEventId(null);
-        setCaseDialogAddMode(false);
       }
 
       function scrollToTodo() {
@@ -5646,7 +6376,6 @@ select.lv-input { appearance: auto; }
       async function viewCalendar(date) {
         setOpenCaseId(null);
         setOpenCaseEventId(null);
-        setCaseDialogAddMode(false);
         setDayDialogDate(null);
         setReturnDayDate(null);
         setPage('calendar');
@@ -5707,14 +6436,16 @@ select.lv-input { appearance: auto; }
               onPrevMonth: () => changeMonth(-1),
               onNextMonth: () => changeMonth(1),
               onToday: goToday,
-              onOpenCase: (id, eventId) => { setOpenCaseId(id); setOpenCaseEventId(eventId || null); setCaseDialogAddMode(false); },
+              onOpenCase: (id, eventId) => { setOpenCaseId(id); setOpenCaseEventId(eventId || null); },
+              onOpenCustomer: (id) => { setDayDialogDate(null); setReturnDayDate(null); showCustomer(id); },
+              onOpenSelfEvent: (id) => { setDayDialogDate(null); setReturnDayDate(null); setEditSelfEventId(id); },
               onOpenDay: (date) => showDay(date),
               busyTaskId,
               onToggleTask: toggleTask,
             })),
             h('div', { className: 'lv-page-slot', hidden: page !== 'cases' }, h(CasesSection, {
               cases, statusOrder: snapshot.statusOrder, t, lang, today: snapshot.today,
-              onOpenCase: (id, eventId) => { setOpenCaseId(id); setOpenCaseEventId(eventId || null); setCaseDialogAddMode(false); },
+              onOpenCase: (id, eventId) => { setOpenCaseId(id); setOpenCaseEventId(eventId || null); },
               onHoldCase: openCaseMenu,
               onCreate: () => setNewCaseOpen(true),
               onDeleteTag: deleteTag,
@@ -5737,38 +6468,31 @@ select.lv-input { appearance: auto; }
             h('span', null, fill(t('footer.source'), { vault: snapshot.vaultName || 'Obsidian Vault' })),
             h('span', null, t('footer.local'))))),
         openCase ? h(CaseDialog, {
-          key: openCase.id + ':' + (openCaseEventId || '') + (caseDialogAddMode ? ':add' : ''), item: openCase, occurrenceId: openCaseEventId,
+          key: openCase.id + ':' + (openCaseEventId || ''), item: openCase, occurrenceId: openCaseEventId,
           customer: customers.find(item => String(item.name || '').trim() === String(openCase.customer || '').trim()) || null,
-          t, lang, today: (caseDialogAddMode && returnDayDate) || snapshot.today,
+          t, lang, today: snapshot.today,
           calendarDates: (snapshot.days || []).map(day => day.date),
-          initialFormMode: caseDialogAddMode ? 'add' : 'none',
-          onAddSaved: caseDialogAddMode ? closeCase : undefined,
-          onBack: caseDialogAddMode ? backToCasePicker : undefined,
           onClose: closeCase, onSave: saveCase, onSaveHistoryRecord: saveHistoryRecord, onDeleteCaseEvent: deleteCaseEvent, onDeleteHistoryRecord: deleteHistoryRecord, onCloseCase: markCaseClosed, onReopenCase: markCaseReopened, onViewCalendar: viewCalendar, onOpenCustomer: showCustomer,
         }) : null,
         editCase ? h(EditCaseDialog, {
           key: editCase.id, item: editCase, customers, tagOptions, t, lang,
           onClose: () => setEditCaseId(null), onSave: saveCaseMeta, onDeleteTag: deleteTag,
         }) : null,
-        dayDialogDate && !newCaseOpen && !newRoutineOpen && !casePickerOpen && !openCaseId && !openCustomerId ? h(DayDialog, {
+        dayDialogDate && !addEvent && !editSelfEventId && !newCaseOpen && !newRoutineOpen && !openCaseId && !openCustomerId ? h(DayDialog, {
           key: dayDialogDate,
           day: (snapshot.days || []).find(day => day.date === dayDialogDate) || { date: dayDialogDate, tasks: [] },
-          today: snapshot.today, cases, t, lang, busyTaskId,
+          today: snapshot.today, snapshot, t, lang, busyTaskId,
           onToggleTask: toggleTask,
-          onOpenCase: (id, eventId) => { setOpenCaseId(id); setOpenCaseEventId(eventId || null); setCaseDialogAddMode(false); },
+          onOpenCase: (id, eventId) => { setOpenCaseId(id); setOpenCaseEventId(eventId || null); },
+          onOpenCustomer: (id) => { setDayDialogDate(null); setReturnDayDate(null); showCustomer(id); },
+          onOpenSelfEvent: (id) => { setDayDialogDate(null); setReturnDayDate(null); setEditSelfEventId(id); },
           onNavigateDay: (date) => showDay(date),
-          onCreateCase: () => openDayCreate('case'),
-          onCreateEvent: () => setCasePickerOpen(true),
-          onCreateRoutine: () => openDayCreate('routine'),
+          onCreateEvent: (range) => openAddEvent(range),
+          onCreateRoutine: () => openDayCreate(),
           onClose: () => {
             setDayDialogDate(null);
             setReturnDayDate(null);
-            setCasePickerOpen(false);
           },
-        }) : null,
-        casePickerOpen ? h(CasePickerDialog, {
-          cases, statusOrder: snapshot.statusOrder, t, lang, today: snapshot.today,
-          onSelect: openCaseFromPicker, onClose: closeCasePicker,
         }) : null,
         openRoutine ? h(RoutineDialog, {
           key: openRoutine.id, routine: openRoutine, categories: routineCategories, t, lang, today: snapshot.today,
@@ -5781,15 +6505,18 @@ select.lv-input { appearance: auto; }
         newCaseOpen ? h(NewCaseDialog, {
           key: 'new-case', customers, tagOptions, t, lang, today: returnDayDate || snapshot.today,
           onClose: closeNewCase, onSave: createCase, onBack: returnDayDate ? backToDay : undefined, onDeleteTag: deleteTag,
-          onGoCustomers: () => { setNewCaseOpen(false); setReturnDayDate(null); setDayDialogDate(null); setCasePickerOpen(false); setPage('customers'); },
+          onGoCustomers: () => { setNewCaseOpen(false); setReturnDayDate(null); setDayDialogDate(null); setPage('customers'); },
         }) : null,
+        addEvent ? h(AddEventDialog, { key: addEvent.date + ':' + addEvent.allDay + ':' + addEvent.startTime, customers, cases, t, lang, initial: addEvent, onClose: closeAddEvent, onSave: saveAddEvent }) : null,
+        editSelfEvent ? h(SelfEventDialog, { key: editSelfEvent.id, event: editSelfEvent, t, lang, onClose: () => setEditSelfEventId(null), onSave: saveSelfEvent, onDelete: deleteSelfEvent }) : null,
         openCustomer ? h(CustomerDialog, {
-          key: openCustomer.id + (customerStartEdit ? ':edit' : ':view'), customer: openCustomer, linkedCases: casesForCustomer(cases, openCustomer),
+          key: openCustomer.id + (customerStartEdit ? ':edit' : ':view'), customer: openCustomer, linkedCases: casesForCustomer(cases, openCustomer), customers,
+          onOpenCustomer: (id) => { setOpenCustomerId(id); setCustomerStartEdit(false); },
           tagOptions, startEditing: customerStartEdit, t, lang, today: snapshot.today,
           onClose: closeCustomer, onSave: saveCustomer, onAddVisit: addCustomerVisit, onUpdateVisit: updateCustomerVisit, onDeleteVisit: deleteCustomerVisit, onOpenCase: showCase, onDeleteTag: deleteTag,
         }) : null,
         newCustomerOpen ? h(CustomerDialog, {
-          key: 'new-customer', customer: null, linkedCases: [], tagOptions, t, lang, today: snapshot.today,
+          key: 'new-customer', customer: null, linkedCases: [], customers, tagOptions, t, lang, today: snapshot.today,
           onClose: closeNewCustomer, onSave: saveCustomer, onAddVisit: addCustomerVisit, onUpdateVisit: updateCustomerVisit, onDeleteVisit: deleteCustomerVisit, onOpenCase: showCase, onDeleteTag: deleteTag,
         }) : null,
         cardMenu ? h(CardActionMenu, {

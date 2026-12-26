@@ -14,6 +14,7 @@ const CASE_DIR = '案件';
 const DAILY_DIR = '每日';
 const ROUTINE_DIR = '例行';
 const CUSTOMER_DIR = '客戶';
+const EVENT_DIR = '行程';
 const BASE_FILE = '案件總覽.base';
 const DEFAULT_TIMEZONE = 'Asia/Taipei';
 const WEEKDAY_CODES = { U: 0, M: 1, T: 2, W: 3, R: 4, F: 5, S: 6 };
@@ -200,6 +201,9 @@ function formatFrontmatterLine(key, value) {
   if (key === '標籤' && Array.isArray(value)) {
     return '標籤: ' + JSON.stringify(value);
   }
+  if (key === '關係' && Array.isArray(value)) {
+    return '關係: ' + JSON.stringify(value);
+  }
   if (Array.isArray(value)) {
     if (value.some(item => item && typeof item === 'object')) return key + ': ' + JSON.stringify(value);
     return key + ': [' + value.map(item => typeof item === 'string' && /^[A-Za-z0-9_]+$/.test(item) ? item : JSON.stringify(String(item))).join(', ') + ']';
@@ -210,6 +214,7 @@ function formatFrontmatterLine(key, value) {
     return 'completed: ' + JSON.stringify(String(value));
   }
   if (key === 'due') return 'due: ' + (value === null || value === undefined ? '' : String(value));
+  if (key === 'date') return 'date: ' + (value === null || value === undefined ? '' : String(value));
   if (typeof value === 'boolean') return key + ': ' + (value ? 'true' : 'false');
   if (typeof value === 'number') return key + ': ' + String(value);
   if (value === null || value === undefined) return key + ':';
@@ -305,7 +310,7 @@ function parseHistoryBlocks(body, sectionName = '進度紀錄', idPrefix = 'hist
         date = segments.shift();
         title = segments.join('｜') || sectionName;
       }
-      current = { start: i, end: range.end, date, title, bullets: [], eventId: '', id: '', completed: true, allDay: true, startTime: '', endTime: '' };
+      current = { start: i, end: range.end, date, title, bullets: [], eventId: '', id: '', completed: true, allDay: true, startTime: '', endTime: '', binding: '' };
       continue;
     }
     if (!current) continue;
@@ -324,6 +329,8 @@ function parseHistoryBlocks(body, sectionName = '進度紀錄', idPrefix = 'hist
       if (startTime) current.startTime = startTime[1];
       const endTime = /\bendTime:([0-9:]+)\b/.exec(props);
       if (endTime) current.endTime = endTime[1];
+      const binding = /\bbinding:(self|customer|case)\b/.exec(props);
+      if (binding) current.binding = binding[1];
       continue;
     }
     if (/^<!--.*-->$/.test(trimmed)) continue;
@@ -344,7 +351,8 @@ function historyBlockLines(block) {
   const timeProps = block.allDay === false
     ? ' allDay:false startTime:' + (block.startTime || '') + ' endTime:' + (block.endTime || '')
     : ' allDay:true';
-  lines.push('<!-- lv-record:' + block.id + ' done:' + (block.completed ? 'true' : 'false') + timeProps + ' -->');
+  const bindingProps = block.binding ? ' binding:' + block.binding : '';
+  lines.push('<!-- lv-record:' + block.id + ' done:' + (block.completed ? 'true' : 'false') + timeProps + bindingProps + ' -->');
   for (const bullet of block.bullets) lines.push('- ' + bullet);
   lines.push('');
   return lines;
@@ -365,18 +373,31 @@ function updateHistoryRecordInBody(body, recordId, changes) {
     startTime: changes.startTime !== undefined ? changes.startTime : block.startTime,
     endTime: changes.endTime !== undefined ? changes.endTime : block.endTime,
     eventId: block.eventId,
+    binding: block.binding || '',
   };
   lines.splice(block.start, block.end - block.start, ...historyBlockLines(nextBlock));
   return lines.join('\n');
 }
 
-function updateVisitRecordInBody(body, visitId, date, title, bullets) {
+function updateVisitRecordInBody(body, visitId, date, title, bullets, meta) {
   const normalized = String(body).replace(/\r\n?/g, '\n');
   const block = parseHistoryBlocks(normalized, '拜訪紀錄', 'visit-').find(item => item.id === visitId);
   if (!block) return null;
   const lines = normalized.split('\n');
-  const replacement = ['### ' + date + '｜' + title, ...bullets.map(bullet => '- ' + bullet), ''];
-  lines.splice(block.start, block.end - block.start, ...replacement);
+  const time = meta || { allDay: block.allDay, startTime: block.startTime, endTime: block.endTime };
+  const nextBlock = {
+    id: block.id,
+    date,
+    title,
+    bullets,
+    completed: block.completed,
+    allDay: time.allDay,
+    startTime: time.allDay ? '' : (time.startTime || ''),
+    endTime: time.allDay ? '' : (time.endTime || ''),
+    eventId: block.eventId,
+    binding: 'customer',
+  };
+  lines.splice(block.start, block.end - block.start, ...historyBlockLines(nextBlock));
   return lines.join('\n');
 }
 
@@ -409,6 +430,10 @@ function readCustomerVisits(body) {
     date: block.date,
     title: block.title,
     bullets: block.bullets,
+    allDay: block.allDay !== false,
+    startTime: block.allDay === false ? (block.startTime || '') : '',
+    endTime: block.allDay === false ? (block.endTime || '') : '',
+    binding: 'customer',
   }));
 }
 
@@ -440,6 +465,7 @@ function normalizeCaseEvent(raw, fallbackId) {
     completedAt: completed ? completedAt : '',
     note: typeof raw.note === 'string' ? raw.note : '',
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : '',
+    binding: 'case',
   };
 }
 
@@ -474,6 +500,7 @@ function parseCaseEvents(attrs) {
     completedAt: completed ? completedAt : '',
     note: '',
     createdAt: '',
+    binding: 'case',
   }];
 }
 
@@ -507,6 +534,7 @@ function serializeCaseEvents(events) {
     completedAt: event.completed ? (event.completedAt || '') : '',
     note: typeof event.note === 'string' ? event.note : '',
     createdAt: event.createdAt || '',
+    binding: 'case',
   }));
 }
 
@@ -610,6 +638,130 @@ function replaceSectionText(body, name, text) {
   return trimmed + '\n\n## ' + name + '\n' + (content.length ? '\n' + content.join('\n') + '\n' : '');
 }
 
+function normalizeRelationTarget(value) {
+  let text = String(value === null || value === undefined ? '' : value).trim();
+  if (!text) return '';
+  const wrapped = /^\[\[([\s\S]*?)\]\]$/.exec(text);
+  if (wrapped) text = wrapped[1];
+  text = text.split('|')[0].split('#')[0].trim();
+  if (text.startsWith('客戶/')) text = text.slice(3).trim();
+  return text;
+}
+
+function relationEntries(raw) {
+  let values = [];
+  if (Array.isArray(raw)) values = raw;
+  else if (typeof raw === 'string') {
+    const text = raw.trim();
+    if (!text) return [];
+    if (text.startsWith('[')) {
+      let parsed = null;
+      try { parsed = JSON.parse(text); } catch {}
+      if (Array.isArray(parsed)) values = parsed;
+      else if (text.endsWith(']')) values = splitInlineList(text.slice(1, -1));
+      else values = [text];
+    } else {
+      values = [text];
+    }
+  }
+  const out = [];
+  const seen = new Set();
+  for (const value of values) {
+    if (typeof value !== 'string') continue;
+    const token = value.trim();
+    if (!token) continue;
+    const name = normalizeRelationTarget(token);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    out.push({ token, name });
+  }
+  return out;
+}
+
+function parseRelationList(raw) {
+  return relationEntries(raw).map(entry => entry.name);
+}
+
+function relationLinks(names) {
+  return names.map(name => '[[' + name + ']]');
+}
+
+function normalizeCustomerRelations(sourceName, sourceOldName, raw, customers) {
+  const names = new Set(customers.map(customer => customer.name));
+  const out = [];
+  const seen = new Set();
+  for (const target of parseRelationList(raw)) {
+    if (target === sourceName || (sourceOldName && target === sourceOldName)) {
+      throw new VaultError('relation-self', '不能把自己加入關係。');
+    }
+    if (!names.has(target)) {
+      throw new VaultError('relation-not-found', '找不到要連結的客戶：' + target);
+    }
+    if (seen.has(target)) continue;
+    seen.add(target);
+    out.push(target);
+  }
+  return out;
+}
+
+function readCustomerRelationEntries(text) {
+  const { attrs } = parseFrontmatter(text);
+  return relationEntries(attrs.關係);
+}
+
+function updateCustomerRelationFile(root, customerName, transform) {
+  const directory = path.join(root, CUSTOMER_DIR);
+  for (const fileName of listFiles(directory, '.md')) {
+    const file = path.join(directory, fileName);
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+    const customer = parseCustomer(fileName, text);
+    if (customer.name !== customerName) continue;
+    const entries = readCustomerRelationEntries(text);
+    const nextEntries = transform(entries.map(entry => ({ ...entry })));
+    if (!nextEntries) return false;
+    const before = entries.map(entry => entry.name + '\u0000' + entry.token);
+    const after = nextEntries.map(entry => entry.name + '\u0000' + entry.token);
+    if (before.length === after.length && before.every((value, index) => value === after[index])) return false;
+    fs.writeFileSync(file, setFrontmatterFields(text, { 關係: nextEntries.map(entry => entry.token) }), 'utf8');
+    return true;
+  }
+  return false;
+}
+
+function addRelationEntry(entries, target) {
+  if (entries.some(entry => entry.name === target)) return entries;
+  return [...entries, { token: '[[' + target + ']]', name: target }];
+}
+
+function removeRelationEntry(entries, target) {
+  return entries.filter(entry => entry.name !== target);
+}
+
+function replaceRelationEntry(entries, from, to) {
+  const out = [];
+  const seen = new Set();
+  let changed = false;
+  for (const entry of entries) {
+    let name = entry.name;
+    let token = entry.token;
+    if (name === from) {
+      name = to;
+      token = '[[' + to + ']]';
+      changed = true;
+    }
+    if (seen.has(name)) { changed = true; continue; }
+    seen.add(name);
+    out.push({ token, name });
+  }
+  return changed ? out : entries;
+}
+
+function removeCustomerFromRelations(root, deletedName) {
+  for (const customer of readCustomers(root)) {
+    updateCustomerRelationFile(root, customer.name, entries => removeRelationEntry(entries, deletedName));
+  }
+}
+
 function parseCustomer(name, text) {
   const doc = parseFrontmatter(text);
   const attrs = doc.attrs;
@@ -624,6 +776,7 @@ function parseCustomer(name, text) {
     email: textValue('Email').trim() || textValue('email').trim() || textValue('電郵').trim(),
     status: textValue('狀態').trim(),
     tags: parseCustomerTags(attrs.標籤),
+    relations: parseRelationList(attrs.關係),
     notes: readSectionText(doc.body, '備註'),
     visits: readCustomerVisits(doc.body),
     body: doc.body,
@@ -677,6 +830,89 @@ function readCustomers(root) {
   return out.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
 }
 
+function bodyAfterH1(body) {
+  const lines = String(body).replace(/\r\n?/g, '\n').split('\n');
+  const heading = lines.findIndex(line => /^#\s+/.test(line));
+  const rest = heading >= 0 ? lines.slice(heading + 1) : lines;
+  return rest.join('\n').trim();
+}
+
+function selfEventText(event) {
+  const lines = [
+    '---',
+    formatFrontmatterLine('id', event.id),
+    formatFrontmatterLine('title', event.title),
+    formatFrontmatterLine('date', event.date),
+    formatFrontmatterLine('allDay', Boolean(event.allDay)),
+  ];
+  if (!event.allDay) {
+    lines.push(formatFrontmatterLine('startTime', event.startTime || ''));
+    lines.push(formatFrontmatterLine('endTime', event.endTime || ''));
+  }
+  lines.push(formatFrontmatterLine('binding', 'self'));
+  lines.push(formatFrontmatterLine('createdAt', event.createdAt || ''));
+  lines.push('---', '', '# ' + event.title, '');
+  const note = typeof event.note === 'string' ? event.note.trim() : '';
+  if (note) lines.push(note, '');
+  return lines.join('\n');
+}
+
+function parseSelfEventFile(name, text) {
+  const doc = parseFrontmatter(text);
+  const attrs = doc.attrs;
+  const id = attribute(attrs, 'id');
+  const title = attribute(attrs, 'title');
+  const date = attribute(attrs, 'date');
+  if (!id || !title || !date || !isValidDate(date)) return null;
+  const allDay = attrs.allDay === undefined || attrs.allDay === '' ? true : isTrue(attrs.allDay);
+  return {
+    id,
+    title,
+    date,
+    allDay,
+    startTime: allDay ? '' : attribute(attrs, 'startTime'),
+    endTime: allDay ? '' : attribute(attrs, 'endTime'),
+    note: bodyAfterH1(doc.body),
+    binding: 'self',
+    createdAt: attribute(attrs, 'createdAt'),
+    file: name,
+  };
+}
+
+function readSelfEvents(root) {
+  const directory = path.join(root, EVENT_DIR);
+  const out = [];
+  for (const name of listFiles(directory, '.md')) {
+    const parsed = parseSelfEventFile(name, fs.readFileSync(path.join(directory, name), 'utf8'));
+    if (parsed) out.push(parsed);
+  }
+  return out.sort((a, b) =>
+    a.date.localeCompare(b.date)
+    || a.startTime.localeCompare(b.startTime)
+    || a.title.localeCompare(b.title, 'zh-Hant')
+    || a.file.localeCompare(b.file, 'zh-Hant'));
+}
+
+function normalizeSelfEventTitle(raw) {
+  return typeof raw === 'string' ? raw.trim().replace(/\s+/g, ' ') : '';
+}
+
+function nextSelfEventPath(root, date, title, excludePath) {
+  const directory = path.join(root, EVENT_DIR);
+  const base = date + ' ' + safeFileStem(title, '行程');
+  for (let suffix = 1; suffix < 1000; suffix++) {
+    const name = base + (suffix === 1 ? '' : '-' + suffix) + '.md';
+    const file = path.join(directory, name);
+    if (excludePath && path.resolve(file) === path.resolve(excludePath)) return file;
+    if (!fs.existsSync(file)) return file;
+  }
+  throw new VaultError('event-path-exhausted', '找不到可用的檔名，請調整行程標題。');
+}
+
+function newSelfEventId() {
+  return 'self-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+}
+
 function safeFileStem(value, fallback) {
   const stem = String(value).replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim();
   return stem || fallback;
@@ -691,6 +927,7 @@ function customerText(data) {
     'Email: ' + JSON.stringify(data.email || ''),
     '狀態: ' + JSON.stringify(data.status || 'C'),
     '標籤: ' + JSON.stringify(data.tags || []),
+    formatFrontmatterLine('關係', relationLinks(data.relations || [])),
     '---',
     '',
     '# ' + data.name,
@@ -750,7 +987,7 @@ export function initializeVault(root) {
   } else {
     fs.mkdirSync(dir, { recursive: true });
   }
-  for (const sub of [CASE_DIR, DAILY_DIR, ROUTINE_DIR, CUSTOMER_DIR, '範本', '.obsidian']) {
+  for (const sub of [CASE_DIR, DAILY_DIR, ROUTINE_DIR, CUSTOMER_DIR, EVENT_DIR, '範本', '.obsidian']) {
     fs.mkdirSync(path.join(dir, sub), { recursive: true });
   }
   const appJson = path.join(dir, '.obsidian', 'app.json');
@@ -1056,6 +1293,7 @@ function buildSnapshot(root, now, requestedMonth) {
     email: customer.email,
     status: customer.status,
     tags: customer.tags,
+    relations: customer.relations.slice().sort((a, b) => a.localeCompare(b, 'zh-Hant')),
     notes: customer.notes,
     visits: customer.visits,
     caseIds: [],
@@ -1087,7 +1325,7 @@ function buildSnapshot(root, now, requestedMonth) {
   };
 
   return {
-    version: 3,
+    version: 4,
     vaultName: path.basename(root),
     generatedAt: now.toISOString(),
     today,
@@ -1096,6 +1334,7 @@ function buildSnapshot(root, now, requestedMonth) {
     statusOrder: readStatusOrder(root),
     cases,
     customers,
+    selfEvents: readSelfEvents(root),
     routines: routines.masters.map(master => ({
       id: master.id,
       file: master.file,
@@ -1209,10 +1448,23 @@ function addHistoryRecord(body, date, title, bullets, eventId = '') {
   return lines.join('\n');
 }
 
-function addVisitRecord(body, date, title, bullets) {
+function addVisitRecord(body, date, title, bullets, meta) {
   const normalized = String(body).replace(/\r\n?/g, '\n');
   const lines = normalized.split('\n');
-  const block = ['### ' + date + '｜' + title, ...bullets.map(bullet => '- ' + bullet), ''];
+  const block = meta && meta.id
+    ? historyBlockLines({
+        id: meta.id,
+        date,
+        title,
+        bullets,
+        completed: true,
+        allDay: meta.allDay !== false,
+        startTime: meta.startTime || '',
+        endTime: meta.endTime || '',
+        eventId: '',
+        binding: 'customer',
+      })
+    : ['### ' + date + '｜' + title, ...bullets.map(bullet => '- ' + bullet), ''];
   const heading = lines.findIndex(line => line.trim() === '## 拜訪紀錄');
   if (heading >= 0) {
     let insertAt = heading + 1;
@@ -1419,6 +1671,7 @@ function createCustomerSync(root, input) {
   const status = typeof body.status === 'string' && body.status.trim() ? body.status.trim() : 'C';
   const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
   const rawTags = body.tags !== undefined ? body.tags : (body.tag !== undefined ? body.tag : body.標籤);
+  const rawRelations = body.relations !== undefined ? body.relations : body.關係;
   if (!name) throw new VaultError('name-required', '請填寫客戶姓名。');
   if (name.length > 60) throw new VaultError('name-too-long', '客戶姓名最多 60 個字。');
   if (phone.length > 80) throw new VaultError('phone-too-long', '電話最多 80 個字。');
@@ -1428,11 +1681,16 @@ function createCustomerSync(root, input) {
   if (notes.length > 2000) throw new VaultError('notes-too-long', '備註最多 2000 個字。');
   const directory = path.join(root, CUSTOMER_DIR);
   const file = path.join(directory, safeFileStem(name, '客戶') + '.md');
-  if (fs.existsSync(file) || readCustomers(root).some(customer => customer.name === name)) {
+  const existingCustomers = readCustomers(root);
+  if (fs.existsSync(file) || existingCustomers.some(customer => customer.name === name)) {
     throw new VaultError('customer-exists', '已經有同名客戶。');
   }
+  const relations = normalizeCustomerRelations(name, '', rawRelations, existingCustomers);
   fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(file, customerText({ name, phone, email, status, notes, tags }), 'utf8');
+  fs.writeFileSync(file, customerText({ name, phone, email, status, notes, tags, relations }), 'utf8');
+  for (const target of relations) {
+    updateCustomerRelationFile(root, target, entries => addRelationEntry(entries, name));
+  }
 }
 
 function updateCustomerSync(root, input) {
@@ -1454,6 +1712,8 @@ function updateCustomerSync(root, input) {
   const status = pick('status', existing.status || 'C').trim() || 'C';
   const rawTags = body.tags !== undefined ? body.tags : (body.tag !== undefined ? body.tag : body.標籤);
   const hasTagInput = rawTags !== undefined;
+  const hasRelationInput = body.relations !== undefined || body.關係 !== undefined;
+  const rawRelations = body.relations !== undefined ? body.relations : body.關係;
   const notes = pick('notes', existing.notes).trim();
   if (!name) throw new VaultError('name-required', '請填寫客戶姓名。');
   if (name.length > 60) throw new VaultError('name-too-long', '客戶姓名最多 60 個字。');
@@ -1462,6 +1722,12 @@ function updateCustomerSync(root, input) {
   if (status.length > 30) throw new VaultError('status-too-long', '狀態最多 30 個字。');
   const tags = normalizeCustomerTags(hasTagInput ? rawTags : existing.tags);
   if (notes.length > 2000) throw new VaultError('notes-too-long', '備註最多 2000 個字。');
+
+  const existingCustomers = readCustomers(root);
+  const oldRelations = existing.relations;
+  const desiredRelations = hasRelationInput
+    ? normalizeCustomerRelations(name, existing.name, rawRelations, existingCustomers)
+    : oldRelations.filter(target => target !== name && target !== existing.name);
 
   let targetFile = oldFile;
   if (name !== existing.name) {
@@ -1482,15 +1748,32 @@ function updateCustomerSync(root, input) {
         fs.writeFileSync(caseFile, setFrontmatterFields(caseText, { 客戶: name }), 'utf8');
       }
     }
+    for (const customer of existingCustomers) {
+      if (customer.name === existing.name) continue;
+      updateCustomerRelationFile(root, customer.name, entries => replaceRelationEntry(entries, existing.name, name));
+    }
   }
 
   let raw = targetFile === oldFile ? oldText : fs.readFileSync(targetFile, 'utf8').replace(/\r\n?/g, '\n');
-  raw = setFrontmatterFields(raw, { 姓名: name, 電話: phone, Email: email, 狀態: status, 標籤: tags });
+  raw = setFrontmatterFields(raw, { 姓名: name, 電話: phone, Email: email, 狀態: status, 標籤: tags, 關係: relationLinks(desiredRelations) });
   const doc = parseFrontmatter(raw);
   let nextBody = doc.body.replace(/^# .*$/m, '# ' + name);
   nextBody = replaceSectionText(nextBody, '備註', notes);
   raw = raw.slice(0, raw.length - doc.body.length) + nextBody;
   fs.writeFileSync(targetFile, raw, 'utf8');
+
+  for (const target of oldRelations) {
+    if (target === existing.name || target === name) continue;
+    if (desiredRelations.includes(target)) continue;
+    updateCustomerRelationFile(root, target, entries => {
+      let next = removeRelationEntry(entries, name);
+      if (existing.name !== name) next = removeRelationEntry(next, existing.name);
+      return next;
+    });
+  }
+  for (const target of desiredRelations) {
+    updateCustomerRelationFile(root, target, entries => addRelationEntry(entries, name));
+  }
 }
 
 function addCustomerVisitSync(root, input, now) {
@@ -1507,10 +1790,21 @@ function addCustomerVisitSync(root, input, now) {
   if (!title) throw new VaultError('title-required', '請填寫拜訪主題。');
   if (title.length > 160) throw new VaultError('title-too-long', '拜訪主題最多 160 個字。');
   if (note.length > 2000) throw new VaultError('note-too-long', '備忘最多 2000 個字。');
+  const time = normalizeTimeInput(body);
   const file = path.join(directory, fileName);
   const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
   const bullets = note.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean);
-  fs.writeFileSync(file, addVisitRecord(text, date, title, bullets), 'utf8');
+  const existingIds = new Set(parseHistoryBlocks(text, '拜訪紀錄', 'visit-').map(block => block.id));
+  let visitId = '';
+  do {
+    visitId = 'visit-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+  } while (existingIds.has(visitId));
+  fs.writeFileSync(file, addVisitRecord(text, date, title, bullets, {
+    id: visitId,
+    allDay: time.allDay,
+    startTime: time.startTime,
+    endTime: time.endTime,
+  }), 'utf8');
   return buildSnapshot(root, now, body.month);
 }
 
@@ -1533,7 +1827,14 @@ function updateCustomerVisitSync(root, input, now) {
   const file = path.join(directory, fileName);
   const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
   const bullets = note.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean);
-  const updated = updateVisitRecordInBody(text, visitId, date, title, bullets);
+  const existingBlock = parseHistoryBlocks(text, '拜訪紀錄', 'visit-').find(item => item.id === visitId);
+  if (!existingBlock) throw new VaultError('visit-not-found', '找不到這筆拜訪紀錄。');
+  const time = normalizeTimeInput({
+    allDay: body.allDay === undefined ? existingBlock.allDay !== false : body.allDay,
+    startTime: body.startTime === undefined ? existingBlock.startTime : body.startTime,
+    endTime: body.endTime === undefined ? existingBlock.endTime : body.endTime,
+  });
+  const updated = updateVisitRecordInBody(text, visitId, date, title, bullets, time);
   if (updated === null) throw new VaultError('visit-not-found', '找不到這筆拜訪紀錄。');
   fs.writeFileSync(file, updated, 'utf8');
   return buildSnapshot(root, now, body.month);
@@ -1552,6 +1853,84 @@ function deleteCustomerVisitSync(root, input, now) {
   const updated = removeHistoryBlockInBody(text, '拜訪紀錄', 'visit-', visitId);
   if (updated === null) throw new VaultError('visit-not-found', '找不到這筆拜訪紀錄。');
   fs.writeFileSync(file, updated, 'utf8');
+  return buildSnapshot(root, now, body.month);
+}
+
+function addSelfEventSync(root, input, now) {
+  const body = input && typeof input === 'object' ? input : {};
+  const title = normalizeSelfEventTitle(body.title !== undefined ? body.title : body.主題);
+  const date = typeof body.date === 'string' ? body.date.trim() : '';
+  const note = typeof body.note === 'string' ? body.note.trim() : '';
+  if (!title) throw new VaultError('title-required', '請填寫行程標題。');
+  if (title.length > 160) throw new VaultError('title-too-long', '行程標題最多 160 個字。');
+  if (!isValidDate(date)) throw new VaultError('date-invalid', '請選擇有效的行程日期。');
+  if (note.length > 2000) throw new VaultError('note-too-long', '行程備註最多 2000 個字。');
+  const time = normalizeTimeInput(body);
+  const existingIds = new Set(readSelfEvents(root).map(item => item.id));
+  let id = '';
+  do { id = newSelfEventId(); } while (existingIds.has(id));
+  const event = {
+    id,
+    title,
+    date,
+    allDay: time.allDay,
+    startTime: time.allDay ? '' : time.startTime,
+    endTime: time.allDay ? '' : time.endTime,
+    note,
+    binding: 'self',
+    createdAt: isoNowTaipei(now),
+  };
+  const directory = path.join(root, EVENT_DIR);
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(nextSelfEventPath(root, date, title), selfEventText(event), 'utf8');
+  return buildSnapshot(root, now, body.month);
+}
+
+function updateSelfEventSync(root, input, now) {
+  const body = input && typeof input === 'object' ? input : {};
+  const id = typeof body.id === 'string' ? body.id.trim() : '';
+  const existing = id ? readSelfEvents(root).find(event => event.id === id) : null;
+  if (!existing) throw new VaultError('event-not-found', '找不到這筆行程，請重新整理後再試。');
+  const title = body.title !== undefined || body.主題 !== undefined
+    ? normalizeSelfEventTitle(body.title !== undefined ? body.title : body.主題)
+    : existing.title;
+  const date = body.date !== undefined ? (typeof body.date === 'string' ? body.date.trim() : '') : existing.date;
+  const note = body.note !== undefined ? (typeof body.note === 'string' ? body.note.trim() : '') : existing.note;
+  if (!title) throw new VaultError('title-required', '請填寫行程標題。');
+  if (title.length > 160) throw new VaultError('title-too-long', '行程標題最多 160 個字。');
+  if (!isValidDate(date)) throw new VaultError('date-invalid', '請選擇有效的行程日期。');
+  if (note.length > 2000) throw new VaultError('note-too-long', '行程備註最多 2000 個字。');
+  const time = normalizeTimeInput({
+    allDay: body.allDay === undefined ? existing.allDay : body.allDay,
+    startTime: body.startTime === undefined ? existing.startTime : body.startTime,
+    endTime: body.endTime === undefined ? existing.endTime : body.endTime,
+  });
+  const next = {
+    id: existing.id,
+    title,
+    date,
+    allDay: time.allDay,
+    startTime: time.allDay ? '' : time.startTime,
+    endTime: time.allDay ? '' : time.endTime,
+    note,
+    binding: 'self',
+    createdAt: existing.createdAt,
+  };
+  const directory = path.join(root, EVENT_DIR);
+  const oldPath = path.join(directory, existing.file);
+  fs.mkdirSync(directory, { recursive: true });
+  const newPath = nextSelfEventPath(root, date, title, oldPath);
+  fs.writeFileSync(newPath, selfEventText(next), 'utf8');
+  if (path.resolve(newPath) !== path.resolve(oldPath)) fs.unlinkSync(oldPath);
+  return buildSnapshot(root, now, body.month);
+}
+
+function deleteSelfEventSync(root, input, now) {
+  const body = input && typeof input === 'object' ? input : {};
+  const id = typeof body.id === 'string' ? body.id.trim() : '';
+  const existing = id ? readSelfEvents(root).find(event => event.id === id) : null;
+  if (!existing) throw new VaultError('event-not-found', '找不到這筆行程，請重新整理後再試。');
+  fs.unlinkSync(path.join(root, EVENT_DIR, existing.file));
   return buildSnapshot(root, now, body.month);
 }
 
@@ -1997,7 +2376,10 @@ export function createVaultStore(options = {}) {
     const directory = path.join(root, CUSTOMER_DIR);
     const fileName = listFiles(directory, '.md').find(file => file.slice(0, -3) === id);
     if (!fileName) throw new VaultError('customer-not-found', '找不到這位客戶，請重新整理後再試。');
+    const file = path.join(directory, fileName);
+    const customer = parseCustomer(fileName, fs.readFileSync(file, 'utf8'));
     fs.unlinkSync(path.join(directory, fileName));
+    removeCustomerFromRelations(root, customer.name);
     return buildSnapshot(root, clock(), body.month);
   }
 
@@ -2362,6 +2744,18 @@ export function createVaultStore(options = {}) {
     deleteCustomerVisit: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
       return deleteCustomerVisitSync(root, body, clock());
+    }),
+    addSelfEvent: input => enqueue(() => {
+      const body = input && typeof input === 'object' ? input : {};
+      return addSelfEventSync(root, body, clock());
+    }),
+    updateSelfEvent: input => enqueue(() => {
+      const body = input && typeof input === 'object' ? input : {};
+      return updateSelfEventSync(root, body, clock());
+    }),
+    deleteSelfEvent: input => enqueue(() => {
+      const body = input && typeof input === 'object' ? input : {};
+      return deleteSelfEventSync(root, body, clock());
     }),
     createCase: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
