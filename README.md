@@ -57,6 +57,8 @@
 3. 預設讀取 `/mnt/hdd/壽險行事曆Vault`；找不到時首次開啟會顯示設定畫面，可選新的／空資料夾建立自己的 Vault。可用環境變數 `DSH_LIFE_VAULT_APPLE_HIG_PATH`／`DSH_LIFE_VAULT_PATH` 或外掛 row config 的 `vaultPath` 覆寫（例：指向 `demo-vault` 或既有 Obsidian Vault）。
 4. 在 Obsidian 改完筆記後，回工作台按「重新整理」重新讀取。
 
+> **目前正式 Vault 的範例資料**：依 2026-12-26 回饋，已把 16 位新客戶（合計 20 位，含夫妻與家庭關係）、6 筆個人行程與 7 筆新拜訪直接寫入 `/mnt/hdd/壽險行事曆Vault`；既有 4 位客戶的資料與 5 件案件、例行、每日筆記保留。寫入前完整備份在 `.tmp/vault-backup-20261226-real-20customers/vault`。
+
 ## 目錄
 
 | 路徑 | 內容 |

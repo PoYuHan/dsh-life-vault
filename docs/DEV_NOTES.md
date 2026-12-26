@@ -176,8 +176,9 @@
 - **拜訪時段／上行事曆**：`CustomerDialog` 拜訪表單加入全天／起訖時間（預設全天）；`addCustomerVisit`／`updateCustomerVisit` 寫入 `lv-record` metadata（`binding:customer`、時間）；無 metadata 舊拜訪讀為全天、更新未帶 `allDay` 保留原時段；`calendarEntriesForDate` 合併案件事件、客戶拜訪與個人行程，月曆／日 sheet／點擊（開客戶）皆支援；`calendarEntriesForDate` 以 all-day 優先再時間排序。
 - **客戶關係**：frontmatter `關係: ["[[姓名]]"]`；`parseRelationList` 支援 wiki link 變體／plain；`normalizeCustomerRelations` 驗證自己／不存在；`createCustomer`／`updateCustomer` 雙向寫入、移除、改名更新其他客戶 `[[舊名]]`、刪除清理；修正改名＋同時移除關係時殘留連結（移除新舊名）並補測試；snapshot `relations` 排序。前端 `CustomerMultiCombobox`（多選既有、排除自己／改名中名稱、可搜尋、無 create）、`CustomerDialog` 表單欄位＋唯讀頁可點 `.lv-relation-link`（44px）開對方客戶。
 - **Agent 綁定**：`binding: self`（`行程/`）、`binding:customer`（客戶拜訪 marker）、`binding: case`（案件 `events[]`，legacy 正規化）；README／plugin README／使用說明加入對照表（自己＝不需拜訪或案件進度；客戶＝只需拜訪紀錄；案件＝要加案件進度追蹤）。
-- **Demo 範例**：`demo-vault` 增至 20 位假客戶（6 既有＋14 新：王家 3、林家 3、張家 3、郭家 3、陳家 4、趙家夫妻、李小姐夫妻；兩兩對稱 `關係`）；新增 `行程/` 6 筆個人行程、指定 7 筆新拜訪＋新客戶示範拜訪（合計 39 筆拜訪）；更新首頁、客戶範本、使用說明；6 案件與例行不動。正式 Vault 不加假資料。
+- **Demo 範例**：`demo-vault` 增至 20 位假客戶（6 既有＋14 新：王家 3、林家 3、張家 3、郭家 3、陳家 4、趙家夫妻、李小姐夫妻；兩兩對稱 `關係`）；新增 `行程/` 6 筆個人行程、指定 7 筆新拜訪＋新客戶示範拜訪（合計 39 筆拜訪）；更新首頁、客戶範本、使用說明；6 案件與例行不動。
 - **測試／文件**：vault **59/59**（新增關係 2、拜訪時段 2、個人行程 2、事件 binding 1）；client **21/21**（新增三選一／框選、+1 小時與驗證、關係、拜訪時段與個人行程共 4 項）；locale **449** keys；README、plugin README（API／snapshot v4）、使用說明（三選一／框選／+1 小時／關係）、HIG 審查（item 23、D3／D4 更新）、DEV_NOTES；正式 Vault 指南同步（備份 `.tmp/vault-backup-20261226-events-relations/vault`）。
+- **正式 Vault 補寫（2026-12-26 23:15）**：使用者回饋 `/mnt/hdd/壽險行事曆Vault` 只有 4 位客戶（先前 20 位範例只在 `demo-vault`）。已先完整備份 `.tmp/vault-backup-20261226-real-20customers/vault`，再用 backend store 寫入 16 位新客戶（合計 20：王／林／張家各 3、陳家 4、郭／李／趙夫妻、周小姐）、既有 4 位客戶加 `關係` 與 3 筆新拜訪、7 筆指定新拜訪、`行程/` 6 筆個人行程；5 件案件、例行、每日與原有 13 筆拜訪內容不變。Snapshot：20 customers／5 cases／6 selfEvents／20 visits／36 條對稱關係邊／0 不對稱。`首頁.md` 同步更新為 5 案件、20 客戶、6 行程。
 - 未實拍／VoiceOver；拖曳僅滑鼠／觸控筆；Obsidian Full Calendar 尚未自動納入 `行程/` 與客戶拜訪（以 DSH 行事曆為準，指南已註明）。
 
 ## 交付後調整（2026-12-26，安裝後）

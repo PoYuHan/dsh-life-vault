@@ -283,7 +283,7 @@
    - **拜訪行程**：客戶拜訪表單加入全天／起訖時間（預設全天；取消勾選才顯示時間），`addCustomerVisit`／`updateCustomerVisit` 寫入 `<!-- lv-record:visit-... done:true allDay:false startTime:.. endTime:.. binding:customer -->`；無 metadata 的舊拜訪讀為全天、更新時保留時段。客戶拜訪納入月曆與日 sheet（`calendarEntriesForDate`），點擊開啟客戶頁；既有 39 筆 demo 拜訪（含 7 筆指定新拜訪）都會出現在行事曆。
    - **客戶關係**：客戶 frontmatter `關係: [[姓名]]`（Obsidian wiki link）；`CustomerMultiCombobox` 多選既有客戶（不提供 create、排除自己／改名中的名字、可搜尋、44px 選項）；`CustomerDialog` 表單新增「關係（選填）」，唯讀頁基本資料顯示可點 `.lv-relation-link` 直接開對方客戶。後端 create/update/rename/delete 雙向同步：A 加 B、C → B、C 各加 A；移除 B → B 移除 A；家庭 >2 人兩兩建立即可；改名更新其他筆記的 `[[舊名]]`；刪除從其他關係移除；改名＋移除同一儲存的 stale link 已修正並有測試。
    - **資料／Agent 綁定**：`binding` 明寫於三處——`行程/*.md` 的 `binding: self`、客戶拜訪 marker 的 `binding:customer`、案件 `events[]` 的 `binding: case`（legacy 事件正規化為 case）。README／plugin README／使用說明新增對照表：自己＝不需拜訪或案件進度；客戶＝只需拜訪紀錄；案件＝要加案件進度追蹤（客戶由案件帶出；若另要拜訪紀錄，用同一標題日期補記，不重打標題）。
-   - **Demo 範例**：`demo-vault` 新增 14 位客戶（共 20 位）與對稱家庭／夫妻關係（王、林、張、郭、陳、趙六家；陳家 4 人兩兩互連）；新增 `行程/` 6 筆個人行程、7 筆指定新拜訪（另加新客戶示範拜訪），全為假資料；既有 6 案件不動。正式 Vault 僅同步使用說明，不加入假客戶。
+   - **Demo 範例**：`demo-vault` 新增 14 位客戶（共 20 位）與對稱家庭／夫妻關係（王、林、張、郭、陳、趙六家；陳家 4 人兩兩互連）；新增 `行程/` 6 筆個人行程、7 筆指定新拜訪（另加新客戶示範拜訪），全為假資料；既有 6 案件不動。**後續依使用者回饋**（2026-12-26）：正式 Vault `/mnt/hdd/壽險行事曆Vault` 先前只有 4 位客戶，因此先備份（`.tmp/vault-backup-20261226-real-20customers/vault`）再把 16 位新客戶（共 20：王／林／張家各 3、陳家 4、郭／李／趙夫妻、周小姐）、關係、7 筆新拜訪與 6 筆個人行程寫入正式 Vault；既有 4 位客戶資料、5 件案件、例行與每日保留，並更新 `首頁.md`。
    - **HIG 備註**：新控制項沿用 44px 觸控（radio 卡、combobox 選項、relation 連結 44px、表單按鈕）；框選為指標增強且不取代按鈕；danger 刪除有二次確認；錯誤在表單內 `role=alert`；未實拍／VoiceOver 實測，拖曳手勢與關係雙向仍以 static 測試＋snapshot 驗證。
 
 測試：vault **59/59**（新增 task category、改名／合併／驗證、案件編號預設空白／自訂／唯一／讀取、未使用屬性移除、`updateCaseMeta` 含標籤、案件單一標籤、客戶多選標籤（JSON 陣列／legacy／去重）、`addCustomerVisit` 拜訪紀錄格式／前置／驗證、`updateCustomerVisit`／`deleteCustomerVisit` 拜訪更新／刪除、`deleteHistoryRecord` 純進度刪除、`deleteTag` 全域移除標籤（案件／客戶格式、保留其他標籤、`tag-required`／`tag-not-found`、失敗不改檔）、客戶 `關係` 雙向 wiki link／改名／刪除／改名＋移除、拜訪時段／`binding:customer`／legacy 保留、`行程/` 個人行程 CRUD／改名／malformed／初始化、案件事件 `binding:case`、`deleteCase`、`deleteCustomer`、`deleteRoutine` 主筆記＋override、`deleteCaseEvent` API 多行程／歷史／callout、`endRecur` 忽略與移除）、client **21/21**（tag、inline 改名、history、header、combobox、tier、hold、case number、長按時序 0.07／0.2–0.5、範圍僅案件／客戶／代辦、三欄編輯、例行刪除選單、tier 字母／下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與標籤篩選器、標籤刪除雙重確認與全域移除接線、三選一新增行程與日 sheet 框選時間、開始時間自動 +1 小時與結束時間驗證、客戶關係多選與雙向接線、拜訪時段與個人行程編輯、客戶唯讀詳情（無電話／Email）與拜訪時間軸／一般文字內容、案件／關聯案件排序、進度紀錄只提供修改／刪除、拜訪修改／刪除、進度內容一般文字與行程編輯儲存後關閉表單 static 斷言）。視覺／VoiceOver 仍未實測；請重新整理 DSH 頁面確認。
@@ -317,7 +317,7 @@
 - `node test/client.test.mjs`：21/21 pass；註冊、locale key parity、無 literal color、HIG token 守則、tabs／dialog／inert／dirty-close、routine 欄位與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）、長按範圍僅案件／客戶／代辦、三欄編輯、routine 刪除選單、tier 字母／關聯案件顯示、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與標籤篩選器、標籤刪除雙重確認（三個選單、Delete 快捷、焦點／Esc／busy／錯誤、全域移除）、三選一新增行程與拖曳框選、開始時間 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、客戶唯讀詳情（無電話／Email）／拜訪時間軸＋一般文字內容／修改刪除、案件／關聯案件排序、進度紀錄只提供修改／刪除、進度內容一般文字與編輯行程儲存後返回詳情、錯誤持久化、light/dark WCAG 對比。
 - 靜態 token 檢查：所有 `var(--*)` 在 DSH theme CSS 或本檔有定義（missing = 0）。
 - 靜態 class 對照：CSS class 與 markup class 互相覆蓋（動態 class 例外已人工確認）。
-- Host store 唯讀快照參考（由 runtime 調查）：正式 Vault 有 4 案件、6 例行、35 日格；未寫入正式 Vault。
+- Host store 唯讀快照參考（由 runtime 調查，R3 時）：正式 Vault 有 4 案件、6 例行、35 日格；第二十一輪後依回饋寫入範例資料（見 item 23 與 DEV_NOTES）。
 - 對比推導：見第 6 節。
 
 ### 未完成／無法執行
