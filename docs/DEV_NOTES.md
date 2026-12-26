@@ -40,7 +40,7 @@
 
 ## 已驗證
 - `node --check`：`index.js`、`client.js`、`lib/vault.js` 全部通過（`npm test` 內建）。
-- `node test/vault.test.mjs`：31/31 pass，涵蓋月曆格、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/endRecur/repeatInterval、全天例行編輯保留 `allDay`、task 分類、分類改名／合併／驗證、案件更新與驗證。
+- `node test/vault.test.mjs`：32/32 pass，涵蓋月曆格、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/endRecur/repeatInterval、全天例行編輯保留 `allDay`、task 分類、分類改名／合併／驗證、案件編號（自動／選填／唯一／讀取）、案件更新與驗證。
 - `node test/client.test.mjs`：7/7 pass（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、allDay／endRecur、錯誤持久化與 retry）。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
@@ -84,7 +84,7 @@
 - 線框與互動：tabs 加 icon、tabpanel／aria-controls／roving／方向鍵；搜尋改 `role=search`＋`type=search`＋結果 live count；日檢視移除 Material FAB，改 toolbar 動作；sheet 單一化＋背景 inert＋scroll lock；月曆 roving 與窄版精簡格。
 - 資料安全：所有表單 dirty-close（放棄變更確認）、逐欄錯誤與 focus、錯誤 toast 持續＋Retry、代辦表單保留 `allDay` 並新增 `endRecur`、分類改原生 datalist。
 - 系統偏好：Reduce Motion（含 WAAPI）、Reduce Transparency、Increase Contrast、safe area、`dvh`。
-- 新增 `docs/APPLE_HIG_REVIEW.md`；HIG 重審時測試 30（vault）＋7（client／HIG 靜態守則），交付後新增分類改名測試成 31＋7；詳見該文件與 commit。
+- 新增 `docs/APPLE_HIG_REVIEW.md`；HIG 重審時測試 30（vault）＋7（client／HIG 靜態守則），交付後新增分類改名與案件編號測試成 32＋7；詳見該文件與 commit。
 - 獨立重審：基線 60.2%（2 Blocker）→ R1 83.3%（殘留對比 Blocker）→ R2 定向 89.7% → **R3 最終 90.1%**（101 PASS／25 PARTIAL／0 FAIL／12 N/A；0 Blocker；D8 PASS；依 skill 門檻屬「符合 Apple HIG（程式／靜態規格層面）」）。補 D3 逐畫面規格＋D4 尺寸矩陣後估計 90.5–90.9%（未再獨立計分）。R2 後再補 compact 事件邊框、coarse 30 分鐘碰撞、fine 21 分鐘、setup mark 對比、fieldset focus、toast 關閉焦點 fallback。
 - logic-reviewer 另抓到 RoutineDialog `repeatCount` 空白被驗成 <1（會讓所有未填次數的既有例行無法儲存）、Routine 搜尋結果誤 aria-hidden、串接 modal 焦點與 dirty-close 漏網；均已修正並補回歸守則。
 - 安裝：2026-12-26 07:05 `plugin_manager install_bundle target=/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin` → `application: applied`；`list_plugins` row `include:dsh-life-vault-apple-hig` 為 enabled／active；`list_bundles` installed／enabled；profile package.json 與 node_modules link 已核對；與 `@local/dsh-life-vault`、`@local/dsh-life-vault-material-design` 並存（詳見 `APPLE_HIG_REVIEW.md` §9）。
@@ -107,6 +107,12 @@
 - **分類改名自動儲存**：移除「儲存分類／取消」按鈕與 `todos.renameCategorySave`／`todos.renamingCategory` key。輸入框 `onBlur` 以 `categorySkipBlurRef` 區分 Enter／Esc 造成的程式化 blur：正常 blur 呼叫 `commitCategoryRename(false)`，以目前內容自動儲存（空白→還原關閉；與原值相同→關閉；成功不搶焦點）；Enter 先 blur 再 `commitCategoryRename(true)`，成功後 `pendingFocusCategory` 聚焦新分類標題；Esc 取消並還原焦點；儲存失敗保留輸入框、`role=alert` 錯誤並聚焦；以 `editingCategoryRef` 避免切換到其他分類時舊請求回來關掉新編輯。
 - **客戶分類 A–D**：`CUSTOMER_TIERS = ['A','B','C','D']`、`customerTier()`（非 A–D 舊值如 `活躍` 正規化為 C）、`customerTierLabel()`（靜態 `t('customers.tierA'..D)`）。`CustomerCard` 以客戶分類 pill 取代狀態文字：A 綠（success-soft/text/border）、B 藍（accent）、C 琥珀（warning）、D 灰（fill/text-2/border-strong）；`title` 與 `aria-label` 使用完整標籤。`CustomerDialog` 的狀態文字輸入改為 `select`（A/B/C/D），初始值正規化、儲存寫回 `狀態` 欄位 A/B/C/D；`customers.statusLabel` 換成 `customers.tierLabel`。對比測試新增 D 的 `text-2` on `fill` ≥4.5。
 - 測試仍 31／7；client 新增 tier、auto-save static 守則與 D 對比。
+
+### 第七輪：案件編號與 Obsidian 對接（2026-12-26，同日）
+- **案件編號（選填）**：`案件/*.md` 新增 frontmatter `案件編號`；`parseCase` 讀 `caseNumber`，snapshot 根層加 `suggestedCaseNumber`。`createCaseSync`：未帶 `caseNumber`／`案件編號` 時自動 `nextCaseNumber(cases, now)`＝`YYYYMMDD-NNN`（以台北建立日、掃描現有 `案件編號` 取同日最大序 +1；例 `20261226-001`）；明確帶空字串則不編號；驗證 60 字與唯一性（`case-number-too-long`／`case-number-exists`）。理賠案件同流程。
+- **UI**：`NewCaseDialog` 新增「案件編號（選填）」輸入（16px、maxLength 60、hint，預設帶 `suggestedCaseNumber`，可改／可清空；dirty 判斷納入）；`CaseCard` 副標下顯示 `#案件編號`（caption、tabular-nums）；`CaseDialog` 基本資料第一列顯示案件編號；案件頁／picker 搜尋與卡片 aria 納入案件編號。舊案件沒有案號仍正常。
+- **Obsidian 對接（Apple HIG 為主）**：更新正式 Vault 與 `demo-vault`：`00_使用說明.md`（三類檔案欄位、案件編號、客戶 A–D、routine 完整 schema、手動/Plugin 分工）、`範本/案件範本.md`（`title` 為案件標題、`案件編號` 選填、`類型` 保留）、`範本/客戶範本.md`（`狀態: C`）、新增 `範本/代辦事項範本.md`、`案件總覽.base`／`客戶案件.base` 加入 `案件編號` 欄位與 kanban order。正式 Vault 既有客戶非 A–D 的 `狀態`（活躍）正規化為 `C`（3 筆）、`分類: 例行` 正規化為 `每日例行`（5 筆）；舊案件 `類型`／`狀態` 保留；原檔備份在 `.tmp/vault-backup-20261226/`。
+- 測試 32／7；client 新增案件編號欄位、卡片、dialog、搜尋、CSS static 守則；vault 新增案號 comprehensive test。HIG 分數（90.1%）仍為 R3 快照，未重跑。
 
 ### 第六輪回饋（2026-12-26，同日）
 - **分類改名改為長按 0.5 秒＋整圈外框環**：查 Apple HIG Context menus 只說 touch and hold，未規定秒數；UIKit `UILongPressGestureRecognizer.minimumPressDuration` 預設為 `0.5` 秒。初版依使用者指定用 1 秒＋底部進度條；回饋後改為 **0.5 秒**（`CATEGORY_HOLD_MS = 500`）並以 **SVG `rect` 沿整個按鈕外框跑一圈**（`.lv-hold-ring`，inset -3px，`pathLength=100`、`stroke-dasharray:100`、`stroke-dashoffset:100→0`、`.5s linear`）取代底部條；`.is-pressing` 顯示鉛筆與環、背景 `--lv-fill`。`pointerdown` 起 timer；`pointerup`／`pointerleave`／`pointercancel`／移動 >10px 取消；到時 `startRename`；快速點擊不進入（`onClick` 只在 `event.detail === 0` 時作為 AT fallback）；鍵盤 Enter／Space 立即進入；`title` 為「按住 0.5 秒修改分類…」（`todos.renameCategoryHold`）；`touch-action: manipulation`、`user-select:none`、`-webkit-touch-callout:none`。

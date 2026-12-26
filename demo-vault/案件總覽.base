@@ -7,6 +7,8 @@ formulas:
 properties:
   file.name:
     displayName: 案件
+  note.案件編號:
+    displayName: 案件編號
   note.類型:
     displayName: 類型
   note.客戶:
@@ -24,6 +26,7 @@ views:
     name: 案件總覽
     order:
       - file.name
+      - 案件編號
       - 類型
       - 客戶
       - 狀態
@@ -40,6 +43,7 @@ views:
         - note["狀態"] != "已結案"
     order:
       - file.name
+      - 案件編號
       - 類型
       - 客戶
       - 狀態
@@ -64,6 +68,7 @@ views:
       - 已結案
     order:
       - 客戶
+      - 案件編號
       - 類型
       - 下一步
       - due
@@ -76,6 +81,7 @@ views:
         - note["due"].format("YYYY-MM-DD") == this.file.name
     order:
       - file.name
+      - 案件編號
       - 類型
       - 客戶
       - 狀態

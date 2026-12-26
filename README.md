@@ -18,9 +18,9 @@
 
 ### 案件頁
 
-- **案件卡片**：先照 `案件總覽.base` 狀態看板的 `groupOrder` 排序（同狀態再依 `due`），已結案放最後。卡片標題顯示**客戶名稱**，下一行顯示**案件標題**（例如「中心滿福 50 萬」）；舊資料的 `title` 若是「客戶｜類型（險種）」會自動去掉客戶前綴、只顯示後段（例如「新投保（醫療險）」）；若 `title` 與客戶同名則退回舊 `類型`／`險種` 組成副標，或隱藏重複副標；再顯示狀態、下一步、到期日與相對期限。新增行程的選案件對話框也共用同一張卡片。
-- **新增案件**：選擇既有客戶（可打字搜尋的下拉選單：點一下展開全部客戶，輸入姓名／電話／Email 即時篩選，可用 ↑↓／Enter 或滑鼠點選；↑↓ 移動、Esc 關閉選單、Tab 離開）、輸入標題、下一步、這次行程的敘述與日期／時間；類型、險種與狀態不強制填寫，之後由業務自行補齊。表單會建立案件筆記並自動關聯客戶。
-- **案件詳情**：點卡片或月曆事件開啟置中 sheet；標題列顯示「客戶名稱｜案件標題」（例：林太太｜中心滿福 50 萬；豎線分隔，讓你一眼看出是哪位客戶的哪個案件），**不是**下一步行動的標題；「下一步」只出現在表單與進度紀錄中。下方可看基本資料、客戶聯絡方式（可跳至客戶頁）、完整進度紀錄，及更新「下一步」「日期」「全天／開始結束時間」「本次進度」。時間使用 24 小時制、5 分鐘為單位的下拉選單。進度紀錄的「修改」與「完成／設為未完成」固定在同一右欄；「完成」與「設為未完成」按鈕等寬，逐列對齊不因文字長短換行。進行中案件可按「結案」開啟二次確認，選填結案說明後把案件標記為已結案；已結案案件唯讀，但可按「重新開啟案件」並再次確認後恢復為進行中。表單有未儲存變更時，關閉（X／Esc／點背景／取消）會先出現「放棄變更」確認，不會靜默丟失。
+- **案件卡片**：先照 `案件總覽.base` 狀態看板的 `groupOrder` 排序（同狀態再依 `due`），已結案放最後。卡片標題顯示**客戶名稱**，下一行顯示**案件標題**（例如「中心滿福 50 萬」）；若案件有 `案件編號`，會在副標下多顯示一行 `#案件編號`；舊資料的 `title` 若是「客戶｜類型（險種）」會自動去掉客戶前綴、只顯示後段（例如「新投保（醫療險）」）；若 `title` 與客戶同名則退回舊 `類型`／`險種` 組成副標，或隱藏重複副標；再顯示狀態、下一步、到期日與相對期限。新增行程的選案件對話框也共用同一張卡片。
+- **新增案件**：選擇既有客戶（可打字搜尋的下拉選單：點一下展開全部客戶，輸入姓名／電話／Email 即時篩選，可用 ↑↓／Enter 或滑鼠點選；↑↓ 移動、Esc 關閉選單、Tab 離開）、輸入標題、下一步、這次行程的敘述與日期／時間；`案件編號` 為選填，預設依建立日期自動帶入 `YYYYMMDD-NNN`（例如 `20261226-001`），可修改或清空；類型、險種與狀態不強制填寫，之後由業務自行補齊。表單會建立案件筆記並自動關聯客戶。
+- **案件詳情**：點卡片或月曆事件開啟置中 sheet；標題列顯示「客戶名稱｜案件標題」（例：林太太｜中心滿福 50 萬；豎線分隔，讓你一眼看出是哪位客戶的哪個案件），**不是**下一步行動的標題；「下一步」只出現在表單與進度紀錄中。下方可看基本資料（含 `案件編號`）、客戶聯絡方式（可跳至客戶頁）、完整進度紀錄，及更新「下一步」「日期」「全天／開始結束時間」「本次進度」。時間使用 24 小時制、5 分鐘為單位的下拉選單。進度紀錄的「修改」與「完成／設為未完成」固定在同一右欄；「完成」與「設為未完成」按鈕等寬，逐列對齊不因文字長短換行。進行中案件可按「結案」開啟二次確認，選填結案說明後把案件標記為已結案；已結案案件唯讀，但可按「重新開啟案件」並再次確認後恢復為進行中。表單有未儲存變更時，關閉（X／Esc／點背景／取消）會先出現「放棄變更」確認，不會靜默丟失。
 
 ### 客戶頁
 
@@ -50,19 +50,20 @@
 | `plugin/client.js` | DSH Client 外掛：`main` 主面板、`sidebar.panellist` 入口、React 介面、zh/en 文案。 |
 | `plugin/index.js` | Host 端：在 DSH 的 webServer 註冊 same-origin JSON API，並解析 Vault 路徑。 |
 | `plugin/lib/vault.js` | Markdown 解析、月曆 snapshot 組裝、案件／客戶／例行寫回。 |
-| `plugin/test/` | Node 內建測試：Vault store（31 項）與 client 註冊／HIG 靜態守則（7 項）。 |
+| `plugin/test/` | Node 內建測試：Vault store（32 項）與 client 註冊／HIG 靜態守則（7 項）。 |
 | `docs/DEV_NOTES.md` | 架構、資料格式對齊決策與驗證紀錄。 |
 | `docs/APPLE_HIG_REVIEW.md` | 本次 Apple HIG 基線評審、修正對照、重審結果、替代方案與驗證限制。 |
 
-## 資料怎麼對應（以 Obsidian Vault 為準）
+## 資料怎麼對應（Apple HIG Plugin 與 Obsidian 對齊）
 
-- **案件**：`案件/*.md`。frontmatter 使用 `title`、`類型`、`客戶`、`狀態`、`下一步`、`due`（`YYYY-MM-DD`），以及選填的 `allDay`（預設 `true`）、`startTime`、`endTime`（`HH:MM`，24 小時制、5 分鐘為單位）。工作台更新 `下一步`、`due` 與時間欄位，同步改寫正文的 `> [!info] 下一步` callout（使用 Vault 原本的提示文字），有填本次進度時在 `## 進度紀錄` 最上方新增 `### YYYY-MM-DD｜更新下一步`，最新放最上面。
+- **案件**：`案件/*.md`。frontmatter 使用 `title`（案件標題）、**`案件編號`**（選填）、`類型`（選填、保留相容）、`客戶`、`狀態`、`下一步`、`due`（`YYYY-MM-DD`），以及選填的 `allDay`（預設 `true`）、`startTime`、`endTime`（`HH:MM`，24 小時制、5 分鐘為單位）；Apple HIG Plugin 也會自動維護 `events` JSON（同案件多筆行程）。新建案件未帶 `caseNumber` 時，Host 會依建立日期自動產生 `YYYYMMDD-NNN`（含理賠案件）；表單明確傳空字串則不編號；重複或超過 60 字會拒絕。工作台更新 `下一步`、`due` 與時間欄位，同步改寫正文的 `> [!info] 下一步` callout 與 `events`，有填本次進度時在 `## 進度紀錄` 最上方新增 `### YYYY-MM-DD｜更新下一步`，最新放最上面。
 - **客戶**：`客戶/<姓名>.md`。frontmatter 使用 `title`、`姓名`、`電話`、`Email`、`狀態`（儲存客戶分類 `A`／`B`／`C`／`D`，預設 `C`；舊值如 `活躍` 顯示為 C，儲存後改寫）與 `tags: [客戶]`；備註放在 `## 備註` 區段，`## 關聯案件` 嵌入 `![[客戶案件.base#客戶案件]]` 自動列出符合的案件。案件的 `客戶` 欄位填客戶姓名即完成關聯；工作台重新命名客戶時會同步更新所有關聯案件的 `客戶` 欄位。
-- **例行任務**：`例行/*.md` 主筆記使用 `type: recurring`、`isTask: true`，支援 `fcrDaily`、`daysOfWeek`（`M T W R F S U`）、`repeatInterval`、`startRecur`、`endRecur`、`skipDates`。`dayOfMonth`／`month` 有基本支援。
+- **例行任務**：`例行/*.md` 主筆記使用 `type: recurring`、`isTask: true`、`分類`，支援 `fcrDaily`、`daysOfWeek`（`M T W R F S U`）、`repeatInterval`、`repeat`、`repeatMode`、`repeatCount`、`startRecur`、`endRecur`、`skipDates`、`dayOfMonth`、`month`。`範本/代辦事項範本.md` 提供完整欄位範本。
 - **例行完成狀態**：完全採用 Full Calendar Remastered 的本地任務制度。完成某一天會在 `例行/` 產生 `YYYY-MM-DD <title>.md` 的單日 override，frontmatter 包含 `title`、`timezone`、`startTime`、`endTime`、`date`、`endDate:`、`completed: "<ISO 時間>"`、`recurringEventId: "<主筆記檔名>.md"`；同時主筆記的 `skipDates` 加入該日期。取消完成時若時間未被改過，會刪除 override 並把日期從 `skipDates` 移除；若 override 時間已被改過，則只把 `completed` 設為 `false`，保留 override。不使用 `.dsh-life-vault/state.json`。
 - **結案與重開**：結案會把 `狀態` 設為 `已結案`、`下一步` 設為 `—`、移除 `due`，將 callout 改成 `> [!success] 已結案` 並新增 `### YYYY-MM-DD｜結案`。重新開啟會把狀態設為第一個未結案狀態（預設 `洽談中`）、`下一步` 設為 `重新開啟案件`、`due` 設為今天，並把 callout 改回 `> [!info] 下一步`、新增 `### YYYY-MM-DD｜重新開啟`。
 - **每日筆記**：`每日/YYYY-MM-DD.md`。正式 Vault 的格式是 `## 今天要追的案件` 嵌入 `![[案件總覽.base#當日案件]]`；工作台不依賴每日筆記產生行事曆，當天到期案件由案件 `due === 日期` 直接呈現。若每日筆記有 `## 今日待辦` checkbox 區段，工作台仍可讀寫（相容舊格式）。
-- **案件總覽 Base**：讀取 `案件總覽.base` 中狀態看板 view 的 `groupOrder` 作為狀態順序；「當日案件」語意（`due` 等於當天）由工作台直接實作。
+- **案件總覽 Base**：讀取 `案件總覽.base` 中狀態看板 view 的 `groupOrder` 作為狀態順序；「當日案件」語意（`due` 等於當天）由工作台直接實作。`案件總覽.base` 與 `客戶案件.base` 已加入 `案件編號` 欄位。
+- **Obsidian 對接檔案**：`範本/案件範本.md`（含選填 `案件編號`、`類型`）、`範本/客戶範本.md`（`狀態: C`）、`範本/代辦事項範本.md`（完整 routine schema）、`案件總覽.base`、`客戶案件.base` 與 `00_使用說明.md` 都已依 Apple HIG Plugin 格式更新，正式 Vault 與 `demo-vault` 同步。既有客戶的非 A–D `狀態` 已正規化為 `C`、`分類: 例行` 已改為 `分類: 每日例行`；舊案件的 `類型`／`狀態` 保留；既有案件沒有 `案件編號` 仍可正常使用。
 - **行事曆範圍**：以今天（Asia/Taipei）所在月份為預設；月曆格固定從該月第一天所在週的週一到最後一天所在週的週日，並可透過 API `?month=YYYY-MM` 或 POST 的 `month` 欄位切換月份。
 
 ## 開發與測試
@@ -73,7 +74,7 @@ node test/vault.test.mjs
 node test/client.test.mjs
 ```
 
-套件也有 `npm test`（含 `node --check`、31 項 Vault store 測試與 7 項 client／HIG 靜態守則）。測試使用 `demo-vault` 的暫存複本，不會改動正式 Vault。外掛需要 DSH `^0.3.0-rc.4`。
+套件也有 `npm test`（含 `node --check`、32 項 Vault store 測試與 7 項 client／HIG 靜態守則）。測試使用 `demo-vault` 的暫存複本，不會改動正式 Vault。外掛需要 DSH `^0.3.0-rc.4`。
 
 HIG 靜態守則會檢查：語意 token 與無 literal color、type ramp／44px 觸控 token／對比色推導、tabs＋tabpanel＋方向鍵、dirty-close／單一模態／inert、全天與結束日期、持久錯誤與 retry、reduced motion／transparency／contrast、safe area 等。實際視覺、VoiceOver/NVDA 與 200% 縮放仍待登入後的 DSH UI 手動確認。
 

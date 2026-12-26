@@ -525,6 +525,7 @@ function parseCase(name, text) {
     id,
     file: name,
     title: textValue('title').trim() || id,
+    caseNumber: textValue('案件編號').trim(),
     type: textValue('類型').trim(),
     customer: textValue('客戶').trim(),
     status,
@@ -549,6 +550,27 @@ function readCases(root) {
     cases.push(parseCase(name, fs.readFileSync(file, 'utf8')));
   }
   return cases;
+}
+
+function nextCaseNumber(cases, now) {
+  const prefix = todayInTaipei(now).replace(/-/g, '') + '-';
+  const used = new Set();
+  for (const item of cases || []) {
+    const value = String(item && item.caseNumber || '').trim();
+    if (value) used.add(value);
+  }
+  let seq = 1;
+  for (const value of used) {
+    if (!value.startsWith(prefix)) continue;
+    const suffix = value.slice(prefix.length);
+    if (/^\d+$/.test(suffix)) seq = Math.max(seq, Number(suffix) + 1);
+  }
+  let candidate = prefix + String(seq).padStart(3, '0');
+  while (used.has(candidate)) {
+    seq += 1;
+    candidate = prefix + String(seq).padStart(3, '0');
+  }
+  return candidate;
 }
 
 function readSectionText(body, name) {
@@ -1021,6 +1043,7 @@ function buildSnapshot(root, now, requestedMonth) {
   return {
     version: 3,
     vaultName: path.basename(root),
+    suggestedCaseNumber: nextCaseNumber(cases, now),
     generatedAt: now.toISOString(),
     today,
     month,
@@ -1364,6 +1387,9 @@ function createCaseSync(root, input, now) {
   const body = input && typeof input === 'object' ? input : {};
   const customerName = typeof body.customer === 'string' ? body.customer.trim() : '';
   const customTitle = typeof body.title === 'string' ? body.title.trim().replace(/\s+/g, ' ') : '';
+  const caseNumberProvided = Object.prototype.hasOwnProperty.call(body, 'caseNumber') || Object.prototype.hasOwnProperty.call(body, '案件編號');
+  const rawCaseNumber = typeof body.caseNumber === 'string' ? body.caseNumber : (typeof body.案件編號 === 'string' ? body.案件編號 : '');
+  const caseNumber = rawCaseNumber.trim().replace(/\s+/g, ' ');
   const type = typeof body.type === 'string' ? body.type.trim().replace(/\s+/g, ' ') : '';
   const category = typeof body.category === 'string' ? body.category.trim().replace(/\s+/g, ' ') : '';
   const status = typeof body.status === 'string' && body.status.trim() ? body.status.trim() : '洽談中';
@@ -1379,6 +1405,7 @@ function createCaseSync(root, input, now) {
   if (!next) throw new VaultError('next-required', '請填寫下一步要做什麼。');
   if (!isValidDate(due)) throw new VaultError('due-invalid', '請選擇有效的日期（YYYY-MM-DD）。');
   if (customTitle.length > 160) throw new VaultError('title-too-long', '案件標題最多 160 個字。');
+  if (caseNumber.length > 60) throw new VaultError('case-number-too-long', '案件編號最多 60 個字。');
   if (type.length > 30) throw new VaultError('type-too-long', '案件類型最多 30 個字。');
   if (category.length > 60) throw new VaultError('category-too-long', '險種或方案最多 60 個字。');
   if (status.length > 30) throw new VaultError('status-too-long', '狀態最多 30 個字。');
@@ -1386,6 +1413,11 @@ function createCaseSync(root, input, now) {
   if (note.length > 2000) throw new VaultError('note-too-long', '行程敘述最多 2000 個字。');
   const customer = readCustomers(root).find(item => item.name === customerName);
   if (!customer) throw new VaultError('customer-not-found', '找不到對應的客戶資料。');
+  const existingCases = readCases(root);
+  const finalCaseNumber = caseNumberProvided ? caseNumber : nextCaseNumber(existingCases, now);
+  if (finalCaseNumber && existingCases.some(item => item.caseNumber === finalCaseNumber)) {
+    throw new VaultError('case-number-exists', '案件編號已存在：' + finalCaseNumber);
+  }
   const directory = path.join(root, CASE_DIR);
   fs.mkdirSync(directory, { recursive: true });
   const title = customTitle || (customerName + '｜' + type + '（' + category + '）');
@@ -1408,6 +1440,7 @@ function createCaseSync(root, input, now) {
   const lines = [
     '---',
     'title: ' + JSON.stringify(title),
+    '案件編號: ' + JSON.stringify(finalCaseNumber),
     '類型: ' + JSON.stringify(type),
     '客戶: ' + JSON.stringify(customerName),
     '狀態: ' + JSON.stringify(status),

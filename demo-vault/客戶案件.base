@@ -10,6 +10,7 @@ views:
         - note["客戶"] == this.file.name
     order:
       - file.name
+      - 案件編號
       - 類型
       - 狀態
       - 下一步

@@ -827,3 +827,42 @@ test('routine tasks carry category and renameRoutineCategory updates or merges t
     await rejectsCode(store.renameRoutineCategory({ from: '其他', to: 'x'.repeat(41) }), 'category-too-long');
   } finally { clean(dir); }
 });
+test('case numbers are optional, auto-generated for new cases, and unique', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    let snapshot = store.snapshot();
+    assert.equal(snapshot.suggestedCaseNumber, '20261222-001');
+    assert.equal(snapshot.cases.some(item => item.caseNumber), false);
+
+    snapshot = await store.createCase({ customer: '陳小姐', title: '鍾心滿福50萬', next: '夾資料下樓', due: '2026-12-26' });
+    const first = snapshot.cases.find(item => item.title === '鍾心滿福50萬');
+    assert.equal(first.caseNumber, '20261222-001');
+    assert.equal(snapshot.suggestedCaseNumber, '20261222-002');
+    const firstRaw = fs.readFileSync(path.join(dir, '案件', '鍾心滿福50萬.md'), 'utf8');
+    assert.match(firstRaw, /^案件編號: "20261222-001"$/m);
+    assert.match(firstRaw, /^類型: ""$/m);
+    assert.match(firstRaw, /^狀態: "洽談中"$/m);
+
+    snapshot = await store.updateCase({ id: first.id, next: '更新下一步', due: '2026-12-27' });
+    assert.equal(snapshot.cases.find(item => item.title === '鍾心滿福50萬').caseNumber, '20261222-001');
+
+    snapshot = await store.createCase({ customer: '王先生', title: '意外理賠', caseNumber: 'CLM-001', next: '送件', due: '2026-12-23' });
+    assert.equal(snapshot.cases.find(item => item.title === '意外理賠').caseNumber, 'CLM-001');
+
+    snapshot = await store.createCase({ customer: '林太太', title: '無編號案件', caseNumber: '', next: '聯絡', due: '2026-12-23' });
+    assert.equal(snapshot.cases.find(item => item.title === '無編號案件').caseNumber, '');
+    assert.equal(snapshot.suggestedCaseNumber, '20261222-002');
+
+    await rejectsCode(store.createCase({ customer: '李小姐', title: '重複編號', caseNumber: 'CLM-001', next: '跟進', due: '2026-12-24' }), 'case-number-exists');
+    await rejectsCode(store.createCase({ customer: '李小姐', title: '長編號', caseNumber: 'x'.repeat(61), next: '跟進', due: '2026-12-24' }), 'case-number-too-long');
+
+    fs.writeFileSync(path.join(dir, '案件', '舊案.md'), '---\ntitle: 舊案\n案件編號: "OLD-9"\n客戶: 陳小姐\n狀態: 洽談中\n下一步: 跟進\ndue: 2026-12-24\n---\n');
+    snapshot = store.snapshot();
+    assert.equal(snapshot.cases.find(item => item.title === '舊案').caseNumber, 'OLD-9');
+    assert.equal(snapshot.suggestedCaseNumber, '20261222-002');
+
+    snapshot = await store.createCase({ customer: '李小姐', title: '第三案', next: '跟進', due: '2026-12-24' });
+    assert.equal(snapshot.cases.find(item => item.title === '第三案').caseNumber, '20261222-002');
+  } finally { clean(dir); }
+});

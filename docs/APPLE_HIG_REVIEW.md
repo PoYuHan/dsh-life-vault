@@ -193,7 +193,7 @@
 
 ### 5.4 最終定向複查（R3；2026-12-26 00:23 版）與交付判定
 
-`hig-reauditor` 最後一次 targeted 複查（`client.js` 3746 行，含改名與最後 Minor；`npm test` 當時 vault 30/30＋client 7/7，交付後 vault 31/31）：
+`hig-reauditor` 最後一次 targeted 複查（`client.js` 3746 行，含改名與最後 Minor；`npm test` 當時 vault 30/30＋client 7/7，交付後 vault 32/32）：
 
 - **原 3 個 FAIL（C5／T11／A2）與 B1 維持閉合；B2 前次已解；0 Blocker；無新 FAIL。**
 - 最後修正均核對：compact 事件框已移除（`border: 0`）；coarse 碰撞 30 分鐘與 44px 一致；`.lv-setup-mark` 改 accent-text＋foreground（5.79／9.63）；每週 fieldset `tabIndex:-1`；success toast unmount 焦點 fallback；`dialogFocusReturn` 保留；改名後 client id／NS／PANEL_ID／API、index ROUTE、package、patch、tests 全部一致（HIG CSS/JS 未改動）。
@@ -253,8 +253,9 @@
 7. **分類改名自動儲存（第五輪回饋）**：移除兩個 44px 按鈕；表單只剩 16px 輸入框 + sr-only label；blur 自動儲存、Enter 儲存、Esc 取消；錯誤仍 `role=alert`＋`aria-invalid`／`aria-describedby`＋聚焦；`aria-busy` 標示儲存中；不新增 raw color。
 8. **客戶分類 A–D（第五輪回饋）**：客戶卡片 pill 沿用 `.lv-status` 24px 高度與 caption 字級，新增 `lv-tier--a/b/c/d` 使用既有 semantic token（A success、B accent、C warning、D fill/text-2）；D 的 `text-2` on `fill` 已加入 ≥4.5 對比測試；編輯欄改原生 `select`（44px、A–D 完整標籤），不新增自訂元件；`title` 與 `aria-label` 帶完整分類說明。
 9. **分類改名長按 0.5 秒＋整圈外框環（第六輪回饋，後續調整）**：Apple HIG Context menus 只描述 touch and hold，未規定秒數；UIKit `UILongPressGestureRecognizer.minimumPressDuration` 預設 0.5 秒。初版 1 秒＋底部條；回饋後改 0.5 秒（`CATEGORY_HOLD_MS = 500`），並用 SVG `rect`（`pathLength=100`、`stroke-dasharray:100`、`stroke-dashoffset:100→0`、`.5s linear`）沿整個按鈕外框（inset -3px、`--lv-accent` 2px）跑一圈取代底部條；`stroke` 屬非文字圖形，與 accent 沿用既有 token。按住 0.5 秒才進編輯；pointerdown 起 timer，pointerup／leave／cancel／移動 >10px 取消；`.is-pressing` 顯示鉛筆與環；快速點擊不觸發；鍵盤 Enter／Space 與 AT click（`detail === 0`）立即進入作無障礙替代；`touch-action: manipulation`、`user-select:none`、`-webkit-touch-callout:none`；工具提示說明按住 0.5 秒。
+10. **案件編號與 Obsidian 對接（第七輪）**：新增可選 frontmatter `案件編號` 與 snapshot `suggestedCaseNumber`；Host 未帶欄位時自動 `YYYYMMDD-NNN`（60 字上限、唯一性檢查），明確空字串則不編號；表單用 16px 輸入 + `lv-field-hint`（非控制項、text-2）預設帶建議值；卡片副標下 `#案件編號` caption、tabular-nums（12px text-2 on surface 對比 5.56）；dialog 基本資料列顯示；搜尋與 aria 納入；無新增控件尺寸／raw color。Obsidian 端（正式＋demo）範本、Base、使用說明對齊 Apple HIG Plugin：`範本/案件範本.md`、`客戶範本.md`、新增 `代辦事項範本.md`、`案件總覽.base`／`客戶案件.base` 加 `案件編號` 欄；既有客戶非 A–D `狀態`→`C`（3 筆）、`分類: 例行`→`每日例行`（5 筆），原檔備份於 `.tmp/vault-backup-20261226/`。
 
-測試：vault **31/31**（新增 task category 與改名／合併／未分類／驗證）、client **7/7**（新增 tag、inline 改名、history 等寬與 grid、header 與 combobox static 斷言）。視覺／VoiceOver 仍未實測；請重新整理 DSH 頁面確認。
+測試：vault **32/32**（新增 task category、改名／合併／驗證、案件編號自動／選填／唯一／讀取）、client **7/7**（新增 tag、inline 改名、history 等寬與 grid、header、combobox、tier、hold、case number static 斷言）。視覺／VoiceOver 仍未實測；請重新整理 DSH 頁面確認。
 
 
 ## 6. 色彩與對比推導（DSH 0.3.0-rc.4 token 參考值）
@@ -281,7 +282,7 @@
 ### 已執行
 
 - `node --check`：`plugin/index.js`、`plugin/client.js`、`plugin/lib/vault.js` 通過（`npm test` 內建）。
-- `node test/vault.test.mjs`：31/31 pass（R3 時 30/30；交付後新增 task category 與分類改名／合併／驗證 1 項）；含 editing all-day routine 保留 `allDay`／`endRecur`。
+- `node test/vault.test.mjs`：32/32 pass（R3 時 30/30；交付後新增 task category 與分類改名／合併／驗證 1 項、案件編號 1 項）；含 editing all-day routine 保留 `allDay`／`endRecur`。
 - `node test/client.test.mjs`：7/7 pass；註冊、locale key parity、無 literal color、HIG token 守則、tabs／dialog／inert／dirty-close、routine 欄位、錯誤持久化、light/dark WCAG 對比。
 - 靜態 token 檢查：所有 `var(--*)` 在 DSH theme CSS 或本檔有定義（missing = 0）。
 - 靜態 class 對照：CSS class 與 markup class 互相覆蓋（動態 class 例外已人工確認）。

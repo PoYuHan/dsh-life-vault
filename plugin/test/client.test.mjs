@@ -112,6 +112,8 @@ test('HIG tokens keep text readable, touch targets 44px and typography on a ramp
   assert.match(css, /\.lv-category-rename \{/);
   assert.match(css, /\.lv-category-trigger \{[^}]*min-height: var\(--lv-touch\)/);
   assert.match(css, /\.lv-category-pencil \{[^}]*opacity: 0/);
+  assert.match(css, /\.lv-case-number \{[^}]*font-variant-numeric: tabular-nums/);
+  assert.match(css, /\.lv-field-hint \{[^}]*color: var\(--lv-text-2\)/);
   assert.match(css, /\.lv-hold-ring \{[^}]*position: absolute/);
   assert.match(css, /\.lv-hold-ring rect \{[^}]*stroke-dasharray: 100/);
   assert.match(css, /\.lv-category-trigger\.is-pressing \.lv-hold-ring rect \{[^}]*animation: lv-hold-ring \.5s linear/);
@@ -201,7 +203,17 @@ test('navigation, dialogs and forms implement HIG interaction and accessibility'
   assert.match(source, /className: 'lv-case-name', title: heading\.name/);
   assert.match(source, /heading\.subtitle \? h\('span', \{ className: 'lv-case-sub', title: heading\.subtitle \}/);
   assert.match(source, /legacyType \+ '（' \+ legacyCategory \+ '）'/);
-  assert.match(source, /searchMatches\(query, \[item\.title, item\.customer, item\.type, item\.category\]\)/);
+  assert.match(source, /searchMatches\(query, \[item\.title, item\.customer, item\.type, item\.category, item\.caseNumber\]\)/);
+  assert.match(source, /suggestedCaseNumber: snapshot\.suggestedCaseNumber/);
+  assert.match(source, /const initialCaseNumber = suggestedCaseNumber \|\| '';/);
+  assert.match(source, /caseNumber: cleanCaseNumber/);
+  assert.match(source, /setErrorField\('caseNumber'\)/);
+  assert.match(source, /'aria-invalid': invalid\('caseNumber'\)/);
+  assert.match(source, /cases\.caseNumberLabel/);
+  assert.match(source, /cases\.caseNumberHint/);
+  assert.match(source, /dialog\.caseNumber/);
+  assert.match(source, /className: 'lv-case-number'/);
+  assert.match(source, /if \(item\.caseNumber\) detailEntries\.push/);
   assert.doesNotMatch(source, /title\.name/);
   assert.match(source, /function CustomerCombobox\(/);
   assert.match(source, /role: 'combobox'/);
