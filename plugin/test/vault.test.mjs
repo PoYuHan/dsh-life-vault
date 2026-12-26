@@ -1310,7 +1310,6 @@ test('customer tags live in 標籤 frontmatter, accept the Chinese alias and sur
 
     const wang = snapshot.customers.find(item => item.name === '王先生');
     assert.equal(wang.tag, '');
-    assert.deepEqual(wang.visits, []);
     snapshot = await store.updateCustomer({ id: wang.id, phone: wang.phone });
     assert.equal(snapshot.customers.find(item => item.name === '王先生').tag, '');
 
@@ -1326,11 +1325,13 @@ test('customer visits are prepended to 拜訪紀錄 and parsed into the snapshot
   const dir = makeCopy();
   try {
     const store = makeStore(dir);
+    const wangFile = path.join(dir, '客戶', '王先生.md');
+    // Isolate from the demo dummy visits: clear 王先生's visit section first.
+    fs.writeFileSync(wangFile, fs.readFileSync(wangFile, 'utf8').replace(/(## 拜訪紀錄\n)[\s\S]*?(?=## 關聯案件)/, '$1\n'), 'utf8');
     const before = store.snapshot();
     const wangBefore = before.customers.find(item => item.name === '王先生');
     assert.deepEqual(wangBefore.visits, []);
     const caseHistoryBefore = before.cases.find(item => item.id === '理賠-王先生-意外骨折').history;
-    const wangFile = path.join(dir, '客戶', '王先生.md');
     // Simulate a legacy note without the section (demo notes ship an empty 拜訪紀錄 section).
     const legacy = fs.readFileSync(wangFile, 'utf8').replace(/\n## 拜訪紀錄\s*\n(?=## 關聯案件)/, '\n');
     fs.writeFileSync(wangFile, legacy, 'utf8');
@@ -1410,6 +1411,8 @@ test('addCustomerVisit validates customer, date, title and note without touching
   try {
     const store = makeStore(dir);
     const file = path.join(dir, '客戶', '王先生.md');
+    // Isolate from the demo dummy visits: clear 王先生's visit section first.
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/(## 拜訪紀錄\n)[\s\S]*?(?=## 關聯案件)/, '$1\n'), 'utf8');
     const before = fs.readFileSync(file, 'utf8');
     await rejectsCode(store.addCustomerVisit({ id: '不存在', date: '2026-12-26', title: '拜訪' }), 'customer-not-found');
     await rejectsCode(store.addCustomerVisit({ date: '2026-12-26', title: '拜訪' }), 'customer-not-found');

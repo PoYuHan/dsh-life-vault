@@ -455,10 +455,11 @@ test('customer card opens a read-only view with edit and add-visit actions; visi
   assert.match(source, /Object\.assign\(\{ action: 'addCustomerVisit' \}, payload\)/);
   assert.match(source, /setNotice\(\{ kind: 'success', text: t\('notice\.visitAdded'\), nonce: Date\.now\(\) \}\)/);
 
-  assert.match(source, /const viewActions = h\('div', \{ className: 'lv-customer-actions' \},/);
-  assert.match(source, /h\(Icon, \{ name: 'pencil', size: 16 \}\), t\('customers\.editAction'\)/);
-  assert.match(source, /h\(Icon, \{ name: 'plus', size: 16 \}\), t\('customers\.addVisit'\)/);
-  assert.match(source, /function openEdit\(\) \{\s*resetForm\(\);\s*setMode\('edit'\);/);
+  assert.match(source, /const viewActions = h\('div', \{ className: 'lv-customer-actions' \},\s*h\('button', \{ type: 'button', className: 'lv-btn-primary', onClick: openVisit \},\s*h\(Icon, \{ name: 'plus', size: 16 \}\), t\('customers\.addVisit'\)\)\);/);
+  assert.doesNotMatch(source, /function openEdit\(\)/);
+  assert.doesNotMatch(source, /customers\.editAction/);
+  assert.doesNotMatch(source, /onClick: openEdit/);
+  assert.match(source, /else if \(menu\.kind === 'customer'\) \{ setCustomerStartEdit\(true\); setOpenCustomerId\(menu\.item\.id\); \}/);
   assert.match(source, /function openVisit\(\) \{\s*resetVisit\(\);\s*setMode\('visit'\);/);
   assert.match(source, /function cancelEdit\(\) \{\s*guard\.request\(\(\) => \{\s*if \(editing\) \{ resetForm\(\); setMode\('view'\); \} else onClose\(\);/);
   assert.match(source, /function cancelVisit\(\) \{\s*guard\.request\(\(\) => \{ resetVisit\(\); setMode\('view'\); \}\);/);

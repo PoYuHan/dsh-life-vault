@@ -122,6 +122,10 @@
 - **資料遷移**：demo 與正式 Vault 範本、案件、客戶補上 `標籤: ""`；客戶補上 `## 拜訪紀錄`；`案件總覽.base` 加 `note.標籤`、`客戶案件.base` 加 `標籤` 欄；`00_使用說明.md` 加標籤、客戶視窗、拜訪紀錄與水平看板說明。備份：`.tmp/vault-backup-20261226-tags-visits/`。
 - **測試**：vault **47/47**（+5：案件標籤、客戶標籤、拜訪紀錄新增／前置／解析、新客戶空段、拜訪驗證）；client **11/11**（新增標籤 combobox 與客戶唯讀詳情／拜訪紀錄 static test；清單／看板 test 重寫）。locale keys 385，全部使用、無 missing／unused；CSS braces 0、無 literal color。
 - 已知未完成：實拍／VoiceOver 仍受 relay offline／DSH 未登入限制；拜訪紀錄目前只支援新增；`標籤` 為單一文字。
+### 第十三輪：客戶唯讀頁移除「修改」按鈕；加入 Dummy 拜訪紀錄（2026-12-26）
+- **移除修改按鈕**：`CustomerDialog` 的 `view` 模式 `viewActions` 只保留「新增拜訪紀錄」primary 按鈕；刪除 `openEdit` 與 locale `customers.editAction`；`customers.viewHint` 改為提示長按客戶卡片／清單列選「修改」。`edit` 模式只能由長按選單（Workbench `customerStartEdit = true`）或新增客戶進入；`cancelEdit` 仍返回 `view`。
+- **Dummy 拜訪紀錄**：正式 Vault 4 位客戶（林太太、王先生、陳小姐、張先生）各加入 3 筆範例拜訪（日期 2026-11-28～2026-12-24）；demo 6 位（另含李小姐、郭先生）各 3 筆（日期 2026-11-26～2026-12-24）。內容依各自案件／保單狀態撰寫（理賠追蹤、病房探視、保單健檢、需求訪談、試算等），僅填入目前空白的 `## 拜訪紀錄`，不覆蓋既有紀錄；可用 Obsidian 直接刪改或日後替換為真實內容。備份：`.tmp/vault-backup-20261226-dummy-visits/vault`。
+- **文件／測試**：README、plugin README、使用說明、HIG 審查 item 15 更新為「唯讀頁只有新增拜訪紀錄按鈕，修改用長按選單」；client static test 更新（11/11）；locale 384 keys；vault 47/47 不變；正式 Vault 指南已同步。
 - 獨立重審：基線 60.2%（2 Blocker）→ R1 83.3%（殘留對比 Blocker）→ R2 定向 89.7% → **R3 最終 90.1%**（101 PASS／25 PARTIAL／0 FAIL／12 N/A；0 Blocker；D8 PASS；依 skill 門檻屬「符合 Apple HIG（程式／靜態規格層面）」）。補 D3 逐畫面規格＋D4 尺寸矩陣後估計 90.5–90.9%（未再獨立計分）。R2 後再補 compact 事件邊框、coarse 30 分鐘碰撞、fine 21 分鐘、setup mark 對比、fieldset focus、toast 關閉焦點 fallback。
 - logic-reviewer 另抓到 RoutineDialog `repeatCount` 空白被驗成 <1（會讓所有未填次數的既有例行無法儲存）、Routine 搜尋結果誤 aria-hidden、串接 modal 焦點與 dirty-close 漏網；均已修正並補回歸守則。
 - 安裝：2026-12-26 07:05 `plugin_manager install_bundle target=/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin` → `application: applied`；`list_plugins` row `include:dsh-life-vault-apple-hig` 為 enabled／active；`list_bundles` installed／enabled；profile package.json 與 node_modules link 已核對；與 `@local/dsh-life-vault`、`@local/dsh-life-vault-material-design` 並存（詳見 `APPLE_HIG_REVIEW.md` §9）。
