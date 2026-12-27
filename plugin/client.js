@@ -421,7 +421,7 @@ window.__ModuleLoader__.load({
 .lv-tag-chips { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--lv-space-1); min-width: 0; }
 .lv-visit-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--lv-space-2) var(--lv-space-3); margin-bottom: var(--lv-space-3); }
 .lv-visit-head .lv-mini-title { margin: 0; }
-.lv-visit-add { flex: none; }
+.lv-visit-add { flex: none; box-sizing: border-box; height: var(--lv-history-line); min-height: 0; padding: 0 var(--lv-space-2); border-radius: 999px; line-height: 1; }
 .lv-visit-section { min-width: 0; }
 .lv-visit-body { display: flex; flex-direction: column; gap: 2px; margin-top: var(--lv-space-1); }
 .lv-visit-line { margin: 0; color: var(--lv-text-2); font-size: var(--lv-font-callout); line-height: var(--lv-leading-callout); overflow-wrap: anywhere; }
@@ -5959,7 +5959,7 @@ select.lv-input { appearance: auto; }
           h('h3', { className: 'lv-mini-title', id: 'lv-customer-visits-title' }, h(Icon, { name: 'clock', size: 14 }), t('customers.visitsTitle'),
             h('span', { className: 'lv-count-badge' }, visits.length)),
           h('button', { type: 'button', className: 'lv-btn-primary lv-visit-add', onClick: openVisit },
-            h(Icon, { name: 'plus', size: 16 }), t('customers.addVisit'))),
+            h(Icon, { name: 'plus', size: 14 }), t('customers.addVisit'))),
         visitActionError ? h('p', { className: 'lv-form-error', id: visitActionErrorId, role: 'alert' }, visitActionError) : null,
         visits.length
           ? h('ol', { className: 'lv-history-list' }, visits.map((visit, index) => {

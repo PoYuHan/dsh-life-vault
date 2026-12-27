@@ -573,7 +573,7 @@ test('customer view hides phone/email, puts add-visit in the visits header, and 
   assert.doesNotMatch(visitsSrc, /lv-history-bullets/);
   assert.doesNotMatch(visitsSrc, /lv-visit-date|lv-visit-title|lv-visit-record|lv-visit-list/);
   assert.match(source, /h\('div', \{ className: 'lv-visit-head' \},\s*h\('h3', \{ className: 'lv-mini-title', id: 'lv-customer-visits-title' \}, h\(Icon, \{ name: 'clock', size: 14 \}\), t\('customers\.visitsTitle'\)/);
-  assert.match(source, /h\('button', \{ type: 'button', className: 'lv-btn-primary lv-visit-add', onClick: openVisit \},\s*h\(Icon, \{ name: 'plus', size: 16 \}\), t\('customers\.addVisit'\)\)\)/);
+  assert.match(source, /h\('button', \{ type: 'button', className: 'lv-btn-primary lv-visit-add', onClick: openVisit \},\s*h\(Icon, \{ name: 'plus', size: 14 \}\), t\('customers\.addVisit'\)\)\)/);
   assert.match(source, /t\('customers\.visitsEmpty'\)/);
   assert.match(source, /else \{\s*body = h\('div', \{ className: 'lv-dialog-body' \},\s*guard\.confirming \? h\(DiscardConfirm, \{ t, guard \}\) : null,\s*info,\s*visitsNode,\s*linked,\s*sourceNote\);/);
   assert.match(source, /if \(mode === 'edit'\) \{\s*body = h\('div', \{ className: 'lv-dialog-body' \},\s*guard\.confirming \? h\(DiscardConfirm, \{ t, guard \}\) : null,\s*form,\s*sourceNote\);/);
@@ -587,7 +587,7 @@ test('customer view hides phone/email, puts add-visit in the visits header, and 
 
   assert.match(source, /\.lv-visit-head \{[^}]*display: flex; align-items: center; justify-content: space-between/);
   assert.match(source, /\.lv-visit-head \.lv-mini-title \{ margin: 0; \}/);
-  assert.match(source, /\.lv-visit-add \{ flex: none; \}/);
+  assert.match(source, /\.lv-visit-add \{ flex: none; box-sizing: border-box; height: var\(--lv-history-line\); min-height: 0; padding: 0 var\(--lv-space-2\); border-radius: 999px; line-height: 1; \}/);
   assert.match(source, /\.lv-visit-section \{ min-width: 0; \}/);
   assert.match(source, /\.lv-visit-body \{[^}]*display: flex; flex-direction: column/);
   assert.match(source, /\.lv-visit-line \{[^}]*color: var\(--lv-text-2\)/);

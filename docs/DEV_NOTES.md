@@ -47,6 +47,7 @@
 - 第二十七輪月格近正方形與代辦 chip：client 23/23 不變（改寫月曆測試）；vault 59/59 不變；locale 462。
 - 第二十八輪移除逾期狀態：client 24/24（新增 overdue 移除守則）；vault 59/59 不變；locale 456。
 - 第二十九輪月曆去 today 色與案件即將到來：client 25/25（新增 soon badge test）；vault 59/59 不變；locale 456。
+- 第三十輪客戶拜訪新增按鈕縮小：client 25/25（改寫 visit header 守則）；vault 59/59 不變；locale 456。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
@@ -250,6 +251,12 @@
 - **資料驗證**：正式 Vault today 2026-12-27；未結案未完成且 due 12-28 的「鍾心滿福50萬」diffDays=1 → 顯示即將到來；12-21、12-18 已過期案件 diffDays 負 → 無 badge；今天行程（visit/self）tone 由 today 改 upcoming。
 - **測試／文件**：新增 client test「cases due tomorrow show an amber coming-up badge one day before, without today card colors」：`caseComingSoon` 8 組邊界（明天／今天／後天／過去／已結案 closed/status／completed／空 due）、卡片與清單 badge 與 aria、amber token、無 `.lv-case.is-today`／`.lv-event.is-today`／`.lv-legend-icon`、圖例 1 項、月曆 cell 無 today tone/clock、locale `case.soonStatus` 與無 `legend.today`；更新 overdue test 的 `calendarEntryTone` 行為（done 只有 completed case，其餘 upcoming）與圖例 1 項。client **25/25**、vault **59/59**；CSS braces 0、無 literal color、`git diff --check`。文件：README、plugin README、使用說明、HIG 審查（item 31、驗證限制）、本筆記；正式 Vault 僅同步指南（備份 `.tmp/vault-backup-20261227-soon-badge/vault`），不改資料。
 - 尚未在已登入 UI 實拍 badge 實際排版／VoiceOver／200% 縮放、月曆今天事件與「即將到來」在 12/28 後續日期的切換；以 static 測試與資料推導驗證。
+
+### 第三十輪：客戶詳情「新增拜訪紀錄」按鈕縮小至標題高度（2026-12-27）
+- **需求**：客戶卡片內的「新增拜訪紀錄」按鈕高度縮小到接近「拜訪紀錄」標題與旁邊文字；原本按鈕變大造成與上方備註框之間排版不佳。
+- **實作**：`.lv-visit-add` 維持 `flex: none`，加入 `box-sizing: border-box; height: var(--lv-history-line); min-height: 0; padding: 0 var(--lv-space-2); border-radius: 999px; line-height: 1;`，與歷史操作列的小按鈕同高（約 23px）；plus icon 由 16 改 14，與標題 icon 一致。按鈕仍保留 `.lv-btn-primary` 的 primary 填色與 focus／active／disabled 樣式。
+- **測試**：更新 client visit header 守則（plus size 14、`.lv-visit-add` 高度／padding 規則）；client **25/25**、vault **59/59** 通過。
+- 尚未在已登入 UI 實拍按鈕與上方備註框的實際間距；以 static CSS 與測試驗證。
 
 ## 交付後調整（2026-12-26，安裝後）
 - **今日代辦分類標籤**：`tasksForDate` 的 routine task（含 override）加入 `category: master.category`；行事曆右側 `TodoPanel` 的 `.lv-task-tag` 改讀 `task.category || t('todos.uncategorized')`，不再硬編碼「例行」，因此顯示「每日例行」等實際 `分類`；移除未用 locale key `todo.routine`。
