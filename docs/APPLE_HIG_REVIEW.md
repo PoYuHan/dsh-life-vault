@@ -1,7 +1,7 @@
-# Apple HIG 評審與 Refit 報告：壽險工作台-apple-hig
+# Apple HIG 評審與 Refit 報告：壽險工作台
 
 - **日期**：2026-12-25–26（Asia/Taipei）
-- **對象**：`@local/dsh-life-vault-apple-hig` 0.7.0（顯示名稱 **壽險工作台-apple-hig**／`Life vault Apple HIG`）的 DSH Web 外掛（`plugin/client.js`、`plugin/test/`、README 與 DEV_NOTES）
+- **對象**：`@local/dsh-life-vault-apple-hig` 0.7.0（顯示名稱 **壽險工作台**／`Life vault`）的 DSH Web 外掛（`plugin/client.js`、`plugin/test/`、README 與 DEV_NOTES）
 - **分支／工作區**：`dsh-life-vault-apple-hig`，isolated worktree `/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig`；live checkout `/mnt/hdd/dsh-plugin/dsh-life-vault` 的 `main` 未被改動。本版本以獨立 bundle（獨立 package／route／panel／locale namespace／設定檔）安裝在 DSH web profile，與既有 `@local/dsh-life-vault` 並存；安裝結果與證據見第 9 節。
 - **後續狀態（2026-12-27）**：`dsh-life-vault-apple-hig` 分支已合併回 `main` 並連同 worktree 移除；DSH web profile 現在直接 link main checkout 的 `plugin/`（bundle 名稱仍為 `@local/dsh-life-vault-apple-hig`）。以下第 3、4 行與第 9 節保留為當時的審查與安裝歷史紀錄。
 - **評審方法**：Apple HIG skill（`apple-hig`）的 Plugin Refit 三步驟（基線評審 → 修正 → 重審），採 Agent Teams：`hig-auditor` 做基線、`hig-reauditor` 做獨立重審、`logic-reviewer` 做程式碼邏輯審查、`dsh-runtime` 調查實際 DSH 載入環境。
@@ -402,7 +402,7 @@
 
 ## 8. 重測步驟（有登入的 DSH UI 時）
 
-1. **實際載入**：登入後開啟 `http://127.0.0.1:3080`，確認 sidebar 同時有既有「壽險工作台」與新「壽險工作台-apple-hig」；開後者 → 主面板 `.lv-page`（panel key `life-vault-apple-hig`）＋ console 無 slot／React 錯誤；Network 只呼叫 `/api/life-vault-apple-hig`。確認既有「壽險工作台」仍運作。
+1. **實際載入**：登入後開啟 `http://127.0.0.1:3080`，確認 sidebar 同時有既有「壽險工作台」與新「壽險工作台」；開後者 → 主面板 `.lv-page`（panel key `life-vault-apple-hig`）＋ console 無 slot／React 錯誤；Network 只呼叫 `/api/life-vault-apple-hig`。確認既有「壽險工作台」仍運作。
 2. **視覺**：light／dark 各截圖；量測文字、控制項邊界、tinted chip 的 computed color／對比；確認無裝飾漸層、無內容層玻璃、無 FAB。
 3. **寬度**：375、768、1280 與 200% browser zoom；確認月曆無水平捲動、tabs 可捲動、sheet 不裁切、safe area 不遮擋。
 4. **鍵盤**：Tab 到 tabs → 左右／Home/End → 進月曆 → 方向鍵換日 → Enter 開日 → 新增案件 → dirty 關閉確認 → Esc 關閉 → 焦點回觸發元素；搜尋 Esc 清除不關 sheet。
@@ -421,7 +421,7 @@
 | --- | --- | --- |
 | package | `@local/dsh-life-vault` | `@local/dsh-life-vault-apple-hig` |
 | row id | `dsh-life-vault` | `dsh-life-vault-apple-hig` |
-| 顯示名稱 | 壽險工作台／Life vault | 壽險工作台-apple-hig／Life vault Apple HIG |
+| 顯示名稱 | 壽險工作台／Life vault | 壽險工作台／Life vault |
 | Client factory id | `@local/dsh-life-vault` | `@local/dsh-life-vault-apple-hig` |
 | API route | `/api/life-vault` | `/api/life-vault-apple-hig` |
 | panel／sidebar key | `life-vault` | `life-vault-apple-hig` |

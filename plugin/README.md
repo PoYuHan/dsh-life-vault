@@ -1,13 +1,14 @@
-# 壽險工作台-apple-hig · @local/dsh-life-vault-apple-hig
+# 壽險工作台 · @local/dsh-life-vault-apple-hig
 
-DSH 本地 Client + Host 外掛。左側入口 **壽險工作台-apple-hig** 開啟 `main` 面板，讀寫本機 Obsidian 壽險 Vault；預設路徑 `/mnt/hdd/壽險行事曆Vault`，找不到時使用同層 `demo-vault/`。版本 **0.7.0（Apple HIG UI refit）**。`demo-vault/` 內皆為假資料。
+DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main` 面板，讀寫本機 Obsidian 壽險 Vault；預設路徑 `/mnt/hdd/壽險行事曆Vault`，找不到時使用同層 `demo-vault/`。版本 **0.7.0（Apple HIG UI refit）**。`demo-vault/` 內皆為假資料。
 
 > 介面依 Apple Human Interface Guidelines 的 Web/DSH 替代原則重構：系統字體堆疊、語意色彩、text style 字級、44px 觸控目標、sheet 模態、鍵盤與螢幕閱讀器語意、Reduce Motion／Reduce Transparency／Increase Contrast。此為 Web 外掛近似實作，不是 Apple 原生 App，也不宣稱官方相容。完整審查見 [`../docs/APPLE_HIG_REVIEW.md`](../docs/APPLE_HIG_REVIEW.md)。
 
 ## 安裝與實例隔離
 
-- 本版本 bundle 為 **`@local/dsh-life-vault-apple-hig`**，Plugin Manager／側欄顯示名稱 **「壽險工作台-apple-hig」**（英文 `Life vault Apple HIG`）。**安裝狀態**：2026-12-27 已改由 main checkout（`/mnt/hdd/dsh-plugin/dsh-life-vault/plugin`）重新 link 並啟用（`application: applied`；`list_plugins` row `include:dsh-life-vault-apple-hig` active；`list_bundles` source 指向 main checkout）；原本的 apple-hig worktree／分支與舊 `@local/dsh-life-vault` 別名已移除，與 `@local/dsh-life-vault-material-design` 並存。實際登入畫面渲染仍待驗證。
+- 本版本 bundle 為 **`@local/dsh-life-vault-apple-hig`**，Plugin Manager／側欄顯示名稱 **「壽險工作台」**（英文 `Life vault`）。**安裝狀態**：2026-12-27 已改由 main checkout（`/mnt/hdd/dsh-plugin/dsh-life-vault/plugin`）重新 link 並啟用（`application: applied`；`list_plugins` row `include:dsh-life-vault-apple-hig` active；`list_bundles` source 指向 main checkout）；原本的 apple-hig worktree／分支與舊 `@local/dsh-life-vault` 別名已移除，與 `@local/dsh-life-vault-material-design` 並存。實際登入畫面渲染仍待驗證。
 - **跨平台資料夾選擇（第三十三輪）**：首次設定「瀏覽資料夾」由 Host `pickFolderDialog()` 依 `process.platform` 執行：Windows `powershell.exe` + `System.Windows.Forms.FolderBrowserDialog`（保留原行為）、macOS `/usr/bin/osascript` 的 `choose folder`（取消回空路徑，不會當成失敗）、Linux 依次嘗試 `zenity --file-selection --directory`／`kdialog --getexistingdirectory`／`yad --file --directory`；全部不可用或失敗時回 `picker-unavailable`／`picker-failed`，UI 仍可手動輸入完整路徑。`expandHomePath()` 支援 `~` 與 `~/...`，路徑選擇字串已改為同時顯示 macOS／Windows 範例。
+- **Vault AGENTS.md（第三十四輪）**：首次 `setupVault` 建立 Vault 後、以及啟動時已有設定的 Vault，若資料夾內沒有 `AGENTS.md`，會從 [`lib/agents-template.md`](lib/agents-template.md) 寫入一份（`ensureVaultAgents()`；已存在不覆蓋）。內容說明「壽險工作台」是此 Vault 的介面、自然語言（例如把陳先生加入客戶並在 115/12/28 新增保單健檢行程）要對應到 `客戶/`、`案件/`、`行程/`、`例行/` 的 Markdown；含民國年換算（+1911）、案件 `events`、`lv-event`、`lv-record` 拜訪、個人行程與重複代辦格式。DSH 會把 workspace 根目錄的 `AGENTS.md` 當成 workspace instructions 載入。
 - 外掛 manifest 的 `dsh.client.inject` 除既有 `layout`／`sidebar`／`conversation`／`locale`，再加 `@deepseek-ai/dsh-client-ui-chat`；client `inject` 為 `['slots', 'locale', 'layout']`（使用 `ctx.layout.selectPanel(null)` 回到完整對話）。
 - 獨立識別：Client factory `@local/dsh-life-vault-apple-hig`、route **`/api/life-vault-apple-hig`**、panel／sidebar key `life-vault-apple-hig`、locale namespace `lifeVaultAppleHig`。
 - 設定檔改為 `$DSH_HOME/life-vault-apple-hig.json`（可用 `DSH_LIFE_VAULT_APPLE_HIG_CONFIG` 覆寫）；未設定時唯讀 fallback 讀舊 `life-vault.json`、再 fallback 正式 Vault／`demo-vault/`。環境變數優先序：row `vaultPath` → `DSH_LIFE_VAULT_APPLE_HIG_PATH` → `DSH_LIFE_VAULT_PATH`。

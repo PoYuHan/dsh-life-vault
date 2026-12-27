@@ -1,0 +1,46 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ensureVaultAgents } from '../lib/vault-agents.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const template = fs.readFileSync(path.join(here, '..', 'lib', 'agents-template.md'), 'utf8');
+const index = fs.readFileSync(path.join(here, '..', 'index.js'), 'utf8');
+const pkg = JSON.parse(fs.readFileSync(path.join(here, '..', 'package.json'), 'utf8'));
+
+test('ensureVaultAgents writes AGENTS.md once and never overwrites an existing one', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-life-vault-agents-'));
+  try {
+    assert.equal(ensureVaultAgents(dir), true);
+    const file = path.join(dir, 'AGENTS.md');
+    assert.equal(fs.readFileSync(file, 'utf8'), template);
+    fs.writeFileSync(file, '# custom\n', 'utf8');
+    assert.equal(ensureVaultAgents(dir), false);
+    assert.equal(fs.readFileSync(file, 'utf8'), '# custom\n');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('vault AGENTS template explains the insurance workflow and note formats', () => {
+  assert.match(template, /壽險工作台/);
+  assert.match(template, /115\/12\/28[\s\S]*2026-12-28/);
+  assert.match(template, /客戶\/<姓名>\.md/);
+  assert.match(template, /案件\/<名稱>\.md/);
+  assert.match(template, /行程\/YYYY-MM-DD <標題>\.md/);
+  assert.match(template, /lv-event:/);
+  assert.match(template, /lv-record:visit-/);
+  assert.match(template, /binding: "self"/);
+  assert.match(template, /repeatMode/);
+  assert.match(template, /重新整理/);
+});
+
+test('plugin host wires AGENTS.md creation into first-run setup and startup', () => {
+  assert.match(index, /import \{ ensureVaultAgents \} from '\.\/lib\/vault-agents\.js';/);
+  assert.match(index, /if \(store\) ensureVaultAgents\(path\.resolve\(vaultPath\)\);/);
+  assert.match(index, /seedVaultTemplates\(initialized\);\s*ensureVaultAgents\(initialized\);/);
+  assert.ok(pkg.files.includes('lib/*.md'));
+});

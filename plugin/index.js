@@ -12,6 +12,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createVaultStore, VaultError, initializeVault } from './lib/vault.js';
+import { ensureVaultAgents } from './lib/vault-agents.js';
 
 const ROUTE = '/api/life-vault-apple-hig';
 const DEMO_VAULT = fileURLToPath(new URL('../demo-vault', import.meta.url));
@@ -192,6 +193,7 @@ export function apply(ctx, config) {
   }
   if (!vaultPath && isDirectory(REAL_VAULT)) vaultPath = REAL_VAULT;
   let store = vaultPath ? createVaultStore({ root: path.resolve(vaultPath) }) : null;
+  if (store) ensureVaultAgents(path.resolve(vaultPath));
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
@@ -256,6 +258,7 @@ export function apply(ctx, config) {
             const resolved = path.isAbsolute(requested) ? path.resolve(requested) : path.resolve(os.homedir(), requested);
             const initialized = initializeVault(resolved);
             seedVaultTemplates(initialized);
+            ensureVaultAgents(initialized);
             saveVaultPath(initialized);
             vaultPath = initialized;
             store = createVaultStore({ root: initialized });

@@ -77,7 +77,7 @@ test('client bundle registers the main panel and sidebar entry with both locales
   assert.ok(sidebar);
   assert.equal(sidebar.options.id, 'life-vault-apple-hig');
   assert.equal(sidebar.options.locale, 'lifeVaultAppleHig');
-  assert.equal(sidebar.options.label(), '壽險工作台-apple-hig');
+  assert.equal(sidebar.options.label(), '壽險工作台');
   assert.equal(sidebar.options.order, 11);
   assert.equal(typeof sidebar.component, 'function');
 });

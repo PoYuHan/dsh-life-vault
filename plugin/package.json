@@ -14,6 +14,7 @@
     "index.js",
     "client.js",
     "lib/*.js",
+    "lib/*.md",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
@@ -23,7 +24,7 @@
     "dsh": "^0.3.0-rc.4"
   },
   "scripts": {
-    "test": "node --check index.js && node --check client.js && node --check lib/vault.js && node test/vault.test.mjs && node test/client.test.mjs && node test/platform.test.mjs"
+    "test": "node --check index.js && node --check client.js && node --check lib/vault.js && node test/vault.test.mjs && node test/client.test.mjs && node test/platform.test.mjs && node test/agents.test.mjs"
   },
   "dsh": {
     "bundle": {
