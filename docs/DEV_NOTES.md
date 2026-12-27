@@ -52,7 +52,7 @@
 - 第三十二輪週檢視每日格加高、點日開時間軸：client 26/26（更新週列高守則、新增點日 onOpenDay 守則）；vault 59/59 不變；locale 461。
 - 第三十三輪跨平台資料夾選擇：client 26/26 不變；vault 59/59 不變；platform 4/4（新增 Windows／macOS／Linux picker 與 placeholder 靜態守則）；locale 461。
 - 第三十四輪改名與 Vault AGENTS.md：client 26/26（更新 sidebar 標籤）、vault 59/59 不變、platform 4/4 不變、agents 4/4（新增）；locale 461。
-- 第三十五輪公開發布版本：package 版本改為 **0.1.0**、README 加 GitHub Git spec 安裝方式、repo 轉為 public；測試維持 vault 59/59、client 26/26、platform 4/4、agents 4/4。
+- 第三十五輪公開發布版本：package 版本改為 **0.1.0**、README 加 GitHub Git spec 安裝方式、repo 轉為 public；測試維持 vault 59/59、client 26/26、platform 4/4、agents 5/5（新增根 package 守則）。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
@@ -295,7 +295,8 @@
 ### 第三十五輪：版本重設為 0.1.0 並公開發布（2026-12-27）
 - **版本**：`plugin/package.json` 由 0.7.0 改為 **0.1.0**；README／plugin README／目前狀態標題同步；舊的 v0.4.0–v0.7.0 段落保留為歷史。
 - **安裝**：新增 README「從 GitHub 安裝（公開 repo）」：DSH Web profile 的 Plugins → Add plugin 輸入 `github:PoYuHan/dsh-life-vault#v0.1.0&path:/plugin`（bundle 在 `plugin/` 子目錄，`path:/plugin` 不可省略）；repo 轉 public 後即可安裝，不列入官方目錄。
-- **驗證**：`npm test` 不變（vault 59/59、client 26/26、platform 4/4、agents 4/4）；GitHub 公開後以 `git ls-remote`／pnpm 從 tag 取得 bundle 驗證。
+- **驗證**：vault 59/59、client 26/26、platform 4/4、agents 5/5；GitHub 公開後以 `git ls-remote`／pnpm 從 tag 取得 bundle 驗證。
+- **根目錄 DSH package**：另加 repo 根目錄 [`package.json`](package.json) 宣告同名 bundle，`exports` 指向 `plugin/index.js`、`plugin/client.js`、`plugin/locale/*.json`、`plugin/icon.svg`，`dsh.bundle.patch` 指向 `plugin/cordis.patch.yml`；讓使用者直接輸入 `github:PoYuHan/dsh-life-vault`（不帶 `path:/plugin`）也能被 DSH 識別。`plugin/package.json` 仍保留，本地 profile 與帶 `path:/plugin` 的舊 spec 不受影響；新增 agents test 驗證根 package 的 exports／bundle 宣告與檔案存在。
 - 尚未在另一台全新的 DSH profile 實際按下 Add plugin 驗證完整 UI 安裝流程；以 GitHub 可讀性與 pnpm 下載結果為準。
 
 ## 交付後調整（2026-12-26，安裝後）

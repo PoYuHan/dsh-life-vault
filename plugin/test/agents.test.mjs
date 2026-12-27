@@ -49,6 +49,25 @@ test('plugin host wires AGENTS.md creation into first-run setup and startup', ()
   assert.ok(pkg.files.includes('lib/vault-seeds/**'));
 });
 
+test('root package manifest exposes the plugin bundle for direct GitHub install', () => {
+  const root = JSON.parse(fs.readFileSync(path.join(here, '..', '..', 'package.json'), 'utf8'));
+  assert.equal(root.name, pkg.name);
+  assert.equal(root.version, pkg.version);
+  assert.equal(root.type, 'module');
+  assert.equal(root.engines.dsh, pkg.engines.dsh);
+  assert.deepEqual(root.dsh.client, pkg.dsh.client);
+  assert.equal(root.dsh.bundle.patch, './plugin/cordis.patch.yml');
+  assert.deepEqual(root.exports, {
+    '.': './plugin/index.js',
+    './client': './plugin/client.js',
+    './locale/*.json': './plugin/locale/*.json',
+    './icon': './plugin/icon.svg',
+  });
+  for (const target of ['./plugin/cordis.patch.yml', root.exports['.'], root.exports['./client'], root.exports['./icon'], './plugin/locale/zh.json']) {
+    assert.ok(fs.existsSync(path.join(here, '..', '..', target)), target);
+  }
+});
+
 test('new vault seeds include the guide, templates and Base files', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-life-vault-seeds-'));
   try {

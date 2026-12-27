@@ -78,11 +78,15 @@
 這個 repo 公開後，朋友可以直接在 DSH 用 Git spec 安裝，不需要列入官方目錄：
 
 1. DSH 版本需符合 `^0.3.0-rc.4`（本 repo 的 `engines.dsh`），使用 Web profile。
-2. 在 DSH 的 **Plugins → Add plugin** 輸入：
+2. 在 DSH 的 **Plugins → Add plugin** 輸入下列任一 Git spec：
+   ```text
+   github:PoYuHan/dsh-life-vault
+   ```
+   或
    ```text
    github:PoYuHan/dsh-life-vault#v0.1.0&path:/plugin
    ```
-   外掛在 repo 的 `plugin/` 子目錄，`&path:/plugin` 不能省略。若要用固定 commit，將 `v0.1.0` 換成完整 commit SHA；DSH 的 Git 外掛更新路徑也要求固定 commit 與相同 `path:`。
+   第一種直接安裝 repo 根目錄的 DSH package（根目錄 [`package.json`](package.json) 已宣告 bundle，並把入口指向 `plugin/`）；第二種固定使用 v0.1.0 tag 的 `plugin/` 子目錄，`&path:/plugin` 不能省略。若要用其他固定版本，將 `v0.1.0` 換成完整 commit SHA；DSH 的 Git 外掛更新路徑也要求固定 commit 與相同 `path:`。
 3. 安裝後重新載入 DSH，左側會出現 **壽險工作台**。第一次開啟時選擇一個新的／空的資料夾建立 Vault；會自動放入 `AGENTS.md`、`00_使用說明.md`、`範本/` 與 `.base` 檔。
 
 > repo 目前是公開的；這是給認識的人直接安裝用的 Git spec，不會自動出現在 DSH 官方外掛清單。
@@ -97,7 +101,7 @@
 | `plugin/client.js` | DSH Client 外掛：`main` 主面板、`sidebar.panellist` 入口、React 介面、zh/en 文案。 |
 | `plugin/index.js` | Host 端：在 DSH 的 webServer 註冊 same-origin JSON API，並解析 Vault 路徑。 |
 | `plugin/lib/vault.js` | Markdown 解析、月曆 snapshot 組裝、案件／客戶／例行寫回。 |
-| `plugin/test/` | Node 內建測試：Vault store（59 項）、client 註冊／HIG 靜態守則（26 項）、跨平台 picker 靜態守則（4 項）與 AGENTS.md 靜態守則（4 項）。 |
+| `plugin/test/` | Node 內建測試：Vault store（59 項）、client 註冊／HIG 靜態守則（26 項）、跨平台 picker 靜態守則（4 項）與 AGENTS.md／包裝靜態守則（5 項）。 |
 | `docs/DEV_NOTES.md` | 架構、資料格式對齊決策與驗證紀錄。 |
 | `docs/APPLE_HIG_REVIEW.md` | 本次 Apple HIG 基線評審、修正對照、重審結果、替代方案與驗證限制。 |
 
@@ -122,7 +126,7 @@ node test/vault.test.mjs
 node test/client.test.mjs
 ```
 
-套件也有 `npm test`（含 `node --check`、59 項 Vault store 測試、26 項 client／HIG 靜態守則、4 項跨平台 picker 與 4 項 AGENTS.md 靜態守則）。測試使用 `demo-vault` 的暫存複本，不會改動正式 Vault。外掛需要 DSH `^0.3.0-rc.4`。
+套件也有 `npm test`（含 `node --check`、59 項 Vault store 測試、26 項 client／HIG 靜態守則、4 項跨平台 picker 與 5 項 AGENTS.md／包裝靜態守則）。測試使用 `demo-vault` 的暫存複本，不會改動正式 Vault。外掛需要 DSH `^0.3.0-rc.4`。
 
 HIG 靜態守則會檢查：語意 token 與無 literal color、type ramp／44px 觸控 token／對比色推導、tabs＋tabpanel＋方向鍵、dirty-close／單一模態／inert、全天／重複且無結束日期、長按 0.5 秒選單與編輯刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與篩選器、標籤刪除雙重確認與全域移除、三選一新增行程與日 sheet 框選時段、開始時間自動 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、客戶唯讀詳情與拜訪紀錄（可修改／刪除、內容一般文字）、案件／關聯案件排序、進度紀錄只提供修改／刪除且 hover／focus 才顯示（按鈕與標題同高）、持久錯誤與 retry、reduced motion／transparency／contrast、safe area 等。實際視覺、VoiceOver/NVDA 與 200% 縮放仍待登入後的 DSH UI 手動確認。；以及左側 DSH 對話面板（conversation.content embedded／session-maybe child slot／resizer 300–480／收合與 localStorage／窄版抽屜與隔離 DSH 控件的 reset）。
 
