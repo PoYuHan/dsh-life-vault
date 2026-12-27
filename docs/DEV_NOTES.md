@@ -50,7 +50,7 @@
 - 第三十輪客戶拜訪新增按鈕縮小：client 25/25（改寫 visit header 守則）；vault 59/59 不變；locale 456。
 - 第三十一輪月／週檢視與滾輪切換：client 26/26（新增 week/wheel 守則）；vault 59/59 不變；locale 461。
 - 第三十二輪週檢視每日格加高、點日開時間軸：client 26/26（更新週列高守則、新增點日 onOpenDay 守則）；vault 59/59 不變；locale 461。
-- 第三十三輪跨平台資料夾選擇：client 26/26 不變；vault 59/59 不變；platform 3/3（新增 Windows／macOS／Linux picker 靜態守則）；locale 461。
+- 第三十三輪跨平台資料夾選擇：client 26/26 不變；vault 59/59 不變；platform 4/4（新增 Windows／macOS／Linux picker 與 placeholder 靜態守則）；locale 461。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
@@ -279,7 +279,8 @@
 ### 第三十三輪：跨平台原生資料夾選擇與 `~` 路徑（2026-12-27）
 - **問題**：macOS 首次設定按「瀏覽資料夾」無法開啟 Finder 選擇視窗。原因是舊 `pickFolderDialog()` 只有 `win32` 分支，其他平台直接回 `picker-unavailable`，不是 Windows／Ubuntu 交叉開發造成的檔案格式問題。
 - **實作**：`pickFolderDialog()` 依 `process.platform` 分派三個 picker：`win32` 保留 `powershell.exe` + `System.Windows.Forms.FolderBrowserDialog`；`darwin` 用 `/usr/bin/osascript` 執行 `choose folder with prompt`，並以 `on error number -128` 回傳取消標記（取消→空路徑、不顯示錯誤）；其他平台依次嘗試 `zenity`／`kdialog`／`yad`，全部不可用才回 `picker-unavailable`，UI 仍可手動輸入路徑。`runFolderPicker()` 用 `execFile`（timeout 180s、maxBuffer 1 MiB），`ENOENT`／`EACCES` 視為工具不可用，非零 exit 且有 stderr 視為失敗。另加 `expandHomePath()`：`~` 與 `~/...`／`~\...` 展開到 `os.homedir()`，`setupVault` 在解析前套用；client 的 setup path placeholder 改為同時示範 macOS／Windows 路徑。
-- **測試／文件**：新增 [`plugin/test/platform.test.mjs`](plugin/test/platform.test.mjs) 3 項 static 守則（三個平台分支、取消、`~` 展開、client 忽略空 picker 結果），`npm test` 含新檔；client **26/26**、vault **59/59** 不變；README、plugin README、本筆記更新。
+- **路徑 placeholder**：setup 的路徑輸入 placeholder 改為「選擇想要放置檔案的位置（或直接輸入完整路徑）」／「Choose where to store the files (or type a full path)」，直接說明要選的是檔案放置位置；不再是單純平台路徑範例。
+- **測試／文件**：新增 [`plugin/test/platform.test.mjs`](plugin/test/platform.test.mjs) 4 項 static 守則（三個平台分支、取消、`~` 展開、client 忽略空 picker 結果、placeholder 說明），`npm test` 含新檔；client **26/26**、vault **59/59** 不變；README、plugin README、本筆記更新。
 - **驗證限制**：本機是 Linux，無法實際彈出 macOS Finder 與 Windows PowerShell 對話框；以 `node --check`、static 測試與平台腳本內容驗證。macOS 上若 DSH 不是在使用者的 Aqua 桌面 session（例如 SSH、headless／遠端服務）`osascript` 仍可能無法彈窗，此時可手動輸入路徑；Linux 若無 `zenity`／`kdialog`／`yad` 亦同。
 
 ## 交付後調整（2026-12-26，安裝後）

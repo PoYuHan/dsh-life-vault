@@ -35,3 +35,9 @@ test('client setup ignores an empty picker result and reports picker errors', ()
   assert.match(client, /if \(result && result\.path\) setFolderPath\(result\.path\);/);
   assert.match(client, /code === 'picker-failed' \|\| code === 'picker-unavailable'/);
 });
+
+test('setup path field placeholder explains where to place the files', () => {
+  assert.match(client, /"setup\.pathPlaceholder":"選擇想要放置檔案的位置（或直接輸入完整路徑）"/);
+  assert.match(client, /"setup\.pathPlaceholder":"Choose where to store the files \(or type a full path\)"/);
+  assert.match(client, /id: 'lv-setup-path', ref: inputRef, className: 'lv-input lv-setup-path-input', type: 'text',\s*value: folderPath, placeholder: t\('setup\.pathPlaceholder'\)/);
+});
