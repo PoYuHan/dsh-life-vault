@@ -175,16 +175,18 @@ window.__ModuleLoader__.load({
 .lv-month-meta { display: flex; align-items: center; gap: var(--lv-space-3); flex-wrap: wrap; }
 .lv-month-wrap { min-width: 0; overflow: visible; }
 .lv-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; min-width: 0; margin: 0 0 4px; color: var(--lv-text-2); font-size: var(--lv-font-caption); font-weight: var(--lv-weight-semibold); text-align: center; }
-.lv-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; min-width: 0; }
-.lv-day { display: flex; flex-direction: column; min-width: 0; min-height: 112px; padding: 4px 6px 6px; border: 1px solid var(--lv-control-border); border-radius: var(--lv-radius-m); background: var(--lv-surface); color: var(--lv-text); cursor: pointer; transition: border-color .14s ease, background .14s ease; }
+/* Fixed row height keeps every month day cell the same size regardless of event or task count. */
+.lv-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 186px; gap: 6px; min-width: 0; }
+.lv-day { display: flex; flex-direction: column; min-width: 0; height: 100%; min-height: 0; overflow: hidden; padding: 4px 6px 6px; border: 1px solid var(--lv-control-border); border-radius: var(--lv-radius-m); background: var(--lv-surface); color: var(--lv-text); cursor: pointer; transition: border-color .14s ease, background .14s ease; }
 .lv-day:active { background: var(--dsw-alias-interactive-bg-active); }
 .lv-month .lv-day.is-today { border-color: var(--lv-accent); background: var(--lv-surface); }
 .lv-month .lv-day.is-outside { background: transparent; border-color: var(--lv-divider); }
 .lv-month .lv-day.is-outside .lv-day-date { color: var(--lv-text-3); }
-.lv-day-head { display: flex; align-items: center; justify-content: flex-start; gap: var(--lv-space-1); width: 100%; min-height: 30px; padding: 0; border: 0; border-radius: var(--lv-radius-s); background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.lv-month .lv-day-head:focus-visible { outline-offset: -3px; }
+.lv-day-head { flex: none; display: flex; align-items: center; justify-content: flex-start; gap: var(--lv-space-1); width: 100%; min-height: 30px; padding: 0; border: 0; border-radius: var(--lv-radius-s); background: transparent; color: inherit; text-align: left; cursor: pointer; }
 .lv-day-date { color: var(--lv-text); font-size: var(--lv-font-headline); font-weight: var(--lv-weight-semibold); line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lv-month .lv-day.is-today .lv-day-date { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 5px; border-radius: 999px; background: var(--lv-accent-text); color: var(--dsw-alias-label-primary-foreground); }
-.lv-day-tasks { display: flex; flex-direction: column; gap: 1px; min-height: 0; margin-top: 0; min-width: 0; }
+.lv-day-tasks { flex: none; display: flex; flex-direction: column; gap: 1px; min-height: 0; margin-top: 0; min-width: 0; }
 .lv-day-task { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lv-text-2); font-size: var(--lv-font-caption); line-height: var(--lv-leading-caption); }
 .lv-day-task.is-done { color: var(--lv-text-2); text-decoration: line-through; }
 .lv-day-more { color: var(--lv-text-2); font-size: var(--lv-font-caption); line-height: var(--lv-leading-caption); }
@@ -194,7 +196,7 @@ window.__ModuleLoader__.load({
 .lv-day-more--button.is-complete { color: var(--lv-success-text); background: var(--lv-success-soft); }
 .lv-day-more-count { flex: none; font-weight: var(--lv-weight-bold); }
 .lv-day-more-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lv-day-events { display: flex; flex-direction: column; gap: 3px; min-height: 0; margin-top: 2px; }
+.lv-day-events { flex: none; display: flex; flex-direction: column; gap: 3px; min-height: 0; margin-top: 2px; }
 .lv-event { display: flex; align-items: center; gap: 3px; width: 100%; min-width: 0; min-height: 26px; padding: 2px 6px; border: 0; border-radius: var(--lv-radius-s); background: var(--lv-fill); color: var(--lv-text); font-size: var(--lv-font-footnote); font-weight: var(--lv-weight-medium); line-height: var(--lv-leading-footnote); text-align: left; cursor: pointer; }
 .lv-event:active { background: var(--lv-fill-strong); }
 .lv-event.is-overdue { background: var(--lv-danger-soft); }
@@ -862,9 +864,9 @@ select.lv-input { appearance: auto; }
   .lv-sec-actions { width: 100%; justify-content: flex-start; }
   .lv-sec-actions .lv-search-field { flex: 1 1 200px; width: auto; }
   .lv-month-meta { align-items: flex-start; }
-  .lv-month { gap: var(--lv-space-1); }
+  .lv-month { grid-auto-rows: 96px; gap: var(--lv-space-1); }
   .lv-weekdays { gap: var(--lv-space-1); }
-  .lv-month .lv-day { min-height: 76px; padding: 2px; border-radius: var(--lv-radius-s); align-items: center; }
+  .lv-month .lv-day { height: 100%; min-height: 0; padding: 2px; border-radius: var(--lv-radius-s); align-items: center; }
   .lv-month .lv-day-head { min-height: var(--lv-touch); justify-content: center; gap: 0; }
   .lv-month .lv-day-date { display: inline-grid; place-items: center; min-width: 32px; height: 32px; border-radius: 999px; font-size: var(--lv-font-headline); }
   .lv-month .lv-day.is-today .lv-day-date { min-width: 32px; height: 32px; padding: 0; background: var(--lv-accent-text); color: var(--dsw-alias-label-primary-foreground); }
@@ -903,6 +905,7 @@ select.lv-input { appearance: auto; }
   .lv-empty-card { padding: var(--lv-space-4); }
 }
 @media (max-width: 430px) {
+  .lv-month { grid-auto-rows: 118px; }
   .lv-tab { padding: 0 var(--lv-space-2); gap: var(--lv-space-1); font-size: var(--lv-font-footnote); }
   .lv-tab svg { width: 16px; height: 16px; }
   .lv-stats { gap: var(--lv-space-2); }
@@ -6793,12 +6796,16 @@ select.lv-input { appearance: auto; }
         }
       }
 
-      function showCustomer(id) {
+      function openCustomerDialog(id) {
         setOpenCaseId(null);
         setOpenCaseEventId(null);
-        setPage('customers');
         setCustomerStartEdit(false);
         setOpenCustomerId(id);
+      }
+
+      function showCustomer(id) {
+        openCustomerDialog(id);
+        setPage('customers');
       }
 
       function showCase(id) {
@@ -6922,7 +6929,7 @@ select.lv-input { appearance: auto; }
               onNextMonth: () => changeMonth(1),
               onToday: goToday,
               onOpenCase: (id, eventId) => { setOpenCaseId(id); setOpenCaseEventId(eventId || null); },
-              onOpenCustomer: (id) => { setDayDialogDate(null); showCustomer(id); },
+              onOpenCustomer: (id) => { setDayDialogDate(null); openCustomerDialog(id); },
               onOpenSelfEvent: (id) => { setDayDialogDate(null); setEditSelfEventId(id); },
               onOpenDay: (date) => showDay(date),
               busyTaskId,
@@ -6969,7 +6976,7 @@ select.lv-input { appearance: auto; }
           today: snapshot.today, snapshot, t, lang, busyTaskId,
           onToggleTask: toggleTask,
           onOpenCase: (id, eventId) => { setOpenCaseId(id); setOpenCaseEventId(eventId || null); },
-          onOpenCustomer: (id) => { setDayDialogDate(null); showCustomer(id); },
+          onOpenCustomer: (id) => { setDayDialogDate(null); openCustomerDialog(id); },
           onOpenSelfEvent: (id) => { setDayDialogDate(null); setEditSelfEventId(id); },
           onNavigateDay: (date) => showDay(date),
           onSaveEvent: submitAddEvent,

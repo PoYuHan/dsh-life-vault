@@ -781,8 +781,9 @@ test('month calendar leads chips with customer name, shows title when space allo
   assert.match(source, /h\(MonthDayCell, \{\s*key: day\.date, day, today: snapshot\.today, snapshot, t, lang,\s*onOpenCase, onOpenCustomer, onOpenSelfEvent, onOpenDay,/);
 
   assert.match(source, /\.lv-weekdays \{[^}]*gap: 6px;[^}]*margin: 0 0 4px/);
-  assert.match(source, /\.lv-month \{[^}]*gap: 6px/);
-  assert.match(source, /\.lv-day \{[^}]*min-height: 112px; padding: 4px 6px 6px/);
+  assert.match(source, /\.lv-month \{[^}]*grid-auto-rows: 186px; gap: 6px/);
+  assert.match(source, /\.lv-day \{[^}]*height: 100%; min-height: 0; overflow: hidden; padding: 4px 6px 6px/);
+  assert.match(source, /Fixed row height keeps every month day cell the same size/);
   assert.match(source, /\.lv-month \.lv-day\.is-today \{ border-color: var\(--lv-accent\); background: var\(--lv-surface\); \}/);
   assert.match(source, /\.lv-day-head \{[^}]*justify-content: flex-start;[^}]*min-height: 30px/);
   assert.match(source, /\.lv-month \.lv-day\.is-today \.lv-day-date \{[^}]*background: var\(--lv-accent-text\); color: var\(--dsw-alias-label-primary-foreground\)/);
@@ -798,7 +799,9 @@ test('month calendar leads chips with customer name, shows title when space allo
   assert.match(source, /\.lv-event-title \{[^}]*flex: 1 1 0;[^}]*color: var\(--lv-text-2\); font-size: var\(--lv-font-caption\)/);
   assert.match(source, /\.lv-event-more \{[^}]*min-height: 20px/);
   assert.match(source, /@media \(prefers-contrast: more\) \{[\s\S]*?\.lv-event \{ border: 1px solid var\(--lv-control-border\); \}/);
-  assert.match(source, /@media \(max-width: 720px\) \{[\s\S]*?\.lv-month \.lv-day\.is-today \.lv-day-date \{ min-width: 32px; height: 32px; padding: 0;/);
+  assert.match(source, /@media \(max-width: 720px\) \{[\s\S]*?\.lv-month \{[^}]*grid-auto-rows: 96px; gap: var\(--lv-space-1\); \}/);
+  assert.match(source, /@media \(max-width: 430px\) \{[\s\S]*?\.lv-month \{ grid-auto-rows: 118px; \}/);
+  assert.match(source, /\.lv-month \.lv-day-head:focus-visible \{ outline-offset: -3px; \}/);
 });
 test('tag selectors allow deleting an existing tag with a double-check confirmation', () => {
   const source = readSource();
@@ -1146,7 +1149,7 @@ test('customer visits get time ranges and self appointments open as editable per
   assert.match(source, /const \[editSelfEventId, setEditSelfEventId\] = useState\(null\);/);
   assert.match(source, /const editSelfEvent = editSelfEventId \? \(snapshot\.selfEvents \|\| \[\]\)\.find\(item => item\.id === editSelfEventId\) \|\| null : null;/);
   assert.match(source, /editSelfEvent \? h\(SelfEventDialog, \{ key: editSelfEvent\.id, event: editSelfEvent, t, lang, onClose: \(\) => setEditSelfEventId\(null\), onSave: saveSelfEvent, onDelete: deleteSelfEvent \}\) : null,/);
-  assert.match(source, /onOpenCustomer: \(id\) => \{ setDayDialogDate\(null\); showCustomer\(id\); \},/);
+  assert.match(source, /onOpenCustomer: \(id\) => \{ setDayDialogDate\(null\); openCustomerDialog\(id\); \},/);
   assert.match(source, /onOpenSelfEvent: \(id\) => \{ setDayDialogDate\(null\); setEditSelfEventId\(id\); \},/);
   assert.match(source, /\.lv-inline-confirm \{[^}]*border: 1px solid var\(--lv-danger-border\);[^}]*background: var\(--lv-danger-soft\)/);
   assert.match(source, /\.lv-form-actions--split \{ justify-content: flex-start; flex-wrap: wrap; \}/);
@@ -1156,6 +1159,22 @@ test('customer visits get time ranges and self appointments open as editable per
   assert.match(source, /"notice\.selfEventUpdated":"已更新個人行程"/);
   assert.match(source, /"notice\.selfEventDeleted":"已刪除個人行程"/);
 });
+test('calendar customer visit sheets keep the calendar page underneath on close', () => {
+  const source = readSource();
+  const start = source.indexOf('function openCustomerDialog(');
+  const end = source.indexOf('function showCustomer(', start);
+  assert.ok(start > 0 && end > start, 'openCustomerDialog helper should exist before showCustomer');
+  const direct = source.slice(start, end);
+  assert.match(direct, /setOpenCaseId\(null\);/);
+  assert.match(direct, /setOpenCustomerId\(id\);/);
+  assert.doesNotMatch(direct, /setPage\('customers'\)/, 'opening from the calendar must not switch pages');
+  assert.match(source, /function showCustomer\(id\) \{\s*openCustomerDialog\(id\);\s*setPage\('customers'\);\s*\}/);
+  assert.equal((source.match(/onOpenCustomer: \(id\) => \{ setDayDialogDate\(null\); openCustomerDialog\(id\); \},\n/g) || []).length, 2, 'month calendar and day sheet both keep the calendar page');
+  assert.match(source, /const closeCustomer = useCallback\(\(\) => \{ setOpenCustomerId\(null\); setCustomerStartEdit\(false\); \}, \[\]\);/);
+  assert.doesNotMatch(source.slice(source.indexOf('const closeCustomer ='), source.indexOf('const closeCustomer =') + 200), /setPage/);
+  assert.match(source, /onOpenCustomer: showCustomer,/);
+});
+
 test('error feedback persists and can be retried', () => {
   const source = readSource();
   assert.match(source, /if \(!notice \|\| notice\.kind === 'error'\) return undefined/);

@@ -29,6 +29,9 @@
 - **時間預覽與自動捲動**：新增行程或代辦事項時，只要不是全天（且日期是當天），在表單調整開始／結束時間，日 sheet 時間軸上會即時出現同樣位置的虛線預覽框，並自動捲動到能看見該時段的位置；切成全天或換到其他日期時預覽會隱藏。**預覽框的上下邊緣可按住拖拉**（滑鼠靠近時游標變成上下調整的 `ns-resize`）即時改變開始／結束時間（5 分鐘對齊，最短 5 分鐘），有未儲存內容仍走 dirty guard；調整時若靠近／拖出當日畫面上下緣也會動態自動捲動。框選的時間範圍**不再放在框框內左上角**，改顯示在左側時間軸上；正在拖曳或拉邊緣時數字會放大並加上實色底框。
 - **自動結束時間**：案件行程、代辦事項、拜訪紀錄、個人行程與行程表單，只要選定開始時間，結束時間會自動設為開始時間後 1 小時；可再手動調整，但結束時間早於或等於開始時間會被拒絕（`dialog.errorTime`）。
 
+- **每日格固定同高**：月曆每一列與每一格都是同一個固定大小（桌機 186px；≤720px 96px；≤430px 118px），不因當天行程或代辦較多而把格子撐高；超過上限的行程以「另有 N 件」、代辦以 `+N` 呈現，內容在格內裁切。
+- **從行事曆開客戶卡片，關閉回行事曆**：在月曆格或日 sheet 點客戶拜訪行程開啟客戶卡片時，底下的頁面維持在「行事曆」；關閉客戶卡片後直接回到原本的行事曆，不再先切到客戶頁。案件詳情內點客戶等其他入口仍維持原本的頁面切換。
+
 ### 案件頁
 
 - **卡片／清單切換**：頁首搜尋框旁有切換鈕（卡片檢視顯示「清單」、清單檢視顯示「卡片」），可在卡片與直列清單間切換；清單是緊湊的兩行式列（頭像、客戶與案件標題、下一步／案件編號、右側期限、箭頭），保留搜尋、離開動畫與長按修改／刪除。
@@ -76,7 +79,7 @@
 | `plugin/client.js` | DSH Client 外掛：`main` 主面板、`sidebar.panellist` 入口、React 介面、zh/en 文案。 |
 | `plugin/index.js` | Host 端：在 DSH 的 webServer 註冊 same-origin JSON API，並解析 Vault 路徑。 |
 | `plugin/lib/vault.js` | Markdown 解析、月曆 snapshot 組裝、案件／客戶／例行寫回。 |
-| `plugin/test/` | Node 內建測試：Vault store（59 項）與 client 註冊／HIG 靜態守則（22 項）。 |
+| `plugin/test/` | Node 內建測試：Vault store（59 項）與 client 註冊／HIG 靜態守則（23 項）。 |
 | `docs/DEV_NOTES.md` | 架構、資料格式對齊決策與驗證紀錄。 |
 | `docs/APPLE_HIG_REVIEW.md` | 本次 Apple HIG 基線評審、修正對照、重審結果、替代方案與驗證限制。 |
 
@@ -101,7 +104,7 @@ node test/vault.test.mjs
 node test/client.test.mjs
 ```
 
-套件也有 `npm test`（含 `node --check`、59 項 Vault store 測試與 22 項 client／HIG 靜態守則）。測試使用 `demo-vault` 的暫存複本，不會改動正式 Vault。外掛需要 DSH `^0.3.0-rc.4`。
+套件也有 `npm test`（含 `node --check`、59 項 Vault store 測試與 23 項 client／HIG 靜態守則）。測試使用 `demo-vault` 的暫存複本，不會改動正式 Vault。外掛需要 DSH `^0.3.0-rc.4`。
 
 HIG 靜態守則會檢查：語意 token 與無 literal color、type ramp／44px 觸控 token／對比色推導、tabs＋tabpanel＋方向鍵、dirty-close／單一模態／inert、全天／重複且無結束日期、長按 0.5 秒選單與編輯刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與篩選器、標籤刪除雙重確認與全域移除、三選一新增行程與日 sheet 框選時段、開始時間自動 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、客戶唯讀詳情與拜訪紀錄（可修改／刪除、內容一般文字）、案件／關聯案件排序、進度紀錄只提供修改／刪除且 hover／focus 才顯示（按鈕與標題同高）、持久錯誤與 retry、reduced motion／transparency／contrast、safe area 等。實際視覺、VoiceOver/NVDA 與 200% 縮放仍待登入後的 DSH UI 手動確認。；以及左側 DSH 對話面板（conversation.content embedded／session-maybe child slot／resizer 300–480／收合與 localStorage／窄版抽屜與隔離 DSH 控件的 reset）。
 
@@ -124,4 +127,4 @@ HIG 靜態守則會檢查：語意 token 與無 literal color、type ramp／44px
 - 沒有自動檔案監看；在 Obsidian 改完後請按工作台「重新整理」，或重新開啟面板。
 - 左側 DSH 對話面板使用 DSH 的 `conversation.content` embedded Factory 與目前 main Session 綁定：一次只顯示目前選取的一個 Session；沒有 Session 時顯示提示並導向完整對話。尚未在已登入的 DSH UI 實拍或量測嵌入對話的實際高度／游標／VoiceOver；目前以 static 測試、DSH 文件與既有 59/59 後端測試驗證。
 - 尚未支援 RTL、完整 Base 查詢語言（只解析狀態看板 `groupOrder`）、`repeatOn` 巢狀設定與 `rrule` 的 `COUNT`。
-- 本次驗證以 Node 測試（Vault 59 項、client／HIG 22 項）、靜態 HIG 檢查與 Host route 直接對 Vault 複本／正式 Vault 讀取為主；browse relay 目前 offline，且 DSH Web 需要登入，因此**尚未**完成實際 UI 目視、螢幕閱讀器、200% 縮放與觸控裝置測試。詳見 [docs/APPLE_HIG_REVIEW.md](docs/APPLE_HIG_REVIEW.md) 的「驗證限制」。
+- 本次驗證以 Node 測試（Vault 59 項、client／HIG 23 項）、靜態 HIG 檢查與 Host route 直接對 Vault 複本／正式 Vault 讀取為主；browse relay 目前 offline，且 DSH Web 需要登入，因此**尚未**完成實際 UI 目視、螢幕閱讀器、200% 縮放與觸控裝置測試。詳見 [docs/APPLE_HIG_REVIEW.md](docs/APPLE_HIG_REVIEW.md) 的「驗證限制」。
