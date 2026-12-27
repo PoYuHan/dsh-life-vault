@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureVaultAgents } from '../lib/vault-agents.js';
+import { VAULT_SEED_FILES, seedVaultFiles } from '../lib/vault-seeds.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const template = fs.readFileSync(path.join(here, '..', 'lib', 'agents-template.md'), 'utf8');
@@ -36,11 +37,33 @@ test('vault AGENTS template explains the insurance workflow and note formats', (
   assert.match(template, /binding: "self"/);
   assert.match(template, /repeatMode/);
   assert.match(template, /重新整理/);
+  assert.match(template, /00_使用說明\.md/);
+  assert.match(template, /YAML 值含冒號/);
 });
 
 test('plugin host wires AGENTS.md creation into first-run setup and startup', () => {
   assert.match(index, /import \{ ensureVaultAgents \} from '\.\/lib\/vault-agents\.js';/);
   assert.match(index, /if \(store\) ensureVaultAgents\(path\.resolve\(vaultPath\)\);/);
-  assert.match(index, /seedVaultTemplates\(initialized\);\s*ensureVaultAgents\(initialized\);/);
+  assert.match(index, /seedVaultFiles\(initialized\);\s*ensureVaultAgents\(initialized\);/);
   assert.ok(pkg.files.includes('lib/*.md'));
+  assert.ok(pkg.files.includes('lib/vault-seeds/**'));
+});
+
+test('new vault seeds include the guide, templates and Base files', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-life-vault-seeds-'));
+  try {
+    assert.equal(seedVaultFiles(dir), VAULT_SEED_FILES.length);
+    const demo = path.join(here, '..', '..', 'demo-vault');
+    for (const relative of VAULT_SEED_FILES) {
+      const seeded = fs.readFileSync(path.join(dir, relative));
+      const canonical = fs.readFileSync(path.join(demo, relative));
+      assert.deepEqual(seeded, canonical, relative + ' should match demo-vault');
+    }
+    assert.equal(seedVaultFiles(dir), 0);
+    fs.writeFileSync(path.join(dir, '00_使用說明.md'), 'custom', 'utf8');
+    assert.equal(seedVaultFiles(dir), 0);
+    assert.equal(fs.readFileSync(path.join(dir, '00_使用說明.md'), 'utf8'), 'custom');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

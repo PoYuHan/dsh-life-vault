@@ -70,7 +70,7 @@
 
 1. **已安裝**：`@local/dsh-life-vault-apple-hig` 已 link 進 DSH web profile（`/mnt/hdd/dsh-plugin/dsh-life-vault/plugin`，即 main checkout），與並行的 `@local/dsh-life-vault-material-design` 並存；Plugin Manager 應顯示「壽險工作台」／`Life vault`。其他環境可在 DSH → Plugins → Add plugin，選 `plugin/` 目錄。
 2. 在 DSH 左側按 **壽險工作台**（愛心日曆圖示）。
-3. 預設讀取 `/mnt/hdd/壽險行事曆Vault`；找不到時首次開啟會顯示設定畫面，可選新的／空資料夾建立自己的 Vault。「瀏覽資料夾」會開啟作業系統的原生選擇視窗：Windows 用 PowerShell、macOS 用 `osascript`（Finder 的 choose folder）、Linux 依次嘗試 `zenity`／`kdialog`／`yad`；沒有可用桌面工具時可直接輸入完整路徑（支援 `~/...`）。建立 Vault 時會在該資料夾寫入 **`AGENTS.md`**（已存在則不覆蓋）：當你之後在 DSH 選這個 Vault 當 workspace，agent 會知道對話中的「加入客戶／建立案件／新增行程」是要操作壽險工作台的資料，並照 Vault 格式寫入。可用環境變數 `DSH_LIFE_VAULT_APPLE_HIG_PATH`／`DSH_LIFE_VAULT_PATH` 或外掛 row config 的 `vaultPath` 覆寫（例：指向 `demo-vault` 或既有 Obsidian Vault）。
+3. 預設讀取 `/mnt/hdd/壽險行事曆Vault`；找不到時首次開啟會顯示設定畫面，可選新的／空資料夾建立自己的 Vault。「瀏覽資料夾」會開啟作業系統的原生選擇視窗：Windows 用 PowerShell、macOS 用 `osascript`（Finder 的 choose folder）、Linux 依次嘗試 `zenity`／`kdialog`／`yad`；沒有可用桌面工具時可直接輸入完整路徑（支援 `~/...`）。建立 Vault 時會在該資料夾寫入 **`AGENTS.md`**（已存在則不覆蓋）：當你之後在 DSH 選這個 Vault 當 workspace，agent 會知道對話中的「加入客戶／建立案件／新增行程」是要操作壽險工作台的資料，並照 Vault 格式寫入。新 Vault 同時會放入 `00_使用說明.md`、`範本/`（案件／客戶／代辦事項／每日筆記）與 `.base` 檔，agent 新增前可先讀這些範本。可用環境變數 `DSH_LIFE_VAULT_APPLE_HIG_PATH`／`DSH_LIFE_VAULT_PATH` 或外掛 row config 的 `vaultPath` 覆寫（例：指向 `demo-vault` 或既有 Obsidian Vault）。
 4. 在 Obsidian 改完筆記後，回工作台按「重新整理」重新讀取。
 
 > **目前正式 Vault 的範例資料**：依 2026-12-26 回饋，已把 16 位新客戶（合計 20 位，含夫妻與家庭關係）、6 筆個人行程與 7 筆新拜訪直接寫入 `/mnt/hdd/壽險行事曆Vault`；既有 4 位客戶的資料與 5 件案件、例行、每日筆記保留。寫入前完整備份在 `.tmp/vault-backup-20261226-real-20customers/vault`。
@@ -83,7 +83,7 @@
 | `plugin/client.js` | DSH Client 外掛：`main` 主面板、`sidebar.panellist` 入口、React 介面、zh/en 文案。 |
 | `plugin/index.js` | Host 端：在 DSH 的 webServer 註冊 same-origin JSON API，並解析 Vault 路徑。 |
 | `plugin/lib/vault.js` | Markdown 解析、月曆 snapshot 組裝、案件／客戶／例行寫回。 |
-| `plugin/test/` | Node 內建測試：Vault store（59 項）、client 註冊／HIG 靜態守則（26 項）、跨平台 picker 靜態守則（4 項）與 AGENTS.md 靜態守則（3 項）。 |
+| `plugin/test/` | Node 內建測試：Vault store（59 項）、client 註冊／HIG 靜態守則（26 項）、跨平台 picker 靜態守則（4 項）與 AGENTS.md 靜態守則（4 項）。 |
 | `docs/DEV_NOTES.md` | 架構、資料格式對齊決策與驗證紀錄。 |
 | `docs/APPLE_HIG_REVIEW.md` | 本次 Apple HIG 基線評審、修正對照、重審結果、替代方案與驗證限制。 |
 
@@ -108,7 +108,7 @@ node test/vault.test.mjs
 node test/client.test.mjs
 ```
 
-套件也有 `npm test`（含 `node --check`、59 項 Vault store 測試、26 項 client／HIG 靜態守則、4 項跨平台 picker 與 3 項 AGENTS.md 靜態守則）。測試使用 `demo-vault` 的暫存複本，不會改動正式 Vault。外掛需要 DSH `^0.3.0-rc.4`。
+套件也有 `npm test`（含 `node --check`、59 項 Vault store 測試、26 項 client／HIG 靜態守則、4 項跨平台 picker 與 4 項 AGENTS.md 靜態守則）。測試使用 `demo-vault` 的暫存複本，不會改動正式 Vault。外掛需要 DSH `^0.3.0-rc.4`。
 
 HIG 靜態守則會檢查：語意 token 與無 literal color、type ramp／44px 觸控 token／對比色推導、tabs＋tabpanel＋方向鍵、dirty-close／單一模態／inert、全天／重複且無結束日期、長按 0.5 秒選單與編輯刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與篩選器、標籤刪除雙重確認與全域移除、三選一新增行程與日 sheet 框選時段、開始時間自動 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、客戶唯讀詳情與拜訪紀錄（可修改／刪除、內容一般文字）、案件／關聯案件排序、進度紀錄只提供修改／刪除且 hover／focus 才顯示（按鈕與標題同高）、持久錯誤與 retry、reduced motion／transparency／contrast、safe area 等。實際視覺、VoiceOver/NVDA 與 200% 縮放仍待登入後的 DSH UI 手動確認。；以及左側 DSH 對話面板（conversation.content embedded／session-maybe child slot／resizer 300–480／收合與 localStorage／窄版抽屜與隔離 DSH 控件的 reset）。
 

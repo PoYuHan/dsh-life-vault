@@ -15,6 +15,7 @@
     "client.js",
     "lib/*.js",
     "lib/*.md",
+    "lib/vault-seeds/**",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",

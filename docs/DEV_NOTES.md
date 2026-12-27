@@ -51,7 +51,7 @@
 - 第三十一輪月／週檢視與滾輪切換：client 26/26（新增 week/wheel 守則）；vault 59/59 不變；locale 461。
 - 第三十二輪週檢視每日格加高、點日開時間軸：client 26/26（更新週列高守則、新增點日 onOpenDay 守則）；vault 59/59 不變；locale 461。
 - 第三十三輪跨平台資料夾選擇：client 26/26 不變；vault 59/59 不變；platform 4/4（新增 Windows／macOS／Linux picker 與 placeholder 靜態守則）；locale 461。
-- 第三十四輪改名與 Vault AGENTS.md：client 26/26（更新 sidebar 標籤）、vault 59/59 不變、platform 4/4 不變、agents 3/3（新增）；locale 461。
+- 第三十四輪改名與 Vault AGENTS.md：client 26/26（更新 sidebar 標籤）、vault 59/59 不變、platform 4/4 不變、agents 4/4（新增）；locale 461。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
@@ -287,7 +287,8 @@
 ### 第三十四輪：顯示名稱改為「壽險工作台」、Vault 寫入 AGENTS.md（2026-12-27）
 - **改名**：移除已安裝外掛顯示名稱的 `-apple-hig` 後綴；`壽險工作台-apple-hig` → **壽險工作台**、`Life vault Apple HIG` → **Life vault**。更新 client 的 `nav`／`title`、Plugin Manager 的 `meta.title`／描述、README、plugin README、HIG 報告與使用說明；`@local/dsh-life-vault-apple-hig` 套件 id、route `/api/life-vault-apple-hig`、panel／locale namespace 為相容性保持不變。
 - **AGENTS.md**：新增 [`plugin/lib/agents-template.md`](plugin/lib/agents-template.md) 與 [`plugin/lib/vault-agents.js`](plugin/lib/vault-agents.js)；`ensureVaultAgents(root)` 只在 `AGENTS.md` 不存在時寫入（不覆蓋使用者自訂內容）。`setupVault` 完成 initialize／seed 後呼叫；插件啟動載入已設定的 Vault 時也呼叫，讓已存在的 Vault 補上。內容涵蓋自然語言指令對應、民國年換算（`115/12/28` → `2026-12-28`）、案件 events JSON／`lv-event` 紀錄、客戶 `lv-record:visit` 拜訪、個人 `行程/`、`例行/` 重複代辦、關係雙向連結、隱私與回報要求。DSH 會把 workspace 根目錄的 `AGENTS.md` 載入 workspace instructions。
-- **測試／文件**：新增 [`plugin/test/agents.test.mjs`](plugin/test/agents.test.mjs) 3 項（寫入一次不覆蓋、template 內容、index 接線與 package `files`）；client **26/26**、vault **59/59**、platform **4/4**、agents **3/3**；`lib/*.md` 已加入 package `files`。README、plugin README、HIG 報告與使用說明更新；正式 Vault 備份於 `.tmp/vault-backup-20261227-rename-agents/vault`，僅同步使用說明並由插件建立 AGENTS.md；未改其他客戶／案件資料。
+- **新 Vault 種子**：`plugin/lib/vault-seeds/` 內含與 `demo-vault` 相同的 `00_使用說明.md`、`案件總覽.base`、`客戶案件.base` 與 `範本/` 4 個檔案；`seedVaultFiles(root)` 只在目標缺少時複製，新增 Vault 不再只有空資料夾，agent 可直接讀規範與範本。`package.json` 的 `files` 加入 `lib/vault-seeds/**`。`AGENTS.md` template 同步補上：欄位名稱需完全一致、YAML 值含冒號／#／引號要加雙引號、`events` 必須一行合法 JSON、既有案件追加 event 後要把頂層 `下一步`/`due`/`allDay` 對齊最早未完成 event、不確定時先讀範本或詢問。
+- **測試／文件**：新增 [`plugin/test/agents.test.mjs`](plugin/test/agents.test.mjs) 4 項（寫入一次不覆蓋、template 內容、index 接線與 package `files`、seed 與 demo-vault byte-for-byte 一致且不覆寫）；client **26/26**、vault **59/59**、platform **4/4**、agents **4/4**；`lib/*.md`、`lib/vault-seeds/**` 已加入 package `files`。README、plugin README、HIG 報告與使用說明更新；正式 Vault 備份於 `.tmp/vault-backup-20261227-rename-agents/vault`，僅同步使用說明並由插件建立 AGENTS.md；未改其他客戶／案件資料。
 - 尚未在已登入 UI 實拍側欄／外掛管理名稱或實際把 Vault 當 workspace 讓 agent 讀取 AGENTS.md；以 static 測試、檔案內容與 DSH `AGENTS.md` 載入規則確認。
 
 ## 交付後調整（2026-12-26，安裝後）

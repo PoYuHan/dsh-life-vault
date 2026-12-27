@@ -13,9 +13,9 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createVaultStore, VaultError, initializeVault } from './lib/vault.js';
 import { ensureVaultAgents } from './lib/vault-agents.js';
+import { seedVaultFiles } from './lib/vault-seeds.js';
 
 const ROUTE = '/api/life-vault-apple-hig';
-const DEMO_VAULT = fileURLToPath(new URL('../demo-vault', import.meta.url));
 const REAL_VAULT = '/mnt/hdd/壽險行事曆Vault';
 const CONFIG_FILE = process.env.DSH_LIFE_VAULT_APPLE_HIG_CONFIG
   || path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'life-vault-apple-hig.json');
@@ -39,16 +39,6 @@ function readSavedVaultPath() {
 function saveVaultPath(vaultPath) {
   fs.mkdirSync(path.dirname(CONFIG_FILE), { recursive: true });
   fs.writeFileSync(CONFIG_FILE, JSON.stringify({ vaultPath }, null, 2) + '\n', 'utf8');
-}
-
-function seedVaultTemplates(root) {
-  for (const name of ['案件總覽.base', '客戶案件.base']) {
-    const source = path.join(DEMO_VAULT, name);
-    const destination = path.join(root, name);
-    try {
-      if (fs.existsSync(source) && !fs.existsSync(destination)) fs.copyFileSync(source, destination);
-    } catch {}
-  }
 }
 
 function expandHomePath(value) {
@@ -257,7 +247,7 @@ export function apply(ctx, config) {
             }
             const resolved = path.isAbsolute(requested) ? path.resolve(requested) : path.resolve(os.homedir(), requested);
             const initialized = initializeVault(resolved);
-            seedVaultTemplates(initialized);
+            seedVaultFiles(initialized);
             ensureVaultAgents(initialized);
             saveVaultPath(initialized);
             vaultPath = initialized;
