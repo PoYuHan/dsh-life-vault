@@ -44,6 +44,7 @@
 - `node test/client.test.mjs`：**23/23 pass**（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、全天／重複勾選位置與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／三欄編輯／刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、標籤刪除雙重確認與全域移除、三選一新增行程與框選時間、開始時間 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、單選／多選標籤 combobox 與標籤篩選器、客戶唯讀詳情（無電話／Email）／一般文字拜訪紀錄／修改分離、案件／關聯案件排序、錯誤持久化與 retry）。
 - 第二十五輪新增左側 DSH 對話面板：client 仍全數通過（新增 dock static test）；vault 59/59 不變。
 - 第二十六輪月曆固定列高與行事曆客戶回頁：client 23/23（新增 1 項）；vault 59/59 不變。
+- 第二十七輪月格近正方形與代辦 chip：client 23/23 不變（改寫月曆測試）；vault 59/59 不變；locale 462。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
@@ -222,6 +223,15 @@
 - **行事曆開客戶卡片回行事曆**：新增 `openCustomerDialog(id)`（setOpenCaseId(null)／setOpenCaseEventId(null)／setCustomerStartEdit(false)／setOpenCustomerId(id)，**不 setPage**）；`showCustomer(id)` 改為 `openCustomerDialog(id); setPage('customers')`。Workbench 的 CalendarPage 與 DayDialog `onOpenCustomer` 都改呼叫 `openCustomerDialog(id)`；因開啟時 page 仍為 `calendar`，`closeCustomer`（只清 `openCustomerId` 與編輯狀態）後停留在行事曆，不再跳客戶頁。案件詳情內 `onOpenCustomer: showCustomer` 仍切客戶頁；CustomerDialog 內關係連結仍只換 `openCustomerId`、沿用原頁。
 - **測試／文件**：vault **59/59** 不變；client **23/23**（更新月曆 `.lv-day` 正則並新增列高／手機列高／focus-offset 守則；新增「calendar customer visit sheets keep the calendar page underneath on close」：helper 不改 page、月份與日 sheet 兩個 `onOpenCustomer` 使用 helper、`showCustomer` 才 setPage、`closeCustomer` 不 setPage；更新日 sheet 客戶開啟斷言）；locale **463** keys 不變；CSS braces 0、無 literal color、`git diff --check` 通過。文件：README、plugin README、使用說明（行事曆頁）、HIG 審查（item 28、驗證限制）、本筆記；正式 Vault 僅同步指南（備份 `.tmp/vault-backup-20261227-month-cells/vault`），不改資料。
 - 尚未在已登入 DSH UI 實拍或量測實際列高／格內留白／VoiceOver；桌機 186px 與手機 96／118px 為 CSS 推算與 static 驗證。
+
+### 第二十七輪：月格近正方形、代辦 chip 有框、月曆不顯示代辦時間（2026-12-27）
+- **需求**：186px 格高太長，月格要更接近正方形；手動加入的代辦在月曆只有文字沒有框；代辦時間不可像之前行程一樣出現在月曆標題。
+- **格高與 chip**：`.lv-month grid-auto-rows` 186→114px；`.lv-day` gap 2px、padding 2px 5px；`.lv-day-head` min-height 28px；`.lv-day-tasks`／`.lv-day-events` gap 2px、margin-top 0；`.lv-event` 改 height 18px／min-height 18px／padding 0 5px／caption 12px；4 列 78px＋head 28＋gap 2＋padding 4＋border 2＝114px。手機列高 96px／≤430px 120px（移除舊 118px）；`.lv-month .lv-event` 手機 height 20px、min-height 20px；`lv-day` gap 2px 後 44 head＋2＋2/3 列記號 44/68＋4 padding＋2 border＝96/120px。
+- **代辦 chip**：`MonthDayCell` 改 `shownEvents = entries.slice(0, 3)`、`hiddenEvents = entries.slice(3)`、`taskBudget = Math.max(0, 4 - shownEvents.length)`、`shownTasks = tasks.slice(0, taskBudget)`、`hiddenTasks = tasks.slice(taskBudget)`；`shownTasks` 改輸出 `.lv-event lv-event--task lv-day-task` 按鈕（淡綠底、`.lv-task-box` 核取方塊／完成勾勾、`.lv-day-task-title`；`.is-done` 綠字刪除線）；`.lv-day-tasks` 不再有 `compactTasks`／`+N 項代辦事項` 按鈕；`.lv-event-more` 列移除。hiddenCount＝hiddenTasks＋hiddenEvents，於 `.lv-day-head` 右側 `.lv-day-overflow` 顯示 `+N`，`hiddenSummary` 放 head title／aria-label，點擊開當日行程。
+- **時間**：代辦 chip 可見文字只有 `task.title`；`task.time` 只放 `title`／`aria-label`（與 event chip 同一模式）；代辦完成狀態併入 label；hiddenSummary 任務列只含 title。移除 locale `calendar.todoItems`（locale **462** keys）；`calendar.more` 仍用於 head aria。
+- **無障礙**：任務 chip 與 event chip 同為 `tabIndex: -1` 的滑鼠／觸控入口，日期 head 仍是 roving 鍵盤入口（aria-label 加入隱藏摘要、title 放 hiddenSummary）；手機隱藏任務 chip 與 overflow，保留行程記號；桌機 chip 18px 為密集月檢視取捨。
+- **測試／文件**：vault **59/59** 不變；client **23/23**（改寫月曆測試：114px／96px／120px、18px chip、boxed task、時間只在 title/aria、4 列預算、`+N` badge、移除 old more 控制；仍含 calendar customer 回頁與 DSH dock 測試）；CSS braces 0、無 literal color、`git diff --check`；文件：README、plugin README、使用說明（行事曆頁）、HIG 審查（item 29、驗證限制）、本筆記；正式 Vault 僅同步指南（備份 `.tmp/vault-backup-20261227-month-square/vault`），不改資料。
+- 尚未在已登入 UI 實拍實際高寬比、18px chip 可讀性、`+N` badge 或 VoiceOver；比例依月格寬 90–125px 推算約 0.91–1.27。
 
 ## 交付後調整（2026-12-26，安裝後）
 - **今日代辦分類標籤**：`tasksForDate` 的 routine task（含 override）加入 `category: master.category`；行事曆右側 `TodoPanel` 的 `.lv-task-tag` 改讀 `task.category || t('todos.uncategorized')`，不再硬編碼「例行」，因此顯示「每日例行」等實際 `分類`；移除未用 locale key `todo.routine`。
