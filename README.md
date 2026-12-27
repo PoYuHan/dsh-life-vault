@@ -22,7 +22,9 @@
 
 - **整月月曆**：左側顯示整個月（含前後月補齊的週），上方有 ‹ › 箭頭切換上個月／下個月，不在本月時可按「本月」回到今天所在月份。**日期格已依 Apple 月曆標準精簡**：今天不另外顯示「今天」文字，改成 accent 實心圓包住日期數字；日期到格子上緣的留白縮小，行程與代辦 chip 皆為緊湊單行圓角框；代辦不再只是純文字，月曆上也不顯示代辦時間（詳見下方「代辦事項在月曆也有框」）。**案件行程 chip 以客戶姓名開頭**（`.lv-event-customer` 優先保留），還有空間才接行程標題（`.lv-event-title`，次要色、可省略）；**時間不再塞在最前面**，只保留在滑鼠提示與輔助科技文字。每格最多直接顯示 3 件行程（案件行程、客戶拜訪、個人行程），並依剩餘列數顯示代辦（合計最多 4 列）；超出項目在日期列右側顯示 `+N`，點日期可開啟當日行程看全部。行事曆上的行程卡片沒有長按選項。點任一日期打開置中 sheet 的「當日行程」：全天事件列、00:00–23:00 時間軸、重疊事件並排、點事件可開案件／客戶／個人行程或勾選代辦，並可切換前後一天或回到今天；日 sheet 已移除「新增案件」按鈕。窄版（≤720px）月曆改為精簡月曆格，日期／事件記號仍可點擊開啟當日行程，頁面不再水平捲動。
 - **今日代辦事項**：右側固定顯示「今天」的例行任務，可勾選／取消；勾選會同步寫回 Obsidian 的 Full Calendar Remastered 單日 override 筆記。每列的分類標籤直接使用該例行筆記的 `分類`（例如「每日例行」），不再固定寫「例行」；切換到其他月份時，右側仍維持今日清單。
-- **逾期狀態已移除**：案件與行程不再有逾期／快到期紅色標示。到期日已過的案件只顯示日期，不再有紅色卡片、清單列、`.lv-due` 或「已過期」徽章；月曆上的案件行程改與一般未完成行程相同（非紅色、無逾期 alert 圖示）。月曆圖例移除「逾期」，摘要卡移除「逾期未處理」改為 3 張（進行中案件、今日例行、最近期限）。今天的琥珀色提示、已完成行程與已結案案件樣式維持不變。
+- **逾期狀態已移除**：案件與行程不再有逾期／快到期紅色標示。到期日已過的案件只顯示日期，不再有紅色卡片、清單列、`.lv-due` 或「已過期」徽章；月曆上的案件行程改與一般未完成行程相同（非紅色、無逾期 alert 圖示）。月曆圖例移除「逾期」，摘要卡移除「逾期未處理」改為 3 張（進行中案件、今日例行、最近期限）。已完成行程與已結案案件綠色樣式維持不變。
+- **月曆事件不依日期上色**：今天、快到期的行程不再有琥珀底色、時鐘圖示或「今天」aria 前綴，所有未完成行程（案件、拜訪、個人）都用同一種一般 chip（中性圓角底＋圓點）；只有已完成案件行程顯示綠色勾勾。月曆圖例移除「今天」，只留「待追蹤」點。
+- **案件到期前 1 天顯示「即將到來」**：距到期日還有 1 天（明天到期）的未結案、未完成案件，在案件頁的卡片標題列右側與清單列右側，用與「已結案」相同的 `.lv-status` 膠囊顯示「即將到來」；顏色改用琥珀警示色（warning soft 底、warning 邊框與文字），不是綠色。其他天數不顯示；到期日當天只在到期文字顯示「今天」，不再有卡片邊框色；卡片仍顯示日期與「1 天後」。
 - **案件摘要**：進行中案件、今日例行完成進度、最近的期限（3 張卡；移除逾期件數）。
 
 - **新增行程（三選一）**：點進某一天後，日 sheet 右下角有一個「+」懸浮按鈕；點擊不會關閉日 sheet，而是在右側打開新增面板，面板上方可切換「新增行程／新增代辦事項」，內容沿用既有的行程與代辦表單。日 sheet 的時間格框選也會直接打開這個「新增行程」面板。先選綁定對象：**自己**（留給自己的行政時間，建立 `行程/` 個人行程）、**客戶**（拜訪，建立一筆客戶拜訪紀錄）、**案件**（客戶由案件自動帶入，建立案件行程並加入案件進度）。表單只有一個「行程標題」欄位（例：送禮），不再要求第二步驟或另一個進度標題；案件綁定時直接在案件時間軸使用同一個標題。綁定會寫入資料（見下方「行程綁定」），讓日後 Agent 知道要只記拜訪紀錄，還是同時加案件進度。
@@ -81,7 +83,7 @@
 | `plugin/client.js` | DSH Client 外掛：`main` 主面板、`sidebar.panellist` 入口、React 介面、zh/en 文案。 |
 | `plugin/index.js` | Host 端：在 DSH 的 webServer 註冊 same-origin JSON API，並解析 Vault 路徑。 |
 | `plugin/lib/vault.js` | Markdown 解析、月曆 snapshot 組裝、案件／客戶／例行寫回。 |
-| `plugin/test/` | Node 內建測試：Vault store（59 項）與 client 註冊／HIG 靜態守則（24 項）。 |
+| `plugin/test/` | Node 內建測試：Vault store（59 項）與 client 註冊／HIG 靜態守則（25 項）。 |
 | `docs/DEV_NOTES.md` | 架構、資料格式對齊決策與驗證紀錄。 |
 | `docs/APPLE_HIG_REVIEW.md` | 本次 Apple HIG 基線評審、修正對照、重審結果、替代方案與驗證限制。 |
 
@@ -106,7 +108,7 @@ node test/vault.test.mjs
 node test/client.test.mjs
 ```
 
-套件也有 `npm test`（含 `node --check`、59 項 Vault store 測試與 24 項 client／HIG 靜態守則）。測試使用 `demo-vault` 的暫存複本，不會改動正式 Vault。外掛需要 DSH `^0.3.0-rc.4`。
+套件也有 `npm test`（含 `node --check`、59 項 Vault store 測試與 25 項 client／HIG 靜態守則）。測試使用 `demo-vault` 的暫存複本，不會改動正式 Vault。外掛需要 DSH `^0.3.0-rc.4`。
 
 HIG 靜態守則會檢查：語意 token 與無 literal color、type ramp／44px 觸控 token／對比色推導、tabs＋tabpanel＋方向鍵、dirty-close／單一模態／inert、全天／重複且無結束日期、長按 0.5 秒選單與編輯刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與篩選器、標籤刪除雙重確認與全域移除、三選一新增行程與日 sheet 框選時段、開始時間自動 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、客戶唯讀詳情與拜訪紀錄（可修改／刪除、內容一般文字）、案件／關聯案件排序、進度紀錄只提供修改／刪除且 hover／focus 才顯示（按鈕與標題同高）、持久錯誤與 retry、reduced motion／transparency／contrast、safe area 等。實際視覺、VoiceOver/NVDA 與 200% 縮放仍待登入後的 DSH UI 手動確認。；以及左側 DSH 對話面板（conversation.content embedded／session-maybe child slot／resizer 300–480／收合與 localStorage／窄版抽屜與隔離 DSH 控件的 reset）。
 
@@ -129,4 +131,4 @@ HIG 靜態守則會檢查：語意 token 與無 literal color、type ramp／44px
 - 沒有自動檔案監看；在 Obsidian 改完後請按工作台「重新整理」，或重新開啟面板。
 - 左側 DSH 對話面板使用 DSH 的 `conversation.content` embedded Factory 與目前 main Session 綁定：一次只顯示目前選取的一個 Session；沒有 Session 時顯示提示並導向完整對話。尚未在已登入的 DSH UI 實拍或量測嵌入對話的實際高度／游標／VoiceOver；目前以 static 測試、DSH 文件與既有 59/59 後端測試驗證。
 - 尚未支援 RTL、完整 Base 查詢語言（只解析狀態看板 `groupOrder`）、`repeatOn` 巢狀設定與 `rrule` 的 `COUNT`。
-- 本次驗證以 Node 測試（Vault 59 項、client／HIG 24 項）、靜態 HIG 檢查與 Host route 直接對 Vault 複本／正式 Vault 讀取為主；browse relay 目前 offline，且 DSH Web 需要登入，因此**尚未**完成實際 UI 目視、螢幕閱讀器、200% 縮放與觸控裝置測試。詳見 [docs/APPLE_HIG_REVIEW.md](docs/APPLE_HIG_REVIEW.md) 的「驗證限制」。
+- 本次驗證以 Node 測試（Vault 59 項、client／HIG 25 項）、靜態 HIG 檢查與 Host route 直接對 Vault 複本／正式 Vault 讀取為主；browse relay 目前 offline，且 DSH Web 需要登入，因此**尚未**完成實際 UI 目視、螢幕閱讀器、200% 縮放與觸控裝置測試。詳見 [docs/APPLE_HIG_REVIEW.md](docs/APPLE_HIG_REVIEW.md) 的「驗證限制」。

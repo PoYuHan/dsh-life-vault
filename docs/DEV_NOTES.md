@@ -41,11 +41,12 @@
 ## 已驗證
 - `node --check`：`index.js`、`client.js`、`lib/vault.js` 全部通過（`npm test` 內建）。
 - `node test/vault.test.mjs`：**59/59 pass**，涵蓋月曆格、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/repeatInterval、`endRecur` 已移除（舊欄位忽略、更新時刪除）、全天例行編輯保留 `allDay`、task 分類、分類改名／合併／驗證、案件編號（預設空白／選填／唯一／讀取）、案件更新與驗證、`updateCaseMeta`（含標籤）、案件／客戶 `標籤`、`addCustomerVisit`（`拜訪紀錄` 前置、格式、驗證）、`deleteCase`、`deleteCustomer`、`deleteRoutine`、`deleteCaseEvent`（API）。
-- `node test/client.test.mjs`：**24/24 pass**（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、全天／重複勾選位置與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／三欄編輯／刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、標籤刪除雙重確認與全域移除、三選一新增行程與框選時間、開始時間 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、單選／多選標籤 combobox 與標籤篩選器、客戶唯讀詳情（無電話／Email）／一般文字拜訪紀錄／修改分離、案件／關聯案件排序、錯誤持久化與 retry）。
+- `node test/client.test.mjs`：**25/25 pass**（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、全天／重複勾選位置與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／三欄編輯／刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、標籤刪除雙重確認與全域移除、三選一新增行程與框選時間、開始時間 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、單選／多選標籤 combobox 與標籤篩選器、客戶唯讀詳情（無電話／Email）／一般文字拜訪紀錄／修改分離、案件／關聯案件排序、錯誤持久化與 retry）。
 - 第二十五輪新增左側 DSH 對話面板：client 仍全數通過（新增 dock static test）；vault 59/59 不變。
 - 第二十六輪月曆固定列高與行事曆客戶回頁：client 23/23（新增 1 項）；vault 59/59 不變。
 - 第二十七輪月格近正方形與代辦 chip：client 23/23 不變（改寫月曆測試）；vault 59/59 不變；locale 462。
 - 第二十八輪移除逾期狀態：client 24/24（新增 overdue 移除守則）；vault 59/59 不變；locale 456。
+- 第二十九輪月曆去 today 色與案件即將到來：client 25/25（新增 soon badge test）；vault 59/59 不變；locale 456。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
@@ -241,6 +242,14 @@
 - **摘要**：移除 `overdueCases` 與逾期 stat 卡；`.lv-stats` `repeat(4)`→`repeat(3)`，刪 `.lv-stat--error`／`--ok`；`.lv-page.has-dsh .lv-stats` 維持 2 欄、≤900 2 欄、≤360 1 欄；摘要改為進行中案件、今日例行、最近期限。
 - **locale／文件／測試**：移除 `stats.overdue*`、`legend.overdue`、`case.overdue*` 共 6 keys（locale **456** keys，zh/en 無缺／無 unused）；新增 client test「overdue concept is removed so past-due cases and events stay normal」：以 `new Function` 實測 `toneFromDue`（過去/今天/未來/空值）、`dueInfo` days>0、`calendarEntryTone` 分支、source/CSS 無 overdue、summary 3 卡、legend 2 項、locale 無逾期字串；client **24/24**、vault **59/59**；CSS braces 0、無 literal color、`git diff --check`。文件：README、plugin README、使用說明（行事曆頁）、HIG 審查（item 30、驗證限制）、本筆記；正式 Vault 僅同步指南（備份 `.tmp/vault-backup-20261227-no-overdue/vault`），不改資料。
 - 尚未在已登入 UI 實拍過去到期日卡片／月曆行程／3 卡摘要與 200% 縮放；以 CSS／static 與資料推導驗證。
+
+### 第二十九輪：月曆事件不再依日期上色、案件到期前 1 天琥珀「即將到來」膠囊（2026-12-27）
+- **需求**：月曆上快到期的行程不要再特別上色，與一般行程相同；快到期案件只要在到期前 1 天，在案件頁用跟「已結案」一樣的方法標示「即將到來」，顏色不用綠色，採 Apple 風格提醒色。
+- **月曆 tone**：`calendarEntryTone(entry, today)` 改只回 `entry.kind === 'case' && entry.completed ? 'done' : 'upcoming'`；不再有 today tone、past→done（非完成）；`MonthDayCell` 移除 `tone === 'today'` 的 `legend.today` toneLabel／clock icon，只留 done check／dot；`MonthCalendar` legend 移除 today `<li>`，keep upcoming dot；DayDialog 事件不再產生 `is-today`（task chip warning 樣式不動）。CSS 移除 `.lv-event.is-today`（bg/mark/hover/mobile 群組）、`.lv-legend-icon`、`.lv-legend-icon.is-today`；locale 移除 `legend.today`。
+- **案件 soon badge**：新增 `caseComingSoon(item, today)`＝`!isClosed && !item.completed && item.due && diffDays(today,item.due)===1`。`CaseCard` 加 `soon`，badge 在 closed 後 else soon 輸出 `<span className="lv-status is-soon">即將到來</span>`；`CaseListRow` trailing 同位置替換 due date（closed → soon → due），aria 兩者加 `· 即將到來`。移除 Card/List `tone === 'today' ? ' is-today'` class 與 `.lv-case.is-today` CSS；`toneFromDue` 保留 today/upcoming 供 dueInfo「今天」/「N 天後」。CSS `.lv-status.is-soon { border-color: var(--lv-warning-border); background: var(--lv-warning-soft); color: var(--lv-warning-text); }`（Apple warn/amber；非綠）。locale 新增 `case.soonStatus`（即將到來／Coming up），key 數仍 **456**（-legend.today +case.soonStatus）。
+- **資料驗證**：正式 Vault today 2026-12-27；未結案未完成且 due 12-28 的「鍾心滿福50萬」diffDays=1 → 顯示即將到來；12-21、12-18 已過期案件 diffDays 負 → 無 badge；今天行程（visit/self）tone 由 today 改 upcoming。
+- **測試／文件**：新增 client test「cases due tomorrow show an amber coming-up badge one day before, without today card colors」：`caseComingSoon` 8 組邊界（明天／今天／後天／過去／已結案 closed/status／completed／空 due）、卡片與清單 badge 與 aria、amber token、無 `.lv-case.is-today`／`.lv-event.is-today`／`.lv-legend-icon`、圖例 1 項、月曆 cell 無 today tone/clock、locale `case.soonStatus` 與無 `legend.today`；更新 overdue test 的 `calendarEntryTone` 行為（done 只有 completed case，其餘 upcoming）與圖例 1 項。client **25/25**、vault **59/59**；CSS braces 0、無 literal color、`git diff --check`。文件：README、plugin README、使用說明、HIG 審查（item 31、驗證限制）、本筆記；正式 Vault 僅同步指南（備份 `.tmp/vault-backup-20261227-soon-badge/vault`），不改資料。
+- 尚未在已登入 UI 實拍 badge 實際排版／VoiceOver／200% 縮放、月曆今天事件與「即將到來」在 12/28 後續日期的切換；以 static 測試與資料推導驗證。
 
 ## 交付後調整（2026-12-26，安裝後）
 - **今日代辦分類標籤**：`tasksForDate` 的 routine task（含 override）加入 `category: master.category`；行事曆右側 `TodoPanel` 的 `.lv-task-tag` 改讀 `task.category || t('todos.uncategorized')`，不再硬編碼「例行」，因此顯示「每日例行」等實際 `分類`；移除未用 locale key `todo.routine`。
