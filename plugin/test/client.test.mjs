@@ -1376,11 +1376,12 @@ test('calendar switches months or weeks by mouse wheel and offers a month/week v
   assert.match(calSrc, /if \(forward\) onNext\(\); else onPrev\(\);/);
   const cellSrc = source.slice(source.indexOf('function MonthDayCell('), calStart);
   assert.match(cellSrc, /day\.inMonth === false && !weekView \? ' is-outside' : ''/);
+  assert.match(cellSrc, /onClick: \(\) => onOpenDay\(day\.date\),/);
   assert.match(cellSrc, /const taskBudget = Math\.max\(0, maxRows - shownEvents\.length\);/);
   assert.match(cellSrc, /maxRows = 4/);
-  assert.match(css, /\.lv-month\.is-week \{ grid-auto-rows: 174px; \}/);
-  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.lv-month\.is-week \{ grid-auto-rows: 96px; \}/);
-  assert.match(css, /@media \(max-width: 430px\) \{[\s\S]*?\.lv-month\.is-week \{ grid-auto-rows: 120px; \}/);
+  assert.match(css, /\.lv-month\.is-week \{ grid-auto-rows: clamp\(260px, 40vh, 420px\); \}/);
+  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.lv-month\.is-week \{ grid-auto-rows: clamp\(200px, 32vh, 300px\); \}/);
+  assert.match(css, /@media \(max-width: 430px\) \{[\s\S]*?\.lv-month\.is-week \{ grid-auto-rows: clamp\(180px, 30vh, 260px\); \}/);
   assert.match(css, /\.lv-view-select-wrap \{ position: relative; display: inline-flex; align-items: center; flex: none; \}/);
   assert.match(css, /\.lv-view-select \{[^}]*min-height: var\(--lv-touch\);[^}]*min-width: 96px;[^}]*background: var\(--lv-raised\);/);
   assert.match(css, /\.lv-view-select-icon \{ position: absolute; right: var\(--lv-space-2\); color: var\(--lv-text-2\); pointer-events: none; \}/);

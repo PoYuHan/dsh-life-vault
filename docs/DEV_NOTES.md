@@ -49,6 +49,7 @@
 - 第二十九輪月曆去 today 色與案件即將到來：client 25/25（新增 soon badge test）；vault 59/59 不變；locale 456。
 - 第三十輪客戶拜訪新增按鈕縮小：client 25/25（改寫 visit header 守則）；vault 59/59 不變；locale 456。
 - 第三十一輪月／週檢視與滾輪切換：client 26/26（新增 week/wheel 守則）；vault 59/59 不變；locale 461。
+- 第三十二輪週檢視每日格加高、點日開時間軸：client 26/26（更新週列高守則、新增點日 onOpenDay 守則）；vault 59/59 不變；locale 461。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
@@ -267,6 +268,12 @@
 - **資料驗證**：正式 Vault `snapshot({month:'2026-12'})` today=2026-12-27；days 35 天（2026-11-30–2027-01-03）；week 2026-12-21–27 有 7 天、week 2026-12-28–2027-01-03 有 7 天與 6 筆 tasks（padded days）。`2027-01` snapshot range 2026-12-28–2027-01-31，故 2027-01-04 起的週需載入 1 月；`snapshotHasWeek` 判斷避免多餘 fetch。
 - **測試／文件**：新增 client test「calendar switches months or weeks by mouse wheel and offers a month/week view dropdown」：helper 行為（mondayOf/addDays/weekRangeLabel 同月、跨年、EN；weekStartForMonth 本月／他月；snapshotHasWeek）、Workbench state／persistence、view select 與 options、週標題／aria、wheel 守則（passive false、修飾鍵、select、水平、preventDefault、閾值 40、600ms、260ms quiet gap、方向）、`MonthDayCell` weekView/maxRows、CSS 高度與 select 樣式、無 `.lv-range-chip`、locale 新舊 keys。client **26/26**、vault **59/59**；locale 461；CSS braces 0、無 literal color、`git diff --check`。文件：README、plugin README、使用說明、HIG 審查（item 32、驗證限制）、本筆記；正式 Vault 僅同步指南（備份 `.tmp/vault-backup-20261227-week-view/vault`），不改資料。
 - 尚未在已登入 UI 實拍滾輪手感、軌跡板慣性、原生 select 深色主題、跨月週與 VoiceOver／200% 縮放；以 static 測試與 snapshot 資料驗證。
+
+### 第三十二輪：週檢視每日格加高、點日期開當日時間軸（2026-12-27）
+- **需求**：改成週檢視時，每一天的格子要拉大；點進某一天時以時間軸方式呈現。
+- **實作**：`.lv-month.is-week` 列高由桌機 174px、≤720px 96px、≤430px 120px 改為 `clamp(260px, 40vh, 420px)`、`clamp(200px, 32vh, 300px)`、`clamp(180px, 30vh, 260px)`；月檢視 114／96／120px 不變。`MonthDayCell` 的 `onClick: () => onOpenDay(day.date)`（以及日期按鈕）維持不變：Workbench 的 `onOpenDay: (date) => showDay(date)` 開啟 `DayDialog`，內含當日全天列、00:00–23:00 時間軸、重疊事件並排與前後一天導覽；週檢視因此點任一日期即進入該日時間軸。`maxRows`（月 4／週 7）與內容預算不變。
+- **測試／文件**：client **26/26**（改寫週列高 clamp 守則、新增 `onClick: () => onOpenDay(day.date)` 守則）、vault **59/59**；locale 461 不變；CSS braces 0、無 literal color、`git diff --check`。更新 README、plugin README、HIG 審查與本筆記；未改正式 Vault 資料。
+- 尚未在已登入 UI 實拍週檢視實際高度、點擊進入時間軸、200% 縮放與 VoiceOver；以 static 測試與 CSS 驗證。
 
 ## 交付後調整（2026-12-26，安裝後）
 - **今日代辦分類標籤**：`tasksForDate` 的 routine task（含 override）加入 `category: master.category`；行事曆右側 `TodoPanel` 的 `.lv-task-tag` 改讀 `task.category || t('todos.uncategorized')`，不再硬編碼「例行」，因此顯示「每日例行」等實際 `分類`；移除未用 locale key `todo.routine`。

@@ -174,7 +174,7 @@ window.__ModuleLoader__.load({
 .lv-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; min-width: 0; margin: 0 0 4px; color: var(--lv-text-2); font-size: var(--lv-font-caption); font-weight: var(--lv-weight-semibold); text-align: center; }
 /* Fixed row height keeps every month day cell the same near-square size regardless of event or task count. */
 .lv-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 114px; gap: 6px; min-width: 0; }
-.lv-month.is-week { grid-auto-rows: 174px; }
+.lv-month.is-week { grid-auto-rows: clamp(260px, 40vh, 420px); }
 .lv-day { display: flex; flex-direction: column; gap: 2px; min-width: 0; height: 100%; min-height: 0; overflow: hidden; padding: 2px 5px; border: 1px solid var(--lv-control-border); border-radius: var(--lv-radius-m); background: var(--lv-surface); color: var(--lv-text); cursor: pointer; transition: border-color .14s ease, background .14s ease; }
 .lv-day:active { background: var(--dsw-alias-interactive-bg-active); }
 .lv-month .lv-day.is-today { border-color: var(--lv-accent); background: var(--lv-surface); }
@@ -844,7 +844,7 @@ select.lv-input { appearance: auto; }
   .lv-sec-actions .lv-search-field { flex: 1 1 200px; width: auto; }
   .lv-month-meta { align-items: flex-start; }
   .lv-month { grid-auto-rows: 96px; gap: var(--lv-space-1); }
-  .lv-month.is-week { grid-auto-rows: 96px; }
+  .lv-month.is-week { grid-auto-rows: clamp(200px, 32vh, 300px); }
   .lv-weekdays { gap: var(--lv-space-1); }
   .lv-month .lv-day { height: 100%; min-height: 0; padding: 2px; border-radius: var(--lv-radius-s); align-items: center; }
   .lv-month .lv-day-head { min-height: var(--lv-touch); justify-content: center; gap: 0; }
@@ -886,7 +886,7 @@ select.lv-input { appearance: auto; }
 }
 @media (max-width: 430px) {
   .lv-month { grid-auto-rows: 120px; }
-  .lv-month.is-week { grid-auto-rows: 120px; }
+  .lv-month.is-week { grid-auto-rows: clamp(180px, 30vh, 260px); }
   .lv-tab { padding: 0 var(--lv-space-2); gap: var(--lv-space-1); font-size: var(--lv-font-footnote); }
   .lv-tab svg { width: 16px; height: 16px; }
   .lv-stats { gap: var(--lv-space-2); }
