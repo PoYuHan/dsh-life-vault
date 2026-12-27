@@ -23,7 +23,7 @@
     "dsh": "^0.3.0-rc.4"
   },
   "scripts": {
-    "test": "node --check index.js && node --check client.js && node --check lib/vault.js && node test/vault.test.mjs && node test/client.test.mjs"
+    "test": "node --check index.js && node --check client.js && node --check lib/vault.js && node test/vault.test.mjs && node test/client.test.mjs && node test/platform.test.mjs"
   },
   "dsh": {
     "bundle": {

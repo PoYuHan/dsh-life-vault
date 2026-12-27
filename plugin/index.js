@@ -50,23 +50,97 @@ function seedVaultTemplates(root) {
   }
 }
 
-function pickFolderDialog() {
+function expandHomePath(value) {
+  const trimmed = String(value || '').trim();
+  if (trimmed === '~') return os.homedir();
+  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) return path.join(os.homedir(), trimmed.slice(2));
+  return trimmed;
+}
+
+function normalizePickedPath(value) {
+  const trimmed = String(value || '').trim();
+  if (/^[a-zA-Z]:[\\/]$/.test(trimmed) || /^[\\/]$/.test(trimmed)) return trimmed;
+  return trimmed.replace(/[\\/]+$/, '') || trimmed;
+}
+
+function runFolderPicker(command, args) {
   return new Promise(resolve => {
-    if (process.platform !== 'win32') {
-      resolve({ ok: false, reason: 'picker-unavailable', message: '目前僅支援 Windows 原生資料夾選擇，請直接輸入資料夾路徑。' });
-      return;
-    }
-    const script = "Add-Type -AssemblyName System.Windows.Forms; $dialog = New-Object System.Windows.Forms.FolderBrowserDialog; $dialog.Description = '選擇要建立壽險 Vault 的資料夾'; $dialog.ShowNewFolderButton = $true; if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.SelectedPath) }";
-    execFile('powershell.exe', ['-NoProfile', '-STA', '-Command', script], {
+    execFile(command, args, {
       windowsHide: true, timeout: 180000, maxBuffer: 1024 * 1024,
-    }, (error, stdout) => {
-      if (error) {
-        resolve({ ok: false, reason: 'picker-failed', message: '無法開啟資料夾選擇視窗，請直接輸入資料夾路徑。' });
+    }, (error, stdout, stderr) => {
+      const picked = String(stdout || '').trim();
+      if (!error) {
+        resolve(picked === '__LV_PICKER_CANCELLED__' ? { status: 'cancelled' } : { status: 'ok', path: picked });
         return;
       }
-      resolve({ ok: true, path: String(stdout || '').trim() });
+      if (error.code === 'ENOENT' || error.code === 'EACCES') {
+        resolve({ status: 'missing' });
+        return;
+      }
+      const errorText = String(stderr || '').trim();
+      if (!picked && error.code === 1 && !errorText) {
+        resolve({ status: 'cancelled' });
+        return;
+      }
+      resolve({ status: 'failed' });
     });
   });
+}
+
+function pickerFailure(status) {
+  return status === 'missing'
+    ? { ok: false, reason: 'picker-unavailable', message: '這台系統找不到可用的原生資料夾選擇工具，請直接輸入完整路徑。' }
+    : { ok: false, reason: 'picker-failed', message: '無法開啟資料夾選擇視窗，請直接輸入完整路徑。' };
+}
+
+async function pickFolderOnWindows() {
+  const script = "Add-Type -AssemblyName System.Windows.Forms; $dialog = New-Object System.Windows.Forms.FolderBrowserDialog; $dialog.Description = '選擇要建立壽險 Vault 的資料夾'; $dialog.ShowNewFolderButton = $true; if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.SelectedPath) }";
+  const result = await runFolderPicker('powershell.exe', ['-NoProfile', '-STA', '-Command', script]);
+  if (result.status === 'ok') return { ok: true, path: result.path };
+  if (result.status === 'cancelled') return { ok: true, path: '' };
+  return pickerFailure(result.status);
+}
+
+async function pickFolderOnMac() {
+  const script = [
+    'try',
+    '  set chosen to choose folder with prompt "選擇要建立壽險 Vault 的資料夾"',
+    '  return POSIX path of chosen',
+    'on error number -128',
+    '  return "__LV_PICKER_CANCELLED__"',
+    'end try',
+  ].join('\n');
+  const result = await runFolderPicker('/usr/bin/osascript', ['-e', script]);
+  if (result.status === 'ok') return { ok: true, path: result.path };
+  if (result.status === 'cancelled') return { ok: true, path: '' };
+  return pickerFailure(result.status);
+}
+
+async function pickFolderOnLinux() {
+  const title = '選擇要建立壽險 Vault 的資料夾';
+  const attempts = [
+    ['zenity', ['--file-selection', '--directory', '--title=' + title]],
+    ['kdialog', ['--title', title, '--getexistingdirectory', os.homedir()]],
+    ['yad', ['--file', '--directory', '--title=' + title]],
+  ];
+  let sawFailure = false;
+  for (const [command, args] of attempts) {
+    const result = await runFolderPicker(command, args);
+    if (result.status === 'ok') return { ok: true, path: result.path };
+    if (result.status === 'cancelled') return { ok: true, path: '' };
+    if (result.status === 'failed') sawFailure = true;
+  }
+  return pickerFailure(sawFailure ? 'failed' : 'missing');
+}
+
+async function pickFolderDialog() {
+  const picked = process.platform === 'win32'
+    ? await pickFolderOnWindows()
+    : process.platform === 'darwin'
+      ? await pickFolderOnMac()
+      : await pickFolderOnLinux();
+  if (picked.ok && picked.path) return { ok: true, path: normalizePickedPath(picked.path) };
+  return picked;
 }
 
 /** DSH starts this plugin only when its webserver is available. */
@@ -174,7 +248,7 @@ export function apply(ctx, config) {
               failure(res, 409, 'vault-already-configured', '已經設定過 Obsidian Vault。');
               return;
             }
-            const requested = typeof body.path === 'string' ? body.path.trim() : '';
+            const requested = typeof body.path === 'string' ? expandHomePath(body.path) : '';
             if (!requested) {
               failure(res, 400, 'path-required', '請選擇要建立 Vault 的資料夾路徑。');
               return;
