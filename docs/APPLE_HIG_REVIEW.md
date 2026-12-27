@@ -1,6 +1,7 @@
 # Apple HIG 評審與 Refit 報告：壽險工作台
 
 - **日期**：2026-12-25–26（Asia/Taipei）
+- **後續版本編號（2026-12-27）**：repo 版本重設為 **0.1.0**（首次公開發布）；本文審查時的 0.7.0 是當時的開發版版本號。
 - **對象**：`@local/dsh-life-vault-apple-hig` 0.7.0（顯示名稱 **壽險工作台**／`Life vault`）的 DSH Web 外掛（`plugin/client.js`、`plugin/test/`、README 與 DEV_NOTES）
 - **分支／工作區**：`dsh-life-vault-apple-hig`，isolated worktree `/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig`；live checkout `/mnt/hdd/dsh-plugin/dsh-life-vault` 的 `main` 未被改動。本版本以獨立 bundle（獨立 package／route／panel／locale namespace／設定檔）安裝在 DSH web profile，與既有 `@local/dsh-life-vault` 並存；安裝結果與證據見第 9 節。
 - **後續狀態（2026-12-27）**：`dsh-life-vault-apple-hig` 分支已合併回 `main` 並連同 worktree 移除；DSH web profile 現在直接 link main checkout 的 `plugin/`（bundle 名稱仍為 `@local/dsh-life-vault-apple-hig`）。以下第 3、4 行與第 9 節保留為當時的審查與安裝歷史紀錄。

@@ -3,7 +3,7 @@
 ## 專案目標
 把 Obsidian 壽險行事曆 Vault 做成 DSH 外掛「壽險工作台」（套件 `@local/dsh-life-vault-apple-hig`）：在同一個畫面看案件、例行任務、月曆與當日行程，並直接讀寫 Vault 的 Markdown。資料格式與制度**以 Obsidian Vault 為準**；`demo-vault/` 只是同格式的示範資料，案件不必與正式 Vault 相同。
 
-## 目前狀態（2026-12-27，v0.7.0 Apple HIG refit，已安裝）
+## 目前狀態（2026-12-27，v0.1.0 Apple HIG refit，已安裝）
 - Host + Client 外掛為 **`@local/dsh-life-vault-apple-hig`**（顯示名稱 **壽險工作台**）；2026-12-27 已把 `dsh-life-vault-apple-hig` 分支 fast-forward 合併回 `main` 並移除該 worktree／分支，DSH web profile 的相同 bundle 已重新 link 至 main checkout 的 `plugin/` 並啟用（`application: applied`；`list_plugins` active）。舊 `@local/dsh-life-vault` 別名已從 profile 移除；並行的 `@local/dsh-life-vault-material-design` 仍 active。原 worktree 的備份與工具保留在 main checkout 的 `.tmp/apple-hig-worktree/`。
 - Host 預設讀取 `/mnt/hdd/壽險行事曆Vault`；不存在時回退到與 plugin 同層的 `demo-vault/`。`config.vaultPath`、`DSH_LIFE_VAULT_APPLE_HIG_PATH`（相容 `DSH_LIFE_VAULT_PATH`）可覆寫；設定存 `life-vault-apple-hig.json`，未設定時唯讀 fallback 舊 `life-vault.json`。
 - Client 以 DSH 原生 Slot 註冊左側「壽險工作台」與主面板；四個頁籤（行事曆／案件／代辦事項／客戶）、月曆＋當日行程 sheet、案件／客戶 sheet。介面依 Apple HIG Web/DSH 替代原則重構，詳見 [`APPLE_HIG_REVIEW.md`](APPLE_HIG_REVIEW.md)。
@@ -52,6 +52,7 @@
 - 第三十二輪週檢視每日格加高、點日開時間軸：client 26/26（更新週列高守則、新增點日 onOpenDay 守則）；vault 59/59 不變；locale 461。
 - 第三十三輪跨平台資料夾選擇：client 26/26 不變；vault 59/59 不變；platform 4/4（新增 Windows／macOS／Linux picker 與 placeholder 靜態守則）；locale 461。
 - 第三十四輪改名與 Vault AGENTS.md：client 26/26（更新 sidebar 標籤）、vault 59/59 不變、platform 4/4 不變、agents 4/4（新增）；locale 461。
+- 第三十五輪公開發布版本：package 版本改為 **0.1.0**、README 加 GitHub Git spec 安裝方式、repo 轉為 public；測試維持 vault 59/59、client 26/26、platform 4/4、agents 4/4。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
@@ -290,6 +291,12 @@
 - **新 Vault 種子**：`plugin/lib/vault-seeds/` 內含與 `demo-vault` 相同的 `00_使用說明.md`、`案件總覽.base`、`客戶案件.base` 與 `範本/` 4 個檔案；`seedVaultFiles(root)` 只在目標缺少時複製，新增 Vault 不再只有空資料夾，agent 可直接讀規範與範本。`package.json` 的 `files` 加入 `lib/vault-seeds/**`。`AGENTS.md` template 同步補上：欄位名稱需完全一致、YAML 值含冒號／#／引號要加雙引號、`events` 必須一行合法 JSON、既有案件追加 event 後要把頂層 `下一步`/`due`/`allDay` 對齊最早未完成 event、不確定時先讀範本或詢問。
 - **測試／文件**：新增 [`plugin/test/agents.test.mjs`](plugin/test/agents.test.mjs) 4 項（寫入一次不覆蓋、template 內容、index 接線與 package `files`、seed 與 demo-vault byte-for-byte 一致且不覆寫）；client **26/26**、vault **59/59**、platform **4/4**、agents **4/4**；`lib/*.md`、`lib/vault-seeds/**` 已加入 package `files`。README、plugin README、HIG 報告與使用說明更新；正式 Vault 備份於 `.tmp/vault-backup-20261227-rename-agents/vault`，僅同步使用說明並由插件建立 AGENTS.md；未改其他客戶／案件資料。
 - 尚未在已登入 UI 實拍側欄／外掛管理名稱或實際把 Vault 當 workspace 讓 agent 讀取 AGENTS.md；以 static 測試、檔案內容與 DSH `AGENTS.md` 載入規則確認。
+
+### 第三十五輪：版本重設為 0.1.0 並公開發布（2026-12-27）
+- **版本**：`plugin/package.json` 由 0.7.0 改為 **0.1.0**；README／plugin README／目前狀態標題同步；舊的 v0.4.0–v0.7.0 段落保留為歷史。
+- **安裝**：新增 README「從 GitHub 安裝（公開 repo）」：DSH Web profile 的 Plugins → Add plugin 輸入 `github:PoYuHan/dsh-life-vault#v0.1.0&path:/plugin`（bundle 在 `plugin/` 子目錄，`path:/plugin` 不可省略）；repo 轉 public 後即可安裝，不列入官方目錄。
+- **驗證**：`npm test` 不變（vault 59/59、client 26/26、platform 4/4、agents 4/4）；GitHub 公開後以 `git ls-remote`／pnpm 從 tag 取得 bundle 驗證。
+- 尚未在另一台全新的 DSH profile 實際按下 Add plugin 驗證完整 UI 安裝流程；以 GitHub 可讀性與 pnpm 下載結果為準。
 
 ## 交付後調整（2026-12-26，安裝後）
 - **今日代辦分類標籤**：`tasksForDate` 的 routine task（含 override）加入 `category: master.category`；行事曆右側 `TodoPanel` 的 `.lv-task-tag` 改讀 `task.category || t('todos.uncategorized')`，不再硬編碼「例行」，因此顯示「每日例行」等實際 `分類`；移除未用 locale key `todo.routine`。

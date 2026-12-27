@@ -1,6 +1,6 @@
 # 壽險工作台 · @local/dsh-life-vault-apple-hig
 
-DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main` 面板，讀寫本機 Obsidian 壽險 Vault；預設路徑 `/mnt/hdd/壽險行事曆Vault`，找不到時使用同層 `demo-vault/`。版本 **0.7.0（Apple HIG UI refit）**。`demo-vault/` 內皆為假資料。
+DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main` 面板，讀寫本機 Obsidian 壽險 Vault；預設路徑 `/mnt/hdd/壽險行事曆Vault`，找不到時使用同層 `demo-vault/`。版本 **0.1.0（Apple HIG UI refit）**。`demo-vault/` 內皆為假資料。
 
 > 介面依 Apple Human Interface Guidelines 的 Web/DSH 替代原則重構：系統字體堆疊、語意色彩、text style 字級、44px 觸控目標、sheet 模態、鍵盤與螢幕閱讀器語意、Reduce Motion／Reduce Transparency／Increase Contrast。此為 Web 外掛近似實作，不是 Apple 原生 App，也不宣稱官方相容。完整審查見 [`../docs/APPLE_HIG_REVIEW.md`](../docs/APPLE_HIG_REVIEW.md)。
 
