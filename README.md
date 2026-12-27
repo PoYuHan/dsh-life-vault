@@ -78,7 +78,7 @@
 這個 repo 公開後，朋友可以直接在 DSH 用 Git spec 安裝，不需要列入官方目錄：
 
 1. DSH 版本需符合 `^0.3.0-rc.4`（本 repo 的 `engines.dsh`），使用 Web profile。
-2. 在 DSH 的 **Plugins → Add plugin** 輸入下列任一 Git spec：
+2. 在 DSH 的 **Plugins → Add plugin** 輸入下列任一 Git spec（也可直接貼 GitHub 網址 `https://github.com/PoYuHan/dsh-life-vault`）：
    ```text
    github:PoYuHan/dsh-life-vault
    ```
