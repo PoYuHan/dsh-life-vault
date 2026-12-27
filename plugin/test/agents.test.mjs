@@ -55,6 +55,7 @@ test('root package manifest exposes the plugin bundle for direct GitHub install'
   assert.equal(root.version, pkg.version);
   assert.equal(root.type, 'module');
   assert.equal(root.engines.dsh, pkg.engines.dsh);
+  assert.equal(pkg.engines.dsh, '^0.3.0-rc.4 || ^0.4.0-rc.1');
   assert.deepEqual(root.dsh.client, pkg.dsh.client);
   assert.equal(root.dsh.bundle.patch, './plugin/cordis.patch.yml');
   assert.deepEqual(root.exports, {

@@ -3,7 +3,7 @@
 ## 專案目標
 把 Obsidian 壽險行事曆 Vault 做成 DSH 外掛「壽險工作台」（套件 `@local/dsh-life-vault-apple-hig`）：在同一個畫面看案件、例行任務、月曆與當日行程，並直接讀寫 Vault 的 Markdown。資料格式與制度**以 Obsidian Vault 為準**；`demo-vault/` 只是同格式的示範資料，案件不必與正式 Vault 相同。
 
-## 目前狀態（2026-12-27，v0.1.0 Apple HIG refit，已安裝）
+## 目前狀態（2026-12-27，v0.1.1 Apple HIG refit，已安裝）
 - Host + Client 外掛為 **`@local/dsh-life-vault-apple-hig`**（顯示名稱 **壽險工作台**）；2026-12-27 已把 `dsh-life-vault-apple-hig` 分支 fast-forward 合併回 `main` 並移除該 worktree／分支，DSH web profile 的相同 bundle 已重新 link 至 main checkout 的 `plugin/` 並啟用（`application: applied`；`list_plugins` active）。舊 `@local/dsh-life-vault` 別名已從 profile 移除；並行的 `@local/dsh-life-vault-material-design` 仍 active。原 worktree 的備份與工具保留在 main checkout 的 `.tmp/apple-hig-worktree/`。
 - Host 預設讀取 `/mnt/hdd/壽險行事曆Vault`；不存在時回退到與 plugin 同層的 `demo-vault/`。`config.vaultPath`、`DSH_LIFE_VAULT_APPLE_HIG_PATH`（相容 `DSH_LIFE_VAULT_PATH`）可覆寫；設定存 `life-vault-apple-hig.json`，未設定時唯讀 fallback 舊 `life-vault.json`。
 - Client 以 DSH 原生 Slot 註冊左側「壽險工作台」與主面板；四個頁籤（行事曆／案件／代辦事項／客戶）、月曆＋當日行程 sheet、案件／客戶 sheet。介面依 Apple HIG Web/DSH 替代原則重構，詳見 [`APPLE_HIG_REVIEW.md`](APPLE_HIG_REVIEW.md)。
@@ -53,6 +53,7 @@
 - 第三十三輪跨平台資料夾選擇：client 26/26 不變；vault 59/59 不變；platform 4/4（新增 Windows／macOS／Linux picker 與 placeholder 靜態守則）；locale 461。
 - 第三十四輪改名與 Vault AGENTS.md：client 26/26（更新 sidebar 標籤）、vault 59/59 不變、platform 4/4 不變、agents 4/4（新增）；locale 461。
 - 第三十五輪公開發布版本：package 版本改為 **0.1.0**、README 加 GitHub Git spec 安裝方式、repo 轉為 public；測試維持 vault 59/59、client 26/26、platform 4/4、agents 5/5（新增根 package 守則）。
+- 第三十六輪 DSH 0.4.0-rc.1 相容：`engines.dsh` 改為 `^0.3.0-rc.4 || ^0.4.0-rc.1`，版本 **0.1.1**，tag `v0.1.1`；tests 不變。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
@@ -298,6 +299,12 @@
 - **驗證**：vault 59/59、client 26/26、platform 4/4、agents 5/5；GitHub 公開後以 `git ls-remote`／pnpm 從 tag 取得 bundle 驗證。
 - **根目錄 DSH package**：另加 repo 根目錄 [`package.json`](package.json) 宣告同名 bundle，`exports` 指向 `plugin/index.js`、`plugin/client.js`、`plugin/locale/*.json`、`plugin/icon.svg`，`dsh.bundle.patch` 指向 `plugin/cordis.patch.yml`；讓使用者直接輸入 `github:PoYuHan/dsh-life-vault`（不帶 `path:/plugin`）也能被 DSH 識別。`plugin/package.json` 仍保留，本地 profile 與帶 `path:/plugin` 的舊 spec 不受影響；新增 agents test 驗證根 package 的 exports／bundle 宣告與檔案存在。
 - 尚未在另一台全新的 DSH profile 實際按下 Add plugin 驗證完整 UI 安裝流程；以 GitHub 可讀性與 pnpm 下載結果為準。
+
+### 第三十六輪：支援 DSH 0.4.0-rc.1（2026-12-27）
+- **問題**：MacBook 的 DSH 0.4.0-rc.1 顯示外掛不相容；`engines.dsh` 原本是 `^0.3.0-rc.4`，只覆蓋 0.3.x，0.4.0-rc.1 會落在範圍外。
+- **修正**：root `package.json` 與 `plugin/package.json` 的 `engines.dsh` 改為 `^0.3.0-rc.4 || ^0.4.0-rc.1`（同時支援 0.3.0-rc.4 以上與 0.4.0-rc.1 以上）；版本同 bump 為 **0.1.1**，將建立 tag `v0.1.1`。
+- **相容性檢查**：讀 DSH 0.4.0-rc.1 的 upgrade guide（v0.3.0-rc.4、v0.4.0-alpha.1/2/3）：插件使用的 Host `webServer` 與 Client slots（`main`、`sidebar.panellist`、`conversation.content`、`conversation.session`、`ctx.layout.selectPanel`、`ctx.locale.register`）在 0.4 套件原始碼中仍存在；本次未踩到指南列出的 breaking changes（agent loop create、workspace environment、timer std:timer、transcript width 等）。未在 0.4.0-rc.1 實機完整啟動／點擊 UI 驗證。
+- **驗證**：測試同上（59/59、26/26、4/4、5/5）。
 
 ## 交付後調整（2026-12-26，安裝後）
 - **今日代辦分類標籤**：`tasksForDate` 的 routine task（含 override）加入 `category: master.category`；行事曆右側 `TodoPanel` 的 `.lv-task-tag` 改讀 `task.category || t('todos.uncategorized')`，不再硬編碼「例行」，因此顯示「每日例行」等實際 `分類`；移除未用 locale key `todo.routine`。

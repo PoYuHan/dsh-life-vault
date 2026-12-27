@@ -2,7 +2,7 @@
 
 把壽險案件管理做成 DeepSeek Harness（DSH）的本地外掛 **壽險工作台**（套件 `@local/dsh-life-vault-apple-hig`）：在同一個畫面管理行事曆、案件、代辦事項與客戶，並直接讀寫 Obsidian Vault 的 Markdown 筆記。
 
-> 目前版本 **0.1.0（Apple HIG UI refit）**。資料格式以 Obsidian Vault（`/mnt/hdd/壽險行事曆Vault`）為準；`demo-vault/` 是相同格式的示範資料，姓名、電話、保單號與案件內容都是假資料。
+> 目前版本 **0.1.1（Apple HIG UI refit）**。資料格式以 Obsidian Vault（`/mnt/hdd/壽險行事曆Vault`）為準；`demo-vault/` 是相同格式的示範資料，姓名、電話、保單號與案件內容都是假資料。
 >
 > 本專案以 `main` 為開發主線：依 Apple Human Interface Guidelines 的 Web/DSH 替代原則重構介面，bundle 套件為 **`@local/dsh-life-vault-apple-hig`**、顯示名稱 **壽險工作台**（英文 `Life vault`）。原本的 `dsh-life-vault-apple-hig` worktree／分支已於 2026-12-27 合併回 `main` 並移除，profile 的舊 `@local/dsh-life-vault` 別名也已移除。完整基線評審、修正對照與重審見 [docs/APPLE_HIG_REVIEW.md](docs/APPLE_HIG_REVIEW.md)。最終獨立重審：**90.1%**（101 PASS／25 PARTIAL／0 FAIL／12 N/A，**0 Blocker**，依 skill 門檻屬「符合 Apple HIG（程式／靜態規格層面）」）；補 D3/D4 文件表後估計 90.5–90.9%（未再獨立計分）。**安裝狀態**：2026-12-27 已由 main checkout 的 `plugin/` 重新 link 並啟用（`application: applied`；`list_plugins` row active、`list_bundles` installed），與並行的 `@local/dsh-life-vault-material-design` 並存；歷史安裝紀錄見報告第 9 節。這是 Web 外掛的近似實作，不是 Apple 原生 App，也不宣稱 Apple 官方相容；實際畫面與 VoiceOver／200%／觸控裝置仍待登入實測。
 
@@ -77,16 +77,16 @@
 
 這個 repo 公開後，朋友可以直接在 DSH 用 Git spec 安裝，不需要列入官方目錄：
 
-1. DSH 版本需符合 `^0.3.0-rc.4`（本 repo 的 `engines.dsh`），使用 Web profile。
+1. DSH 版本需符合 `^0.3.0-rc.4 || ^0.4.0-rc.1`（本 repo 的 `engines.dsh`，支援 DSH 0.3.0-rc.4 以上與 0.4.0-rc.1 以上），使用 Web profile。
 2. 在 DSH 的 **Plugins → Add plugin** 輸入下列任一 Git spec（也可直接貼 GitHub 網址 `https://github.com/PoYuHan/dsh-life-vault`）：
    ```text
    github:PoYuHan/dsh-life-vault
    ```
    或
    ```text
-   github:PoYuHan/dsh-life-vault#v0.1.0&path:/plugin
+   github:PoYuHan/dsh-life-vault#v0.1.1&path:/plugin
    ```
-   第一種直接安裝 repo 根目錄的 DSH package（根目錄 [`package.json`](package.json) 已宣告 bundle，並把入口指向 `plugin/`）；第二種固定使用 v0.1.0 tag 的 `plugin/` 子目錄，`&path:/plugin` 不能省略。若要用其他固定版本，將 `v0.1.0` 換成完整 commit SHA；DSH 的 Git 外掛更新路徑也要求固定 commit 與相同 `path:`。
+   第一種直接安裝 repo 根目錄的 DSH package（根目錄 [`package.json`](package.json) 已宣告 bundle，並把入口指向 `plugin/`）；第二種固定使用 v0.1.0 tag 的 `plugin/` 子目錄，`&path:/plugin` 不能省略。若要用其他固定版本，將 `v0.1.1` 換成完整 commit SHA；DSH 的 Git 外掛更新路徑也要求固定 commit 與相同 `path:`。
 3. 安裝後重新載入 DSH，左側會出現 **壽險工作台**。第一次開啟時選擇一個新的／空的資料夾建立 Vault；會自動放入 `AGENTS.md`、`00_使用說明.md`、`範本/` 與 `.base` 檔。
 
 > repo 目前是公開的；這是給認識的人直接安裝用的 Git spec，不會自動出現在 DSH 官方外掛清單。
@@ -126,7 +126,7 @@ node test/vault.test.mjs
 node test/client.test.mjs
 ```
 
-套件也有 `npm test`（含 `node --check`、59 項 Vault store 測試、26 項 client／HIG 靜態守則、4 項跨平台 picker 與 5 項 AGENTS.md／包裝靜態守則）。測試使用 `demo-vault` 的暫存複本，不會改動正式 Vault。外掛需要 DSH `^0.3.0-rc.4`。
+套件也有 `npm test`（含 `node --check`、59 項 Vault store 測試、26 項 client／HIG 靜態守則、4 項跨平台 picker 與 5 項 AGENTS.md／包裝靜態守則）。測試使用 `demo-vault` 的暫存複本，不會改動正式 Vault。外掛需要 DSH `^0.3.0-rc.4 || ^0.4.0-rc.1`。
 
 HIG 靜態守則會檢查：語意 token 與無 literal color、type ramp／44px 觸控 token／對比色推導、tabs＋tabpanel＋方向鍵、dirty-close／單一模態／inert、全天／重複且無結束日期、長按 0.5 秒選單與編輯刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、單選／多選標籤 combobox 與篩選器、標籤刪除雙重確認與全域移除、三選一新增行程與日 sheet 框選時段、開始時間自動 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、客戶唯讀詳情與拜訪紀錄（可修改／刪除、內容一般文字）、案件／關聯案件排序、進度紀錄只提供修改／刪除且 hover／focus 才顯示（按鈕與標題同高）、持久錯誤與 retry、reduced motion／transparency／contrast、safe area 等。實際視覺、VoiceOver/NVDA 與 200% 縮放仍待登入後的 DSH UI 手動確認。；以及左側 DSH 對話面板（conversation.content embedded／session-maybe child slot／resizer 300–480／收合與 localStorage／窄版抽屜與隔離 DSH 控件的 reset）。
 
