@@ -41,10 +41,11 @@
 ## 已驗證
 - `node --check`：`index.js`、`client.js`、`lib/vault.js` 全部通過（`npm test` 內建）。
 - `node test/vault.test.mjs`：**59/59 pass**，涵蓋月曆格、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/repeatInterval、`endRecur` 已移除（舊欄位忽略、更新時刪除）、全天例行編輯保留 `allDay`、task 分類、分類改名／合併／驗證、案件編號（預設空白／選填／唯一／讀取）、案件更新與驗證、`updateCaseMeta`（含標籤）、案件／客戶 `標籤`、`addCustomerVisit`（`拜訪紀錄` 前置、格式、驗證）、`deleteCase`、`deleteCustomer`、`deleteRoutine`、`deleteCaseEvent`（API）。
-- `node test/client.test.mjs`：**23/23 pass**（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、全天／重複勾選位置與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／三欄編輯／刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、標籤刪除雙重確認與全域移除、三選一新增行程與框選時間、開始時間 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、單選／多選標籤 combobox 與標籤篩選器、客戶唯讀詳情（無電話／Email）／一般文字拜訪紀錄／修改分離、案件／關聯案件排序、錯誤持久化與 retry）。
+- `node test/client.test.mjs`：**24/24 pass**（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、全天／重複勾選位置與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／三欄編輯／刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、標籤刪除雙重確認與全域移除、三選一新增行程與框選時間、開始時間 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、單選／多選標籤 combobox 與標籤篩選器、客戶唯讀詳情（無電話／Email）／一般文字拜訪紀錄／修改分離、案件／關聯案件排序、錯誤持久化與 retry）。
 - 第二十五輪新增左側 DSH 對話面板：client 仍全數通過（新增 dock static test）；vault 59/59 不變。
 - 第二十六輪月曆固定列高與行事曆客戶回頁：client 23/23（新增 1 項）；vault 59/59 不變。
 - 第二十七輪月格近正方形與代辦 chip：client 23/23 不變（改寫月曆測試）；vault 59/59 不變；locale 462。
+- 第二十八輪移除逾期狀態：client 24/24（新增 overdue 移除守則）；vault 59/59 不變；locale 456。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
@@ -232,6 +233,14 @@
 - **無障礙**：任務 chip 與 event chip 同為 `tabIndex: -1` 的滑鼠／觸控入口，日期 head 仍是 roving 鍵盤入口（aria-label 加入隱藏摘要、title 放 hiddenSummary）；手機隱藏任務 chip 與 overflow，保留行程記號；桌機 chip 18px 為密集月檢視取捨。
 - **測試／文件**：vault **59/59** 不變；client **23/23**（改寫月曆測試：114px／96px／120px、18px chip、boxed task、時間只在 title/aria、4 列預算、`+N` badge、移除 old more 控制；仍含 calendar customer 回頁與 DSH dock 測試）；CSS braces 0、無 literal color、`git diff --check`；文件：README、plugin README、使用說明（行事曆頁）、HIG 審查（item 29、驗證限制）、本筆記；正式 Vault 僅同步指南（備份 `.tmp/vault-backup-20261227-month-square/vault`），不改資料。
 - 尚未在已登入 UI 實拍實際高寬比、18px chip 可讀性、`+N` badge 或 VoiceOver；比例依月格寬 90–125px 推算約 0.91–1.27。
+
+### 第二十八輪：移除逾期狀態、紅色樣式與逾期摘要（2026-12-27）
+- **需求**：行程已無過期問題；刪除所有逾期相關功能，卡片與月曆不再因逾期或快到期變紅，原本逾期者改為一般行程。
+- **案件 tone／dueInfo**：`toneFromDue(due, today)` 移除負 delta → overdue，改 `diffDays(today, due) === 0 ? 'today' : 'upcoming'`；`dueInfo` 只對 `today` 設「今天」、`upcoming` 且 `days > 0` 設「N 天後」，過去日期 relative 為空。`CaseCard`／`CaseListRow` 移除 overdue badge、alert icon、`.is-overdue` class 與 aria 多餘 `·`；`.lv-case.is-today`／`.is-closed`、`.is-done` 保留；`sortCasesByProximity`、`caseNextSchedule` 不動。
+- **月曆／日 sheet**：`calendarEntryTone` 未完成案件使用 `toneFromDue`（過去→upcoming 一般行程）；`MonthDayCell` 的 toneLabel／icon 移除 overdue；`MonthCalendar` legend 移除「逾期」 `<li>`；`DayDialog` `iconFor`／`statusPrefix` 移除 overdue；CSS 移除 `.lv-legend-icon.is-overdue`、`.lv-event.is-overdue`（含 mark 與 hover）、`.lv-case.is-overdue`（含 hover）、`.lv-status.is-overdue`、`.lv-due.is-overdue`、`.lv-day-chip.is-overdue`、`.lv-day-event.is-overdue`、mobile `.lv-month .lv-event.is-overdue`。
+- **摘要**：移除 `overdueCases` 與逾期 stat 卡；`.lv-stats` `repeat(4)`→`repeat(3)`，刪 `.lv-stat--error`／`--ok`；`.lv-page.has-dsh .lv-stats` 維持 2 欄、≤900 2 欄、≤360 1 欄；摘要改為進行中案件、今日例行、最近期限。
+- **locale／文件／測試**：移除 `stats.overdue*`、`legend.overdue`、`case.overdue*` 共 6 keys（locale **456** keys，zh/en 無缺／無 unused）；新增 client test「overdue concept is removed so past-due cases and events stay normal」：以 `new Function` 實測 `toneFromDue`（過去/今天/未來/空值）、`dueInfo` days>0、`calendarEntryTone` 分支、source/CSS 無 overdue、summary 3 卡、legend 2 項、locale 無逾期字串；client **24/24**、vault **59/59**；CSS braces 0、無 literal color、`git diff --check`。文件：README、plugin README、使用說明（行事曆頁）、HIG 審查（item 30、驗證限制）、本筆記；正式 Vault 僅同步指南（備份 `.tmp/vault-backup-20261227-no-overdue/vault`），不改資料。
+- 尚未在已登入 UI 實拍過去到期日卡片／月曆行程／3 卡摘要與 200% 縮放；以 CSS／static 與資料推導驗證。
 
 ## 交付後調整（2026-12-26，安裝後）
 - **今日代辦分類標籤**：`tasksForDate` 的 routine task（含 override）加入 `category: master.category`；行事曆右側 `TodoPanel` 的 `.lv-task-tag` 改讀 `task.category || t('todos.uncategorized')`，不再硬編碼「例行」，因此顯示「每日例行」等實際 `分類`；移除未用 locale key `todo.routine`。

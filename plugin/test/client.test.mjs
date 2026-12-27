@@ -1202,6 +1202,50 @@ test('calendar customer visit sheets keep the calendar page underneath on close'
   assert.match(source, /onOpenCustomer: showCustomer,/);
 });
 
+test('overdue concept is removed so past-due cases and events stay normal', () => {
+  const source = readSource();
+  const css = readCss();
+  const toneStart = source.indexOf('function toneFromDue(');
+  const toneEnd = source.indexOf('function caseTone(', toneStart);
+  assert.ok(toneStart > 0 && toneEnd > toneStart);
+  const toneSrc = source.slice(toneStart, toneEnd);
+  assert.match(toneSrc, /return diffDays\(today, due\) === 0 \? 'today' : 'upcoming';/);
+  assert.doesNotMatch(toneSrc, /overdue/);
+  const toneFromDue = new Function('diffDays', toneSrc + '; return toneFromDue;')((a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000));
+  assert.equal(toneFromDue('2026-12-20', '2026-12-27'), 'upcoming');
+  assert.equal(toneFromDue('2026-12-27', '2026-12-27'), 'today');
+  assert.equal(toneFromDue('2026-12-30', '2026-12-27'), 'upcoming');
+  assert.equal(toneFromDue('', '2026-12-27'), 'none');
+  const dueStart = source.indexOf('function dueInfo(');
+  const dueEnd = source.indexOf('function splitTitle(', dueStart);
+  const dueSrc = source.slice(dueStart, dueEnd);
+  assert.match(dueSrc, /if \(days > 0\) relative = fill\(t\('case\.upcoming'\), \{ n: days \}\);/);
+  assert.doesNotMatch(dueSrc, /overdue|case\.overdue/);
+  assert.match(source, /if \(entry\.kind === 'case'\) return entry\.completed \? 'done' : toneFromDue\(entry\.date, today\);/);
+  assert.doesNotMatch(source, /case\.overdueStatus|legend\.overdue|stats\.overdue|is-overdue|overdueCases|overdueStatus/);
+  assert.doesNotMatch(css, /is-overdue/);
+  assert.match(css, /\.lv-stats \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); gap: var\(--lv-space-3\); margin-bottom: var\(--lv-space-6\); \}/);
+  assert.doesNotMatch(css, /\.lv-stat--error|\.lv-stat--ok/);
+  const statsStart = source.indexOf("const stats = h('div', { className: 'lv-stats' }");
+  const statsEnd = source.indexOf('const header = h(', statsStart);
+  assert.ok(statsStart > 0 && statsEnd > statsStart);
+  const statsSrc = source.slice(statsStart, statsEnd);
+  assert.equal((statsSrc.match(/lv-stat--blue/g) || []).length, 2);
+  assert.equal((statsSrc.match(/lv-stat--amber/g) || []).length, 1);
+  assert.doesNotMatch(statsSrc, /alert|overdue|error|ok/);
+  const legendStart = source.indexOf('const legend = h(');
+  const legendEnd = source.indexOf("return h('section'", legendStart);
+  assert.ok(legendStart > 0 && legendEnd > legendStart);
+  const legendSrc = source.slice(legendStart, legendEnd);
+  assert.equal((legendSrc.match(/h\('li'/g) || []).length, 2);
+  assert.doesNotMatch(legendSrc, /overdue|alert/);
+  const zhStart = source.indexOf('const ZH = {');
+  const zhEnd = source.indexOf(';', zhStart);
+  const zh = JSON.parse(source.slice(zhStart + 'const ZH = '.length, zhEnd));
+  assert.equal(Object.keys(zh).some(key => /overdue/i.test(key)), false);
+  assert.equal(/逾期|過期/.test(JSON.stringify(zh)), false);
+});
+
 test('error feedback persists and can be retried', () => {
   const source = readSource();
   assert.match(source, /if \(!notice \|\| notice\.kind === 'error'\) return undefined/);
