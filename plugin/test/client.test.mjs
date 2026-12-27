@@ -101,7 +101,7 @@ test('client embeds the current DSH conversation in a resizable left dock', () =
   assert.match(css, /\.lv-workbench \{[^}]*display: flex/);
   assert.match(css, /\.lv-dsh-dock \{[^}]*flex: 0 0 var\(--lv-dsh-width, 340px\)/);
   assert.match(css, /\.lv-dsh-resizer \{[^}]*cursor: col-resize/);
-  assert.match(css, /\.lv-page\.has-dsh \.lv-month-layout \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+  assert.match(css, /\.lv-page\.has-dsh \.lv-month-layout \{ grid-template-columns: minmax\(0, 1fr\);[^}]*\}/);
   assert.match(css, /@media \(max-width: 900px\)[\s\S]*\.lv-dsh-dock \{[^}]*position: absolute/);
   assert.match(css, /:not\(\.lv-dsh-dock \*\)/);
 });
@@ -585,15 +585,18 @@ test('customer view hides phone/email, puts add-visit in the visits header, and 
   assert.match(source, /onClose: closeCustomer, onSave: saveCustomer, onAddVisit: addCustomerVisit, onUpdateVisit: updateCustomerVisit, onDeleteVisit: deleteCustomerVisit, onOpenCase: showCase, onDeleteTag: deleteTag/);
   assert.match(source, /h\('button', \{ type: 'button', className: 'lv-icon-btn lv-dialog-close', 'aria-label': t\('dialog\.close'\)/);
 
-  assert.match(source, /\.lv-visit-head \{[^}]*display: flex; align-items: center; justify-content: space-between/);
-  assert.match(source, /\.lv-visit-head \.lv-mini-title \{ margin: 0; \}/);
+  assert.match(source, /\.lv-visit-head, \.lv-customer-info-head \{[^}]*display: flex; align-items: center; justify-content: space-between/);
+  assert.match(source, /\.lv-visit-head \.lv-mini-title, \.lv-customer-info-head \.lv-mini-title \{ margin: 0; \}/);
   assert.match(source, /\.lv-visit-add \{ flex: none; box-sizing: border-box; height: var\(--lv-history-line\); min-height: 0; padding: 0 var\(--lv-space-2\); border-radius: 999px; line-height: 1; \}/);
   assert.match(source, /\.lv-visit-section \{ min-width: 0; \}/);
   assert.match(source, /\.lv-visit-body \{[^}]*display: flex; flex-direction: column/);
   assert.match(source, /\.lv-visit-line \{[^}]*color: var\(--lv-text-2\)/);
   assert.match(source, /\.lv-detail--wide \{ grid-column: 1 \/ -1; \}/);
   assert.match(source, /\.lv-detail--notes dd \{ white-space: pre-wrap; overflow-wrap: anywhere; \}/);
-  assert.match(source, /"customers\.viewHint":"檢視客戶資訊、拜訪紀錄與關聯案件；要修改請長按客戶卡片或清單列，選「修改」。"/);
+  assert.match(source, /"customers\.viewHint":"檢視客戶資訊、拜訪紀錄與關聯案件；按「修改」或長按客戶卡片／清單列即可修改。"/);
+  assert.match(source, /h\('div', \{ className: 'lv-customer-info-head' \},\s*h\('h3', \{ className: 'lv-mini-title', id: 'lv-customer-info-title' \}, h\(Icon, \{ name: 'user', size: 14 \}\), t\('customers\.infoTitle'\)\),\s*h\('button', \{ type: 'button', className: 'lv-customer-edit', onClick: \(\) => setMode\('edit'\) \},\s*h\(Icon, \{ name: 'pencil', size: 13 \}\), t\('dialog\.actionEdit'\)\)\)/);
+  assert.match(source, /\.lv-customer-info-head \{[^}]*display: flex; align-items: center; justify-content: space-between/);
+  assert.match(source, /\.lv-customer-edit \{[^}]*height: var\(--lv-history-line\);[^}]*border-radius: 999px/);
   assert.match(source, /"customers\.addVisit":"新增拜訪紀錄"/);
   assert.match(source, /"customers\.addVisit":"Add visit record"/);
   assert.match(source, /"customers\.visitsTitle":"拜訪紀錄"/);
@@ -962,6 +965,18 @@ test('day dialog keeps the day open while a floating + opens a right-side add pa
   assert.match(daySrc, /className: 'lv-day-preview', ref: previewRef/);
   assert.match(daySrc, /className: 'lv-day-axis-callout-time' \}, formatMinute\(calloutRange\.start\) \+ '–' \+ formatMinute\(calloutRange\.end\)\)/);
   assert.match(daySrc, /const previewStartMin = preview && preview\.date === day\.date && preview\.allDay === false \? minutesFromTime\(preview\.startTime\) : null;/);
+  assert.match(daySrc, /const \[allDayExpanded, setAllDayExpanded\] = useState\(false\);/);
+  assert.match(daySrc, /const \[allDayOverflow, setAllDayOverflow\] = useState\(false\);/);
+  assert.match(daySrc, /const allDayListRef = useRef\(null\);/);
+  assert.match(daySrc, /const overflowing = node\.scrollHeight > node\.clientHeight \+ 1;/);
+  assert.match(daySrc, /className: 'lv-day-allday-list' \+ \(allDayExpanded \? ' is-expanded' : ' is-collapsed'\)/);
+  assert.match(daySrc, /id: 'lv-day-allday-list', ref: allDayListRef/);
+  assert.match(daySrc, /className: 'lv-day-allday-toggle'/);
+  assert.match(daySrc, /'aria-expanded': allDayExpanded \? 'true' : 'false', 'aria-controls': 'lv-day-allday-list'/);
+  assert.match(daySrc, /allDayExpanded \? t\('dialog\.historyCollapse'\) : t\('day\.showAll'\)/);
+  assert.match(source, /\.lv-day-allday-list\.is-collapsed \{ max-height: calc\(var\(--lv-touch\) \* 2 \+ var\(--lv-space-2\)\); overflow: hidden; \}/);
+  assert.match(source, /"day\.showAll":"顯示全部"/);
+  assert.match(source, /"day\.showAll":"Show all"/);
   assert.match(daySrc, /if \(!panelMode \|\| !day \|\| !preview \|\| preview\.date !== day\.date \|\| preview\.allDay !== false\) return;/);
   assert.match(daySrc, /if \(dragRef\.current \|\| resizeRef\.current\) return;/);
   assert.match(daySrc, /scroller\.scrollTo\(\{ top: Math\.max\(0, target\), behavior: prefersReducedMotion\(\) \? 'auto' : 'smooth' \}\)/);
@@ -1318,7 +1333,7 @@ test('cases due tomorrow show an amber coming-up badge one day before, without t
   assert.match(source, /const toneLabel = tone === 'done' \? t\('dialog\.actionCompleted'\) : '';/);
 });
 
-test('calendar switches months or weeks by mouse wheel and offers a month/week view dropdown', () => {
+test('calendar offers a month/week view dropdown without wheel switching', () => {
   const source = readSource();
   const css = readCss();
   const helperStart = source.indexOf('    function addDays(');
@@ -1364,16 +1379,7 @@ test('calendar switches months or weeks by mouse wheel and offers a month/week v
   assert.match(calSrc, /const calendarDays = isWeek \? days\.filter\(day => day\.date >= weekStartDate && day\.date <= weekEndDate\) : days;/);
   assert.match(calSrc, /className: 'lv-month' \+ \(isWeek \? ' is-week' : ''\)/);
   assert.match(calSrc, /weekView: isWeek, maxRows: isWeek \? 7 : 4,/);
-  assert.match(calSrc, /node\.addEventListener\('wheel', onWheel, \{ passive: false \}\);/);
-  assert.match(calSrc, /if \(event\.ctrlKey \|\| event\.metaKey\) return;/);
-  assert.match(calSrc, /target\.closest\('select, option'\)/);
-  assert.match(calSrc, /if \(!dy \|\| Math\.abs\(dx\) > Math\.abs\(dy\)\) return;/);
-  assert.match(calSrc, /if \(typeof event\.preventDefault === 'function'\) event\.preventDefault\(\);/);
-  assert.match(calSrc, /if \(Math\.abs\(wheel\.delta\) < 40\) return;/);
-  assert.match(calSrc, /if \(now < wheel\.lockedUntil\) \{ wheel\.lastAt = now; return; \}/);
-  assert.match(calSrc, /if \(wheel\.lockedUntil && now - wheel\.lastAt <= 260\) \{ wheel\.lastAt = now; return; \}/);
-  assert.match(calSrc, /wheel\.lockedUntil = now \+ 600;/);
-  assert.match(calSrc, /if \(forward\) onNext\(\); else onPrev\(\);/);
+  assert.doesNotMatch(calSrc, /wheelRef|onWheel|addEventListener\('wheel'/);
   const cellSrc = source.slice(source.indexOf('function MonthDayCell('), calStart);
   assert.match(cellSrc, /day\.inMonth === false && !weekView \? ' is-outside' : ''/);
   assert.match(cellSrc, /onClick: \(\) => onOpenDay\(day\.date\),/);
@@ -1401,6 +1407,26 @@ test('calendar switches months or weeks by mouse wheel and offers a month/week v
   assert.equal(en['calendar.viewMonth'], 'Month');
   assert.equal(en['calendar.viewWeek'], 'Week');
   assert.equal(Object.hasOwn(en, 'calendar.daysCount'), false);
+});
+
+test('pages and the calendar todo panel scroll in their own containers', () => {
+  const source = readSource();
+  const css = readCss();
+  for (const page of ['calendar', 'cases', 'todos', 'customers']) {
+    assert.match(source, new RegExp("lv-page-slot lv-page-slot--" + page + "', hidden: page !== '" + page + "'"));
+  }
+  assert.match(css, /\.lv-shell \{[^}]*display: flex; flex-direction: column;[^}]*height: 100%;[^}]*overflow: hidden;/);
+  assert.match(css, /\.lv-header, \.lv-tabs, \.lv-stats, \.lv-footer \{ flex: none; \}/);
+  assert.match(css, /\.lv-tabpanel \{[^}]*display: flex; flex-direction: column;[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow: hidden;/);
+  assert.match(css, /\.lv-page-slot \{[^}]*display: flex; flex-direction: column;[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain;/);
+  assert.match(css, /\.lv-page-slot--calendar \{ overflow: hidden; \}/);
+  assert.match(css, /\.lv-month-layout \{[^}]*grid-template-rows: minmax\(0, 1fr\);[^}]*flex: 1 1 auto;[^}]*min-height: 0;/);
+  assert.match(css, /\.lv-month-section \{[^}]*min-height: 0;[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain;/);
+  assert.match(css, /\.lv-todo-panel \{[^}]*display: flex; flex-direction: column;[^}]*min-height: 0;[^}]*overflow: hidden;/);
+  assert.match(css, /\.lv-todo-list \{[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain;/);
+  assert.match(css, /\.lv-page-scroll \{[^}]*overflow: hidden;/);
+  assert.match(css, /@media \(max-width: 980px\) \{[\s\S]*?\.lv-page-slot--calendar \{ overflow-y: auto; \}[\s\S]*?\.lv-todo-panel \{ max-height: min\(60vh, 520px\); \}/);
+  assert.match(css, /\.lv-page\.has-dsh \.lv-page-slot--calendar \{ overflow-y: auto; \}/);
 });
 
 test('error feedback persists and can be retried', () => {

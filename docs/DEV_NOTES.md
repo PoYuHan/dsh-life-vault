@@ -41,7 +41,7 @@
 ## 已驗證
 - `node --check`：`index.js`、`client.js`、`lib/vault.js` 全部通過（`npm test` 內建）。
 - `node test/vault.test.mjs`：**59/59 pass**，涵蓋月曆格、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/repeatInterval、`endRecur` 已移除（舊欄位忽略、更新時刪除）、全天例行編輯保留 `allDay`、task 分類、分類改名／合併／驗證、案件編號（預設空白／選填／唯一／讀取）、案件更新與驗證、`updateCaseMeta`（含標籤）、案件／客戶 `標籤`、`addCustomerVisit`（`拜訪紀錄` 前置、格式、驗證）、`deleteCase`、`deleteCustomer`、`deleteRoutine`、`deleteCaseEvent`（API）。
-- `node test/client.test.mjs`：**26/26 pass**（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、全天／重複勾選位置與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／三欄編輯／刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、標籤刪除雙重確認與全域移除、三選一新增行程與框選時間、開始時間 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、單選／多選標籤 combobox 與標籤篩選器、客戶唯讀詳情（無電話／Email）／一般文字拜訪紀錄／修改分離、案件／關聯案件排序、錯誤持久化與 retry）。
+- `node test/client.test.mjs`：**27/27 pass**（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、全天／重複勾選位置與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／三欄編輯／刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、標籤刪除雙重確認與全域移除、三選一新增行程與框選時間、開始時間 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、單選／多選標籤 combobox 與標籤篩選器、客戶唯讀詳情（無電話／Email）／一般文字拜訪紀錄／修改分離、案件／關聯案件排序、錯誤持久化與 retry）。
 - 第二十五輪新增左側 DSH 對話面板：client 仍全數通過（新增 dock static test）；vault 59/59 不變。
 - 第二十六輪月曆固定列高與行事曆客戶回頁：client 23/23（新增 1 項）；vault 59/59 不變。
 - 第二十七輪月格近正方形與代辦 chip：client 23/23 不變（改寫月曆測試）；vault 59/59 不變；locale 462。
@@ -54,6 +54,7 @@
 - 第三十四輪改名與 Vault AGENTS.md：client 26/26（更新 sidebar 標籤）、vault 59/59 不變、platform 4/4 不變、agents 4/4（新增）；locale 461。
 - 第三十五輪公開發布版本：package 版本改為 **0.1.0**、README 加 GitHub Git spec 安裝方式、repo 轉為 public；測試維持 vault 59/59、client 26/26、platform 4/4、agents 5/5（新增根 package 守則）。
 - 第三十六輪 DSH 0.4.0-rc.1 相容：`engines.dsh` 改為 `^0.3.0-rc.4 || ^0.4.0-rc.1`，版本 **0.1.1**，tag `v0.1.1`；tests 不變。
+- 第三十七輪 UI 修正：移除月曆滾輪切換；日 sheet 全天事項 2 列折疊；工作台固定外殼＋各頁面／今日代辦獨立捲動；客戶基本資料加同高修改按鈕。client 27/27、vault 59/59、platform 4/4、agents 5/5；locale 462。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
@@ -305,6 +306,14 @@
 - **修正**：root `package.json` 與 `plugin/package.json` 的 `engines.dsh` 改為 `^0.3.0-rc.4 || ^0.4.0-rc.1`（同時支援 0.3.0-rc.4 以上與 0.4.0-rc.1 以上）；版本同 bump 為 **0.1.1**，將建立 tag `v0.1.1`。
 - **相容性檢查**：讀 DSH 0.4.0-rc.1 的 upgrade guide（v0.3.0-rc.4、v0.4.0-alpha.1/2/3）：插件使用的 Host `webServer` 與 Client slots（`main`、`sidebar.panellist`、`conversation.content`、`conversation.session`、`ctx.layout.selectPanel`、`ctx.locale.register`）在 0.4 套件原始碼中仍存在；本次未踩到指南列出的 breaking changes（agent loop create、workspace environment、timer std:timer、transcript width 等）。未在 0.4.0-rc.1 實機完整啟動／點擊 UI 驗證。
 - **驗證**：測試同上（59/59、26/26、4/4、5/5）。
+
+### 第三十七輪：移除滾輪切換、全天折疊、頁面獨立捲動、客戶基本資料修改（2026-12-27）
+- **移除月曆滾輪切換**：`MonthCalendar` 移除 `sectionRef`、`wheelRef` 與 `wheel` listener；保留 ‹ › 按鈕、月份／週標題與「月／週」下拉選單。測試改為 `assert.doesNotMatch(calSrc, /wheelRef|onWheel|addEventListener\('wheel'/)`。
+- **日 sheet 全天折疊**：DayDialog 新增 `allDayExpanded`／`allDayOverflow`／`allDayListRef`；`useLayoutEffect` 重置、以 `scrollHeight > clientHeight + 1` 量測是否超過 2 列（室窗 resize／ResizeObserver 時重測）；`.lv-day-allday-list.is-collapsed` 的 `max-height: calc(var(--lv-touch) * 2 + var(--lv-space-2))` 顯示兩列；`.lv-day-allday-toggle` 提供「顯示全部」（新增 locale `day.showAll`）／「收合」（重用 `dialog.historyCollapse`），`aria-expanded`／`aria-controls` 指向 `lv-day-allday-list`。
+- **頁面與代辦事項獨立捲動**：`.lv-page-scroll` 不再整體捲動；`.lv-shell` 改 flex column、`height:100%`、`overflow:hidden`；header／tabs／stats／footer 固定；`.lv-tabpanel` 與 `.lv-page-slot` 為 flex 內容區。案件／代辦事項／客戶頁的 page slot 以 `overflow-y:auto` 捲動（四個 slot 加上 `lv-page-slot--calendar`／`--cases`／`--todos`／`--customers`）；行事曆 calendar slot 不自己捲，`.lv-month-section` 與 `.lv-todo-list` 各自 `overflow-y:auto`，`.lv-todo-panel` 改 flex column／`overflow:hidden`，讓今日代辦列單獨捲動。≤980px 與 `.lv-page.has-dsh` 的單欄版面：calendar slot 可捲、`.lv-month-layout` 回到自然高度、todo panel `max-height: min(60vh, 520px)`。
+- **客戶基本資料修改按鈕**：唯讀 CustomerDialog 的「基本資料」標題列改為 `.lv-customer-info-head`（flex、標題與按鈕置中對齊）；右側新增 `.lv-customer-edit`（`height: var(--lv-history-line)`，與標題同高、pencil icon、`dialog.actionEdit`），`onClick: () => setMode('edit')` 進入既有修改表單；原本長按卡片／清單列選「修改」保留。`customers.viewHint` 中英文改成可按修改按鈕或長按。
+- **測試／文件**：新增 client test「pages and the calendar todo panel scroll in their own containers」與既有 DayDialog／customer view 測試守則（全天折疊、`day.showAll`、客戶修改按鈕、viewHint）；client **27/27**、vault **59/59**、platform **4/4**、agents **5/5**；locale **462**（+`day.showAll`）；CSS braces 0、無 literal color、`git diff --check`。更新 README、plugin README、使用說明（含 `vault-seeds` 副本與正式 Vault 的 `00_使用說明.md`，備份 `.tmp/vault-backup-20261227-uifix/vault`）與 HIG 報告後續註記；版本維持 **0.1.1**，`v0.1.1` tag 指向含本輪的 commit。
+- 尚未在已登入 UI 實際檢查移除滾輪後的操作、全天折疊量測、獨立捲動的視覺與觸控捲動、修改按鈕與 200% 縮放；以 static 測試與 CSS/DOM 邏輯驗證。
 
 ## 交付後調整（2026-12-26，安裝後）
 - **今日代辦分類標籤**：`tasksForDate` 的 routine task（含 override）加入 `category: master.category`；行事曆右側 `TodoPanel` 的 `.lv-task-tag` 改讀 `task.category || t('todos.uncategorized')`，不再硬編碼「例行」，因此顯示「每日例行」等實際 `分類`；移除未用 locale key `todo.routine`。
