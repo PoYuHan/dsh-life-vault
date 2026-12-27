@@ -3,6 +3,7 @@
 - **日期**：2026-12-25–26（Asia/Taipei）
 - **對象**：`@local/dsh-life-vault-apple-hig` 0.7.0（顯示名稱 **壽險工作台-apple-hig**／`Life vault Apple HIG`）的 DSH Web 外掛（`plugin/client.js`、`plugin/test/`、README 與 DEV_NOTES）
 - **分支／工作區**：`dsh-life-vault-apple-hig`，isolated worktree `/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig`；live checkout `/mnt/hdd/dsh-plugin/dsh-life-vault` 的 `main` 未被改動。本版本以獨立 bundle（獨立 package／route／panel／locale namespace／設定檔）安裝在 DSH web profile，與既有 `@local/dsh-life-vault` 並存；安裝結果與證據見第 9 節。
+- **後續狀態（2026-12-27）**：`dsh-life-vault-apple-hig` 分支已合併回 `main` 並連同 worktree 移除；DSH web profile 現在直接 link main checkout 的 `plugin/`（bundle 名稱仍為 `@local/dsh-life-vault-apple-hig`）。以下第 3、4 行與第 9 節保留為當時的審查與安裝歷史紀錄。
 - **評審方法**：Apple HIG skill（`apple-hig`）的 Plugin Refit 三步驟（基線評審 → 修正 → 重審），採 Agent Teams：`hig-auditor` 做基線、`hig-reauditor` 做獨立重審、`logic-reviewer` 做程式碼邏輯審查、`dsh-runtime` 調查實際 DSH 載入環境。
 - **平台定位**：DSH Web 面板（React + 行內 CSS），**不是** Apple 原生 App。SF Symbols、Liquid Glass API、Dynamic Type、VoiceOver、haptics 等原生能力以 Web/DSH 等價方案替代；本文所有 Apple 用語都是設計目標，不宣稱官方相容或認證。
 

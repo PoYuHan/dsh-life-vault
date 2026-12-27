@@ -4,7 +4,7 @@
 
 > 目前版本 **0.7.0（Apple HIG UI refit）**。資料格式以 Obsidian Vault（`/mnt/hdd/壽險行事曆Vault`）為準；`demo-vault/` 是相同格式的示範資料，姓名、電話、保單號與案件內容都是假資料。
 >
-> 本分支 `dsh-life-vault-apple-hig` 依 Apple Human Interface Guidelines 的 Web/DSH 替代原則重構介面，bundle 套件為 **`@local/dsh-life-vault-apple-hig`**、顯示名稱 **壽險工作台-apple-hig**（英文 `Life vault Apple HIG`），設計為與既有 `@local/dsh-life-vault` 並存。完整基線評審、修正對照與重審見 [docs/APPLE_HIG_REVIEW.md](docs/APPLE_HIG_REVIEW.md)。最終獨立重審：**90.1%**（101 PASS／25 PARTIAL／0 FAIL／12 N/A，**0 Blocker**，依 skill 門檻屬「符合 Apple HIG（程式／靜態規格層面）」）；補 D3/D4 文件表後估計 90.5–90.9%（未再獨立計分）。**安裝狀態**：已於 2026-12-26 07:05 以 `plugin_manager install_bundle` 安裝並啟用（`application: applied`；`list_plugins` row active、`list_bundles` installed），與既有 `@local/dsh-life-vault` 及並行的 `@local/dsh-life-vault-material-design` 並存；詳見報告第 9 節。這是 Web 外掛的近似實作，不是 Apple 原生 App，也不宣稱 Apple 官方相容；實際畫面與 VoiceOver／200%／觸控裝置仍待登入實測。
+> 本專案以 `main` 為開發主線：依 Apple Human Interface Guidelines 的 Web/DSH 替代原則重構介面，bundle 套件為 **`@local/dsh-life-vault-apple-hig`**、顯示名稱 **壽險工作台-apple-hig**（英文 `Life vault Apple HIG`）。原本的 `dsh-life-vault-apple-hig` worktree／分支已於 2026-12-27 合併回 `main` 並移除，profile 的舊 `@local/dsh-life-vault` 別名也已移除。完整基線評審、修正對照與重審見 [docs/APPLE_HIG_REVIEW.md](docs/APPLE_HIG_REVIEW.md)。最終獨立重審：**90.1%**（101 PASS／25 PARTIAL／0 FAIL／12 N/A，**0 Blocker**，依 skill 門檻屬「符合 Apple HIG（程式／靜態規格層面）」）；補 D3/D4 文件表後估計 90.5–90.9%（未再獨立計分）。**安裝狀態**：2026-12-27 已由 main checkout 的 `plugin/` 重新 link 並啟用（`application: applied`；`list_plugins` row active、`list_bundles` installed），與並行的 `@local/dsh-life-vault-material-design` 並存；歷史安裝紀錄見報告第 9 節。這是 Web 外掛的近似實作，不是 Apple 原生 App，也不宣稱 Apple 官方相容；實際畫面與 VoiceOver／200%／觸控裝置仍待登入實測。
 
 ## 現在可以做什麼
 
@@ -68,7 +68,7 @@
 
 ## 快速開始
 
-1. **已安裝**：`@local/dsh-life-vault-apple-hig` 已 link 進 DSH web profile（`/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin`），與既有 `@local/dsh-life-vault`（壽險工作台）及 `@local/dsh-life-vault-material-design` 並存；Plugin Manager 應顯示「壽險工作台-apple-hig」／`Life vault Apple HIG`。其他環境可在 DSH → Plugins → Add plugin，選 `plugin/` 目錄。
+1. **已安裝**：`@local/dsh-life-vault-apple-hig` 已 link 進 DSH web profile（`/mnt/hdd/dsh-plugin/dsh-life-vault/plugin`，即 main checkout），與並行的 `@local/dsh-life-vault-material-design` 並存；Plugin Manager 應顯示「壽險工作台-apple-hig」／`Life vault Apple HIG`。其他環境可在 DSH → Plugins → Add plugin，選 `plugin/` 目錄。
 2. 在 DSH 左側按 **壽險工作台-apple-hig**（愛心日曆圖示）。
 3. 預設讀取 `/mnt/hdd/壽險行事曆Vault`；找不到時首次開啟會顯示設定畫面，可選新的／空資料夾建立自己的 Vault。可用環境變數 `DSH_LIFE_VAULT_APPLE_HIG_PATH`／`DSH_LIFE_VAULT_PATH` 或外掛 row config 的 `vaultPath` 覆寫（例：指向 `demo-vault` 或既有 Obsidian Vault）。
 4. 在 Obsidian 改完筆記後，回工作台按「重新整理」重新讀取。

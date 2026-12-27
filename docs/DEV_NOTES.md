@@ -3,8 +3,8 @@
 ## 專案目標
 把 Obsidian 壽險行事曆 Vault 做成 DSH 外掛「壽險工作台-apple-hig」（套件 `@local/dsh-life-vault-apple-hig`）：在同一個畫面看案件、例行任務、月曆與當日行程，並直接讀寫 Vault 的 Markdown。資料格式與制度**以 Obsidian Vault 為準**；`demo-vault/` 只是同格式的示範資料，案件不必與正式 Vault 相同。
 
-## 目前狀態（2026-12-26，v0.7.0 Apple HIG refit，已安裝）
-- Host + Client 外掛在本分支為 **`@local/dsh-life-vault-apple-hig`**（顯示名稱 **壽險工作台-apple-hig**），已於 2026-12-26 07:05 以獨立 bundle 安裝並啟用於 DSH web profile（`application: applied`；`list_plugins` active；`list_bundles` installed）；既有 `@local/dsh-life-vault` 與並行的 `@local/dsh-life-vault-material-design` 仍 active，三者並存。本分支成品位於 isolated worktree `dsh-life-vault-apple-hig`；live checkout 的 `main` 未被改動。
+## 目前狀態（2026-12-27，v0.7.0 Apple HIG refit，已安裝）
+- Host + Client 外掛為 **`@local/dsh-life-vault-apple-hig`**（顯示名稱 **壽險工作台-apple-hig**）；2026-12-27 已把 `dsh-life-vault-apple-hig` 分支 fast-forward 合併回 `main` 並移除該 worktree／分支，DSH web profile 的相同 bundle 已重新 link 至 main checkout 的 `plugin/` 並啟用（`application: applied`；`list_plugins` active）。舊 `@local/dsh-life-vault` 別名已從 profile 移除；並行的 `@local/dsh-life-vault-material-design` 仍 active。原 worktree 的備份與工具保留在 main checkout 的 `.tmp/apple-hig-worktree/`。
 - Host 預設讀取 `/mnt/hdd/壽險行事曆Vault`；不存在時回退到與 plugin 同層的 `demo-vault/`。`config.vaultPath`、`DSH_LIFE_VAULT_APPLE_HIG_PATH`（相容 `DSH_LIFE_VAULT_PATH`）可覆寫；設定存 `life-vault-apple-hig.json`，未設定時唯讀 fallback 舊 `life-vault.json`。
 - Client 以 DSH 原生 Slot 註冊左側「壽險工作台-apple-hig」與主面板；四個頁籤（行事曆／案件／代辦事項／客戶）、月曆＋當日行程 sheet、案件／客戶 sheet。介面依 Apple HIG Web/DSH 替代原則重構，詳見 [`APPLE_HIG_REVIEW.md`](APPLE_HIG_REVIEW.md)。
 - 本文件以下 v0.4.0–v0.7.0 段落保留為歷史迭代紀錄；現行 UI 與驗證以本節及 `APPLE_HIG_REVIEW.md` 為準。
