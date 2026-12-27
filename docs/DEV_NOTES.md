@@ -41,13 +41,14 @@
 ## 已驗證
 - `node --check`：`index.js`、`client.js`、`lib/vault.js` 全部通過（`npm test` 內建）。
 - `node test/vault.test.mjs`：**59/59 pass**，涵蓋月曆格、Base 狀態順序、daily routine 展開、override 建立／更新／刪除、skipDates、daysOfWeek/repeatInterval、`endRecur` 已移除（舊欄位忽略、更新時刪除）、全天例行編輯保留 `allDay`、task 分類、分類改名／合併／驗證、案件編號（預設空白／選填／唯一／讀取）、案件更新與驗證、`updateCaseMeta`（含標籤）、案件／客戶 `標籤`、`addCustomerVisit`（`拜訪紀錄` 前置、格式、驗證）、`deleteCase`、`deleteCustomer`、`deleteRoutine`、`deleteCaseEvent`（API）。
-- `node test/client.test.mjs`：**25/25 pass**（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、全天／重複勾選位置與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／三欄編輯／刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、標籤刪除雙重確認與全域移除、三選一新增行程與框選時間、開始時間 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、單選／多選標籤 combobox 與標籤篩選器、客戶唯讀詳情（無電話／Email）／一般文字拜訪紀錄／修改分離、案件／關聯案件排序、錯誤持久化與 retry）。
+- `node test/client.test.mjs`：**26/26 pass**（註冊、locale key parity、主題 token、無 literal color、HIG type／touch／對比 token、WCAG light/dark 對比、tabs／dialog／dirty-close／inert、全天／重複勾選位置與無 `endRecur`、長按時序（0.07 抖動／0.2–0.5 跑圈）＋選單／三欄編輯／刪除、tier 字母與下一行程、月曆客戶優先 chip 與緊湊日期格、卡片↔清單切換、清單列底線長按與代辦 Apple 分組 inset 清單、標籤刪除雙重確認與全域移除、三選一新增行程與框選時間、開始時間 +1 小時與結束時間驗證、客戶關係多選與雙向連結、拜訪時段與個人行程編輯、單選／多選標籤 combobox 與標籤篩選器、客戶唯讀詳情（無電話／Email）／一般文字拜訪紀錄／修改分離、案件／關聯案件排序、錯誤持久化與 retry）。
 - 第二十五輪新增左側 DSH 對話面板：client 仍全數通過（新增 dock static test）；vault 59/59 不變。
 - 第二十六輪月曆固定列高與行事曆客戶回頁：client 23/23（新增 1 項）；vault 59/59 不變。
 - 第二十七輪月格近正方形與代辦 chip：client 23/23 不變（改寫月曆測試）；vault 59/59 不變；locale 462。
 - 第二十八輪移除逾期狀態：client 24/24（新增 overdue 移除守則）；vault 59/59 不變；locale 456。
 - 第二十九輪月曆去 today 色與案件即將到來：client 25/25（新增 soon badge test）；vault 59/59 不變；locale 456。
 - 第三十輪客戶拜訪新增按鈕縮小：client 25/25（改寫 visit header 守則）；vault 59/59 不變；locale 456。
+- 第三十一輪月／週檢視與滾輪切換：client 26/26（新增 week/wheel 守則）；vault 59/59 不變；locale 461。
 - 測試皆在 `demo-vault` 的暫存複本執行，不修改正式 Vault。
 - 直接呼叫 Host route 的 handler 驗證正式 Vault（唯讀）：回傳 `vaultName: 壽險行事曆Vault`、4 件案件、14 天行事曆、每天 5 個例行任務、狀態順序 7 欄。
 - 對正式 Vault 的 byte-for-byte 複本呼叫 POST toggleTask：勾選 `2026-12-23 晨會` 會建立 `例行/2026-12-23 晨會.md`（`completed: "2026-12-24T20:43:34.187+08:00"`、`recurringEventId: "晨會.md"`）並在主筆記寫入 `skipDates: ["2026-12-23"]`；取消勾選後 override 被刪除。正式 Vault 未被修改。
@@ -257,6 +258,15 @@
 - **實作**：`.lv-visit-add` 維持 `flex: none`，加入 `box-sizing: border-box; height: var(--lv-history-line); min-height: 0; padding: 0 var(--lv-space-2); border-radius: 999px; line-height: 1;`，與歷史操作列的小按鈕同高（約 23px）；plus icon 由 16 改 14，與標題 icon 一致。按鈕仍保留 `.lv-btn-primary` 的 primary 填色與 focus／active／disabled 樣式。
 - **測試**：更新 client visit header 守則（plus size 14、`.lv-visit-add` 高度／padding 規則）；client **25/25**、vault **59/59** 通過。
 - 尚未在已登入 UI 實拍按鈕與上方備註框的實際間距；以 static CSS 與測試驗證。
+
+### 第三十一輪：月／週下拉選單、週檢視與行事曆滾輪切換（2026-12-27）
+- **需求**：滑鼠停在行事曆上滾輪上下滑動要能切換月份；原本顯示月份天數（「N 天」）的位置改成下拉選單，選擇以「週」或「月」呈現。
+- **下拉／locale**：`.lv-range-chip`（`calendar.daysCount`）改為 `.lv-view-select-wrap` + `select.lv-view-select`（選項 month／week、`chevronDown` icon、`aria-label`／`title` `calendar.viewLabel`）；`inMonthCount` 移除；`calendar.monthLoading` 改放在 `.lv-sr-only` `role=status`；新增 `calendar.viewMonth`／`viewWeek`／`weekPrev`／`weekNext`／`thisWeek`／`viewLabel`，移除 `daysCount`（locale **461** keys）。`MonthCalendar` 收 `view`、`weekStart`、`onChangeView`、`onPrev`、`onNext`；`CalendarPage` 轉傳；`Column` CSS：select 44px、`.lv-view-select-icon` 絕對定位、hover 背景；無 `.lv-range-chip`。
+- **週檢視**：新增 helpers `addDays`／`mondayOf`／`weekRangeLabel`／`weekStartForMonth`／`snapshotHasWeek`；Workbench 增加 `calendarView`（localStorage `dsh.lifevault.applehig.calendarView`）與 `weekStart`；`stepPeriod` 分流 `changeMonth`／`stepWeek`；`stepWeek` ±7 天，目標週在目前 snapshot padded grid 直接 `setWeekStart`，否則 `loadMonth(targetStart 月份, () => setWeekStart(target))`；`loadMonth(target, afterLoad)` 回傳 boolean、retry 保留 afterLoad；`changeCalendarView` 週模式以目前月份（本月今天、其他月 1 日）算 weekStart；`goToday` 週模式回今天所在週；`MonthCalendar` 週模式 `calendarDays` = 目標週 7 天，標題 `weekRangeLabel`，箭頭「上一週／下一週」、Today「本週」；`.lv-month.is-week` 174px（≤720 96、≤430 120）；`MonthDayCell` 加 `weekView`（`is-outside` 僅在月模式）與 `maxRows`（月 4／週 7）；週模式 ↑↓ 不跨出、Home/End 週內。
+- **滾輪**：`MonthCalendar` 以 `sectionRef` 掛 `wheel`（`passive:false`）：Ctrl/Cmd、`select, option`、水平滾動不處理；在行事曆區塊 `preventDefault`；累積 `deltaY` ≥40、cooldown 600ms、`lastAt` 260ms 靜止間隔防慣性；向下 `onNext`、向上 `onPrev`；`monthBusy` 忽略；月模式切月、週模式切週。
+- **資料驗證**：正式 Vault `snapshot({month:'2026-12'})` today=2026-12-27；days 35 天（2026-11-30–2027-01-03）；week 2026-12-21–27 有 7 天、week 2026-12-28–2027-01-03 有 7 天與 6 筆 tasks（padded days）。`2027-01` snapshot range 2026-12-28–2027-01-31，故 2027-01-04 起的週需載入 1 月；`snapshotHasWeek` 判斷避免多餘 fetch。
+- **測試／文件**：新增 client test「calendar switches months or weeks by mouse wheel and offers a month/week view dropdown」：helper 行為（mondayOf/addDays/weekRangeLabel 同月、跨年、EN；weekStartForMonth 本月／他月；snapshotHasWeek）、Workbench state／persistence、view select 與 options、週標題／aria、wheel 守則（passive false、修飾鍵、select、水平、preventDefault、閾值 40、600ms、260ms quiet gap、方向）、`MonthDayCell` weekView/maxRows、CSS 高度與 select 樣式、無 `.lv-range-chip`、locale 新舊 keys。client **26/26**、vault **59/59**；locale 461；CSS braces 0、無 literal color、`git diff --check`。文件：README、plugin README、使用說明、HIG 審查（item 32、驗證限制）、本筆記；正式 Vault 僅同步指南（備份 `.tmp/vault-backup-20261227-week-view/vault`），不改資料。
+- 尚未在已登入 UI 實拍滾輪手感、軌跡板慣性、原生 select 深色主題、跨月週與 VoiceOver／200% 縮放；以 static 測試與 snapshot 資料驗證。
 
 ## 交付後調整（2026-12-26，安裝後）
 - **今日代辦分類標籤**：`tasksForDate` 的 routine task（含 override）加入 `category: master.category`；行事曆右側 `TodoPanel` 的 `.lv-task-tag` 改讀 `task.category || t('todos.uncategorized')`，不再硬編碼「例行」，因此顯示「每日例行」等實際 `分類`；移除未用 locale key `todo.routine`。
