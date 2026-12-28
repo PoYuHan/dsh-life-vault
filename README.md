@@ -2,7 +2,7 @@
 
 把壽險案件管理做成 DeepSeek Harness（DSH）的本地外掛 **壽險工作台**（套件 `@local/dsh-life-vault-apple-hig`）：在同一個畫面管理行事曆、案件、代辦事項與客戶，並直接讀寫 Obsidian Vault 的 Markdown 筆記。
 
-> 目前版本 **0.2.0（Apple HIG UI refit）**。資料格式以 Obsidian Vault（`/mnt/hdd/壽險行事曆Vault`）為準；`demo-vault/` 是相同格式的示範資料，姓名、電話、保單號與案件內容都是假資料。
+> 目前版本 **0.1.2（Apple HIG UI refit）**。資料格式以 Obsidian Vault（`/mnt/hdd/壽險行事曆Vault`）為準；`demo-vault/` 是相同格式的示範資料，姓名、電話、保單號與案件內容都是假資料。
 >
 > 本專案以 `main` 為開發主線：依 Apple Human Interface Guidelines 的 Web/DSH 替代原則重構介面，bundle 套件為 **`@local/dsh-life-vault-apple-hig`**、顯示名稱 **壽險工作台**（英文 `Life vault`）。原本的 `dsh-life-vault-apple-hig` worktree／分支已於 2026-12-27 合併回 `main` 並移除，profile 的舊 `@local/dsh-life-vault` 別名也已移除。完整基線評審、修正對照與重審見 [docs/APPLE_HIG_REVIEW.md](docs/APPLE_HIG_REVIEW.md)。最終獨立重審：**90.1%**（101 PASS／25 PARTIAL／0 FAIL／12 N/A，**0 Blocker**，依 skill 門檻屬「符合 Apple HIG（程式／靜態規格層面）」）；補 D3/D4 文件表後估計 90.5–90.9%（未再獨立計分）。**安裝狀態**：2026-12-27 已由 main checkout 的 `plugin/` 重新 link 並啟用（`application: applied`；`list_plugins` row active、`list_bundles` installed），與並行的 `@local/dsh-life-vault-material-design` 並存；歷史安裝紀錄見報告第 9 節。這是 Web 外掛的近似實作，不是 Apple 原生 App，也不宣稱 Apple 官方相容；實際畫面與 VoiceOver／200%／觸控裝置仍待登入實測。
 
