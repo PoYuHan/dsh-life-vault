@@ -35,7 +35,7 @@ function readCss() {
 
 test('client bundle registers the main panel and sidebar entry with both locales', () => {
   const { definition, plugin } = loadClient();
-  assert.equal(definition.id, '@local/dsh-life-vault-apple-hig');
+  assert.equal(definition.id, 'dsh-life-vault');
   assert.deepEqual(Array.from(plugin.inject), ['slots', 'locale', 'layout']);
   const dictionaries = new Map();
   const registrations = [];

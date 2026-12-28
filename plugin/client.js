@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/dsh-life-vault-apple-hig',
+  id: 'dsh-life-vault',
   factory(require) {
     const React = require('react');
     const { useCallback, useEffect, useLayoutEffect, useRef, useState } = React;

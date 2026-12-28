@@ -1,10 +1,10 @@
 # dsh-life-vault
 
-把壽險案件管理做成 DeepSeek Harness（DSH）的本地外掛 **壽險工作台**（套件 `@local/dsh-life-vault-apple-hig`）：在同一個畫面管理行事曆、案件、代辦事項與客戶，並直接讀寫 Obsidian Vault 的 Markdown 筆記。
+把壽險案件管理做成 DeepSeek Harness（DSH）的本地外掛 **壽險工作台**（套件 `dsh-life-vault`）：在同一個畫面管理行事曆、案件、代辦事項與客戶，並直接讀寫 Obsidian Vault 的 Markdown 筆記。
 
 > 目前版本 **0.1.2（Apple HIG UI refit）**。資料格式以 Obsidian Vault（`/mnt/hdd/壽險行事曆Vault`）為準；`demo-vault/` 是相同格式的示範資料，姓名、電話、保單號與案件內容都是假資料。
 >
-> 本專案以 `main` 為開發主線：依 Apple Human Interface Guidelines 的 Web/DSH 替代原則重構介面，bundle 套件為 **`@local/dsh-life-vault-apple-hig`**、顯示名稱 **壽險工作台**（英文 `Life vault`）。原本的 `dsh-life-vault-apple-hig` worktree／分支已於 2026-12-27 合併回 `main` 並移除，profile 的舊 `@local/dsh-life-vault` 別名也已移除。完整基線評審、修正對照與重審見 [docs/APPLE_HIG_REVIEW.md](docs/APPLE_HIG_REVIEW.md)。最終獨立重審：**90.1%**（101 PASS／25 PARTIAL／0 FAIL／12 N/A，**0 Blocker**，依 skill 門檻屬「符合 Apple HIG（程式／靜態規格層面）」）；補 D3/D4 文件表後估計 90.5–90.9%（未再獨立計分）。**安裝狀態**：2026-12-27 已由 main checkout 的 `plugin/` 重新 link 並啟用（`application: applied`；`list_plugins` row active、`list_bundles` installed），與並行的 `@local/dsh-life-vault-material-design` 並存；歷史安裝紀錄見報告第 9 節。這是 Web 外掛的近似實作，不是 Apple 原生 App，也不宣稱 Apple 官方相容；實際畫面與 VoiceOver／200%／觸控裝置仍待登入實測。
+> 本專案以 `main` 為開發主線：依 Apple Human Interface Guidelines 的 Web/DSH 替代原則重構介面，bundle 套件為 **`dsh-life-vault`**、顯示名稱 **壽險工作台**（英文 `Life vault`）。原本的 `dsh-life-vault-apple-hig` worktree／分支已於 2026-12-27 合併回 `main` 並移除，profile 的舊 `@local/dsh-life-vault` 別名也已移除。完整基線評審、修正對照與重審見 [docs/APPLE_HIG_REVIEW.md](docs/APPLE_HIG_REVIEW.md)。最終獨立重審：**90.1%**（101 PASS／25 PARTIAL／0 FAIL／12 N/A，**0 Blocker**，依 skill 門檻屬「符合 Apple HIG（程式／靜態規格層面）」）；補 D3/D4 文件表後估計 90.5–90.9%（未再獨立計分）。**安裝狀態**：2026-12-27 已由 main checkout 的 `plugin/` 重新 link 並啟用（`application: applied`；`list_plugins` row active、`list_bundles` installed），與並行的 `@local/dsh-life-vault-material-design` 並存；歷史安裝紀錄見報告第 9 節。這是 Web 外掛的近似實作，不是 Apple 原生 App，也不宣稱 Apple 官方相容；實際畫面與 VoiceOver／200%／觸控裝置仍待登入實測。
 
 ## 現在可以做什麼
 
@@ -71,10 +71,20 @@
 
 ## 快速開始
 
-1. **已安裝**：`@local/dsh-life-vault-apple-hig` 已 link 進 DSH web profile（`/mnt/hdd/dsh-plugin/dsh-life-vault/plugin`，即 main checkout），與並行的 `@local/dsh-life-vault-material-design` 並存；Plugin Manager 應顯示「壽險工作台」／`Life vault`。其他環境可在 DSH → Plugins → Add plugin，選 `plugin/` 目錄。
+1. 在 DSH 的 **Plugins → Add plugin** 輸入 `dsh-life-vault` 安裝（npm 套件）；Plugin Manager 應顯示「壽險工作台」／`Life vault`。若要用 GitHub 安裝，見下方「從 GitHub 安裝」。
 2. 在 DSH 左側按 **壽險工作台**（愛心日曆圖示）。
 3. 預設讀取 `/mnt/hdd/壽險行事曆Vault`；找不到時首次開啟會顯示設定畫面，可選新的／空資料夾建立自己的 Vault。「瀏覽資料夾」會開啟作業系統的原生選擇視窗：Windows 用 PowerShell、macOS 用 `osascript`（Finder 的 choose folder）、Linux 依次嘗試 `zenity`／`kdialog`／`yad`；沒有可用桌面工具時可直接輸入完整路徑（支援 `~/...`）。建立 Vault 時會在該資料夾寫入 **`AGENTS.md`**（已存在則不覆蓋）：當你之後在 DSH 選這個 Vault 當 workspace，agent 會知道對話中的「加入客戶／建立案件／新增行程」是要操作壽險工作台的資料，並照 Vault 格式寫入。新 Vault 同時會放入 `00_使用說明.md`、`範本/`（案件／客戶／代辦事項／每日筆記）與 `.base` 檔，agent 新增前可先讀這些範本。可用環境變數 `DSH_LIFE_VAULT_APPLE_HIG_PATH`／`DSH_LIFE_VAULT_PATH` 或外掛 row config 的 `vaultPath` 覆寫（例：指向 `demo-vault` 或既有 Obsidian Vault）。
 4. 在 Obsidian 改完筆記後，回工作台按「重新整理」重新讀取。
+
+### 從 npm 安裝（可直接檢查更新）
+
+在 DSH 的 **Plugins → Add plugin** 輸入套件名稱：
+
+```text
+dsh-life-vault
+```
+
+安裝後，之後每次發佈新版本到 npm，在 DSH 的 Plugins 頁按重新整理即會看到新版本與 **Update** 按鈕。
 
 ### 從 GitHub 安裝（公開 repo）
 
