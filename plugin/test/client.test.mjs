@@ -761,7 +761,7 @@ test('month calendar leads chips with customer name, shows boxed tasks and compa
   assert.match(source, /function calendarEntriesForDate\(snapshot, date\) \{/);
   assert.match(source, /kind: 'case', key: 'case\|' \+ item\.id \+ '\|' \+ caseEvent\.id/);
   assert.match(source, /kind: 'visit', key: 'visit\|' \+ customer\.id \+ '\|' \+ visit\.id/);
-  assert.match(source, /kind: 'self', key: 'self\|' \+ selfEvent\.id/);
+  assert.match(source, /kind: 'self', key: 'self\|' \+ \(selfEvent\.occurrenceKey \|\| \(selfEvent\.id \+ '\|' \+ date\)\)/);
   assert.match(source, /const entries = calendarEntriesForDate\(snapshot, day\.date\);/);
   assert.match(source, /const shownEvents = entries\.slice\(0, 3\);/);
   assert.match(source, /const hiddenEvents = entries\.slice\(3\);/);
@@ -1061,6 +1061,11 @@ test('day dialog keeps the day open while a floating + opens a right-side add pa
   assert.match(addSrc, /bindingCard\('self', t\('event\.bindingSelf'\), t\('event\.bindingSelfDesc'\), 'user'\)/);
   assert.match(addSrc, /bindingCard\('customer', t\('event\.bindingCustomer'\), t\('event\.bindingCustomerDesc'\), 'users'\)/);
   assert.match(addSrc, /bindingCard\('case', t\('event\.bindingCase'\), t\('event\.bindingCaseDesc'\), 'briefcase'\)/);
+  assert.match(addSrc, /const repeatDraft = useRepeatFields\(\{ repeat: false, repeatMode: 'daily', date: initialDate \}\);/);
+  assert.match(addSrc, /binding === 'self' \? h\(RepeatFields, \{ draft: repeatDraft, t, lang, errorField, errorId, clearError \}\) : null,/);
+  assert.match(addSrc, /if \(binding === 'self'\) \{\s*const repeatError = validateRepeatDraft\(repeatDraft, t\);/);
+  assert.match(addSrc, /\.\.\.\(binding === 'self' \? repeatPayloadFromDraft\(repeatDraft\) : \{\}\),/);
+  assert.match(source, /repeat: Boolean\(payload\.repeat\), repeatMode: payload\.repeatMode, daysOfWeek: payload\.daysOfWeek, repeatInterval: payload\.repeatInterval, repeatCount: payload\.repeatCount/);
   assert.match(addSrc, /binding === 'customer' \? h\(CustomerCombobox,/);
   assert.match(addSrc, /h\(CaseCombobox, \{/);
   assert.equal((addSrc.match(/t\('event\.titleLabel'\)/g) || []).length, 1);
@@ -1183,7 +1188,13 @@ test('customer visits get time ranges and self appointments open as editable per
   assert.match(selfSrc, /const \[confirmDelete, setConfirmDelete\] = useState\(false\);/);
   assert.match(selfSrc, /className: 'lv-btn-secondary lv-danger-text-btn', onClick: \(\) => \{ setConfirmDelete\(true\); setDeleteError\(''\); \}/);
   assert.match(selfSrc, /className: 'lv-btn-danger', disabled: deleting, 'aria-busy': deleting \? 'true' : undefined, onClick: submitDelete/);
-  assert.match(selfSrc, /await onSave\(\{ id: event\.id, title: cleanTitle, date, allDay, startTime: allDay \? '' : startTime, endTime: allDay \? '' : endTime, note \}\)/);
+  assert.match(selfSrc, /const repeatDraft = useRepeatFields\(event\);/);
+  assert.match(selfSrc, /h\(RepeatFields, \{ draft: repeatDraft, t, lang, errorField, errorId, clearError \}\),/);
+  assert.match(selfSrc, /repeatDraft\.dirty/);
+  assert.match(selfSrc, /const repeatError = validateRepeatDraft\(repeatDraft, t\);/);
+  assert.match(selfSrc, /\(event\.repeat \|\| repeatDraft\.repeat\) \? t\('event\.confirmDeleteSeries'\) : t\('event\.confirmDelete'\)/);
+  assert.match(selfSrc, /const payload = \{ id: event\.id, title: cleanTitle, date, allDay, startTime: allDay \? '' : startTime, endTime: allDay \? '' : endTime, note, \.\.\.repeatPayloadFromDraft\(repeatDraft\) \};/);
+  assert.match(selfSrc, /try \{ result = await onSave\(payload\); \}/);
   assert.match(source, /async function saveSelfEvent\(payload\) \{/);
   assert.match(source, /action: 'updateSelfEvent'/);
   assert.match(source, /async function deleteSelfEvent\(id\) \{/);
@@ -1200,6 +1211,26 @@ test('customer visits get time ranges and self appointments open as editable per
   assert.match(source, /"notice\.eventAdded":"已新增案件行程"/);
   assert.match(source, /"notice\.selfEventUpdated":"已更新個人行程"/);
   assert.match(source, /"notice\.selfEventDeleted":"已刪除個人行程"/);
+});
+test('personal events offer todo-style repeat settings', () => {
+  const source = readSource();
+  assert.match(source, /function useRepeatFields\(initial\) \{/);
+  assert.match(source, /function validateRepeatDraft\(draft, t\) \{/);
+  assert.match(source, /function repeatPayloadFromDraft\(draft\) \{/);
+  assert.match(source, /function RepeatFields\(\{ draft, t, lang, errorField, errorId, clearError \}\) \{/);
+  assert.match(source, /t\('todos\.repeatToggle'\)/);
+  assert.match(source, /t\('todos\.repeatDaily'\)/);
+  assert.match(source, /t\('todos\.repeatWeekly'\)/);
+  assert.match(source, /draft\.repeatMode === 'weekday' \? '1' : draft\.repeatInterval/);
+  assert.match(source, /daysOfWeek: repeat \? \(draft\.repeatMode === 'weekday' \? \['M', 'T', 'W', 'R', 'F'\]/);
+  const entriesStart = source.indexOf('function calendarEntriesForDate(');
+  const entriesEnd = source.indexOf('function calendarEntryTone(', entriesStart);
+  const entriesSrc = source.slice(entriesStart, entriesEnd);
+  assert.match(entriesSrc, /snapshot\.selfEventOccurrences \|\| snapshot\.selfEvents/);
+  assert.match(entriesSrc, /selfEvent\.occurrenceKey \|\| \(selfEvent\.id \+ '\|' \+ date\)/);
+  assert.match(source, /"event\.repeatHint":"重複行程會從上方日期起，依設定顯示在多個日期；之後修改或刪除會套用到整個系列。"/);
+  assert.match(source, /"event\.repeatHint":"Repeating events start from the date above and appear on every matching date; later edits or deletion apply to the whole series\."/);
+  assert.match(source, /"event\.confirmDeleteSeries":"確定刪除這整個重複行程？所有重複日期都會一起移除。"/);
 });
 test('calendar customer visit sheets keep the calendar page underneath on close', () => {
   const source = readSource();

@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-life-vault-apple-hig",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "DSH workbench for an Obsidian life-insurance vault: Apple HIG-informed month calendar and day agenda, case pages with close/reopen and event times, categorized to-do management, customer pages, and Full Calendar routine task completion.",

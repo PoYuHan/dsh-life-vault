@@ -2202,6 +2202,73 @@ test('self event parsing skips malformed notes, forces binding self and initiali
   } finally { fs.rmSync(parent, { recursive: true, force: true }); }
 });
 
+test('self events can repeat with todo-style recurrence', async () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-life-vault-event-repeat-'));
+  const root = path.join(parent, 'vault');
+  try {
+    initializeVault(root);
+    const store = createVaultStore({ root, clock: () => FIXED_NOW });
+    const eventDir = path.join(root, '行程');
+    let snapshot = await store.addSelfEvent({
+      title: '每週例會', date: '2027-01-05', allDay: false, startTime: '09:00', endTime: '10:00',
+      repeat: true, repeatMode: 'weekly', daysOfWeek: ['T', 'R'], repeatInterval: 1, repeatCount: 5, month: '2027-01',
+    });
+    const master = snapshot.selfEvents.find(item => item.title === '每週例會');
+    assert.ok(master);
+    assert.equal(master.repeat, true);
+    assert.equal(master.repeatMode, 'weekly');
+    assert.equal(master.repeatInterval, 1);
+    assert.equal(master.repeatCount, 5);
+    assert.deepEqual(master.daysOfWeek, ['T', 'R']);
+    assert.equal(snapshot.selfEvents.length, 1);
+    const raw = fs.readFileSync(path.join(eventDir, master.file), 'utf8');
+    const attrs = parseFrontmatter(raw).attrs;
+    assert.equal(attrs.repeat, 'true');
+    assert.equal(attrs.repeatMode, 'weekly');
+    assert.equal(attrs.repeatInterval, '1');
+    assert.equal(attrs.repeatCount, '5');
+    assert.deepEqual(attrs.daysOfWeek, ['T', 'R']);
+    assert.deepEqual(snapshot.selfEventOccurrences.filter(item => item.id === master.id).map(item => item.date), [
+      '2027-01-05', '2027-01-07', '2027-01-12', '2027-01-14', '2027-01-19',
+    ]);
+    assert.ok(snapshot.selfEventOccurrences.every(item => item.seriesId === item.id && item.baseDate === master.date && item.occurrenceKey === item.id + '|' + item.date));
+
+    snapshot = await store.updateSelfEvent({ id: master.id, title: '每週例會 2', month: '2027-01' });
+    assert.equal(snapshot.selfEvents.find(item => item.id === master.id).title, '每週例會 2');
+    assert.equal(snapshot.selfEvents.find(item => item.id === master.id).repeat, true);
+    assert.deepEqual(snapshot.selfEventOccurrences.filter(item => item.id === master.id).map(item => item.date), [
+      '2027-01-05', '2027-01-07', '2027-01-12', '2027-01-14', '2027-01-19',
+    ]);
+
+    snapshot = await store.updateSelfEvent({ id: master.id, repeat: true, repeatMode: 'daily', repeatInterval: 2, repeatCount: 3, month: '2027-01' });
+    assert.deepEqual(snapshot.selfEventOccurrences.filter(item => item.id === master.id).map(item => item.date), ['2027-01-05', '2027-01-07', '2027-01-09']);
+
+    snapshot = await store.updateSelfEvent({ id: master.id, repeat: false, month: '2027-01' });
+    assert.equal(snapshot.selfEvents.find(item => item.id === master.id).repeat, false);
+    assert.deepEqual(snapshot.selfEventOccurrences.filter(item => item.id === master.id).map(item => item.date), ['2027-01-05']);
+    assert.doesNotMatch(fs.readFileSync(path.join(eventDir, snapshot.selfEvents.find(item => item.id === master.id).file), 'utf8'), /^repeat:/m);
+
+    await rejectsCode(store.addSelfEvent({ title: '壞', date: '2027-01-05', repeat: true, repeatMode: 'weekly', daysOfWeek: [] }), 'days-required');
+    await rejectsCode(store.addSelfEvent({ title: '壞', date: '2027-01-05', repeat: true, repeatMode: 'daily', repeatInterval: 0 }), 'interval-invalid');
+    await rejectsCode(store.addSelfEvent({ title: '壞', date: '2027-01-05', repeat: true, repeatMode: 'daily', repeatCount: 1000 }), 'repeat-count-invalid');
+
+    snapshot = await store.addSelfEvent({ title: '月初檢視', date: '2027-01-31', repeat: true, repeatMode: 'monthly', repeatInterval: 1, month: '2027-03' });
+    const monthly = snapshot.selfEvents.find(item => item.title === '月初檢視');
+    assert.ok(monthly);
+    assert.deepEqual(snapshot.selfEventOccurrences.filter(item => item.id === monthly.id).map(item => item.date), ['2027-03-31']);
+
+    snapshot = await store.addSelfEvent({ title: '年度檢視', date: '2027-02-15', repeat: true, repeatMode: 'yearly', repeatInterval: 1, month: '2028-02' });
+    const yearly = snapshot.selfEvents.find(item => item.title === '年度檢視');
+    assert.ok(yearly);
+    assert.deepEqual(snapshot.selfEventOccurrences.filter(item => item.id === yearly.id).map(item => item.date), ['2028-02-15']);
+
+    snapshot = await store.deleteSelfEvent({ id: monthly.id, month: '2027-03' });
+    assert.equal(snapshot.selfEvents.some(item => item.id === monthly.id), false);
+    assert.equal(snapshot.selfEventOccurrences.some(item => item.id === monthly.id), false);
+    assert.equal(fs.existsSync(path.join(eventDir, monthly.file)), false);
+  } finally { fs.rmSync(parent, { recursive: true, force: true }); }
+});
+
 test('case events expose binding case for legacy and serialized events', async () => {
   const dir = makeCopy();
   try {

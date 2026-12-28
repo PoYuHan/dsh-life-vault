@@ -21,6 +21,7 @@ const WEEKDAY_CODES = { U: 0, M: 1, T: 2, W: 3, R: 4, F: 5, S: 6 };
 const FALLBACK_STATUS_ORDER = ['洽談中', '待體檢', '待簽回', '送件中', '待補件', '審核中', '已結案'];
 const DAY_MS = 86400000;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const REPEAT_MODES = ['daily', 'weekday', 'weekly', 'monthly', 'yearly'];
 
 export function todayInTaipei(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -849,6 +850,15 @@ function selfEventText(event) {
     lines.push(formatFrontmatterLine('startTime', event.startTime || ''));
     lines.push(formatFrontmatterLine('endTime', event.endTime || ''));
   }
+  if (event.repeat) {
+    lines.push(formatFrontmatterLine('repeat', true));
+    lines.push(formatFrontmatterLine('repeatMode', event.repeatMode || 'daily'));
+    if (event.repeatMode === 'weekly' || event.repeatMode === 'weekday') {
+      lines.push(formatFrontmatterLine('daysOfWeek', Array.isArray(event.daysOfWeek) ? event.daysOfWeek : []));
+    }
+    lines.push(formatFrontmatterLine('repeatInterval', event.repeatInterval || 1));
+    if (event.repeatCount > 0) lines.push(formatFrontmatterLine('repeatCount', event.repeatCount));
+  }
   lines.push(formatFrontmatterLine('binding', 'self'));
   lines.push(formatFrontmatterLine('createdAt', event.createdAt || ''));
   lines.push('---', '', '# ' + event.title, '');
@@ -865,6 +875,16 @@ function parseSelfEventFile(name, text) {
   const date = attribute(attrs, 'date');
   if (!id || !title || !date || !isValidDate(date)) return null;
   const allDay = attrs.allDay === undefined || attrs.allDay === '' ? true : isTrue(attrs.allDay);
+  const repeat = isTrue(attrs.repeat);
+  const rawRepeatMode = attribute(attrs, 'repeatMode');
+  const repeatMode = REPEAT_MODES.includes(rawRepeatMode) ? rawRepeatMode : 'daily';
+  const intervalRaw = Number(attrs.repeatInterval);
+  const countRaw = Number(attrs.repeatCount);
+  let daysOfWeek = [];
+  if (repeat && repeatMode === 'weekday') daysOfWeek = ['M', 'T', 'W', 'R', 'F'];
+  else if (repeat && repeatMode === 'weekly' && Array.isArray(attrs.daysOfWeek)) {
+    daysOfWeek = attrs.daysOfWeek.map(value => String(value).trim()).filter(code => WEEKDAY_CODES[code] !== undefined);
+  }
   return {
     id,
     title,
@@ -872,6 +892,11 @@ function parseSelfEventFile(name, text) {
     allDay,
     startTime: allDay ? '' : attribute(attrs, 'startTime'),
     endTime: allDay ? '' : attribute(attrs, 'endTime'),
+    repeat,
+    repeatMode: repeat ? repeatMode : 'daily',
+    repeatInterval: repeat && Number.isFinite(intervalRaw) && intervalRaw >= 1 ? Math.floor(intervalRaw) : 1,
+    repeatCount: repeat && Number.isInteger(countRaw) && countRaw >= 1 ? countRaw : 0,
+    daysOfWeek,
     note: bodyAfterH1(doc.body),
     binding: 'self',
     createdAt: attribute(attrs, 'createdAt'),
@@ -891,6 +916,57 @@ function readSelfEvents(root) {
     || a.startTime.localeCompare(b.startTime)
     || a.title.localeCompare(b.title, 'zh-Hant')
     || a.file.localeCompare(b.file, 'zh-Hant'));
+}
+
+function selfEventRecurrenceConfig(event) {
+  const parts = String(event.date || '').split('-').map(Number);
+  const mode = REPEAT_MODES.includes(event.repeatMode) ? event.repeatMode : 'daily';
+  const intervalRaw = Number(event.repeatInterval);
+  const countRaw = Number(event.repeatCount);
+  return {
+    type: 'recurring',
+    startRecur: event.date,
+    repeat: Boolean(event.repeat),
+    fcrDaily: mode === 'daily',
+    daysOfWeek: mode === 'weekday'
+      ? ['M', 'T', 'W', 'R', 'F']
+      : (mode === 'weekly' && Array.isArray(event.daysOfWeek) ? event.daysOfWeek.slice() : []),
+    dayOfMonth: mode === 'monthly' || mode === 'yearly' ? parts[2] : null,
+    month: mode === 'yearly' ? parts[1] : null,
+    repeatInterval: Number.isFinite(intervalRaw) && intervalRaw >= 1 ? Math.floor(intervalRaw) : 1,
+    repeatCount: Number.isInteger(countRaw) && countRaw > 0 ? countRaw : 0,
+    skipDates: [],
+  };
+}
+
+function selfEventOccursOn(event, date) {
+  if (!isValidDate(date)) return false;
+  if (!event.repeat) return date === event.date;
+  return appliesOnDate(selfEventRecurrenceConfig(event), date);
+}
+
+function expandSelfEventOccurrences(events, dates) {
+  const uniqueDates = Array.from(new Set((Array.isArray(dates) ? dates : []).filter(isValidDate))).sort();
+  const out = [];
+  for (const event of events) {
+    for (const date of uniqueDates) {
+      if (!selfEventOccursOn(event, date)) continue;
+      out.push({
+        ...event,
+        seriesId: event.id,
+        baseDate: event.date,
+        date,
+        occurrenceDate: date,
+        occurrenceKey: event.id + '|' + date,
+        isRecurring: Boolean(event.repeat),
+      });
+    }
+  }
+  return out.sort((a, b) =>
+    a.date.localeCompare(b.date)
+    || (a.startTime || '').localeCompare(b.startTime || '')
+    || (a.title || '').localeCompare(b.title || '', 'zh-Hant')
+    || (a.file || '').localeCompare(b.file || '', 'zh-Hant'));
 }
 
 function normalizeSelfEventTitle(raw) {
@@ -1304,6 +1380,7 @@ function buildSnapshot(root, now, requestedMonth) {
     if (customer) customer.caseIds.push(item.id);
   }
 
+  const selfEvents = readSelfEvents(root);
   const routines = readRoutines(root);
   const dailyByDate = new Map(readDaily(root).map(entry => [entry.date, entry]));
   const overrideLookup = new Map();
@@ -1314,6 +1391,7 @@ function buildSnapshot(root, now, requestedMonth) {
   }
 
   const dates = monthGridDates(month);
+  const selfEventDates = Array.from(new Set(dates.concat(today)));
   const days = dates.map(date => ({
     date,
     inMonth: date.slice(0, 7) === month,
@@ -1334,7 +1412,8 @@ function buildSnapshot(root, now, requestedMonth) {
     statusOrder: readStatusOrder(root),
     cases,
     customers,
-    selfEvents: readSelfEvents(root),
+    selfEvents,
+    selfEventOccurrences: expandSelfEventOccurrences(selfEvents, selfEventDates),
     routines: routines.masters.map(master => ({
       id: master.id,
       file: master.file,
@@ -1856,6 +1935,41 @@ function deleteCustomerVisitSync(root, input, now) {
   return buildSnapshot(root, now, body.month);
 }
 
+function selfEventRepeatInput(body, existing) {
+  const repeat = body.repeat === undefined ? Boolean(existing && existing.repeat) : Boolean(body.repeat);
+  const rawMode = typeof body.repeatMode === 'string'
+    ? body.repeatMode
+    : (existing && existing.repeatMode ? existing.repeatMode : 'daily');
+  const repeatMode = REPEAT_MODES.includes(rawMode) ? rawMode : 'daily';
+  let daysOfWeek = [];
+  if (repeat) {
+    if (repeatMode === 'weekday') daysOfWeek = ['M', 'T', 'W', 'R', 'F'];
+    else if (repeatMode === 'weekly') {
+      daysOfWeek = Array.isArray(body.daysOfWeek)
+        ? body.daysOfWeek.map(code => String(code).trim()).filter(code => WEEKDAY_CODES[code] !== undefined)
+        : (existing && Array.isArray(existing.daysOfWeek) ? existing.daysOfWeek.slice() : []);
+      if (!daysOfWeek.length) throw new VaultError('days-required', '請選擇每週重複的星期。');
+    }
+  }
+  const intervalInput = body.repeatInterval === undefined ? (existing ? existing.repeatInterval : 1) : body.repeatInterval;
+  const intervalRaw = repeat ? Number(intervalInput) : 1;
+  if (!Number.isInteger(intervalRaw) || intervalRaw < 1 || intervalRaw > 365) {
+    throw new VaultError('interval-invalid', '重複間隔必須是 1 到 365 的整數。');
+  }
+  const countInput = body.repeatCount === undefined ? (existing ? existing.repeatCount : 0) : body.repeatCount;
+  const countRaw = countInput === '' || countInput === null || countInput === false ? 0 : Number(countInput);
+  if (!Number.isInteger(countRaw) || countRaw < 0 || countRaw > 999) {
+    throw new VaultError('repeat-count-invalid', '重複次數必須是 1 到 999 的整數（留空表示不限）。');
+  }
+  return {
+    repeat,
+    repeatMode: repeat ? repeatMode : 'daily',
+    repeatInterval: repeat ? intervalRaw : 1,
+    repeatCount: repeat ? countRaw : 0,
+    daysOfWeek: repeat ? daysOfWeek : [],
+  };
+}
+
 function addSelfEventSync(root, input, now) {
   const body = input && typeof input === 'object' ? input : {};
   const title = normalizeSelfEventTitle(body.title !== undefined ? body.title : body.主題);
@@ -1866,6 +1980,7 @@ function addSelfEventSync(root, input, now) {
   if (!isValidDate(date)) throw new VaultError('date-invalid', '請選擇有效的行程日期。');
   if (note.length > 2000) throw new VaultError('note-too-long', '行程備註最多 2000 個字。');
   const time = normalizeTimeInput(body);
+  const repeat = selfEventRepeatInput(body, null);
   const existingIds = new Set(readSelfEvents(root).map(item => item.id));
   let id = '';
   do { id = newSelfEventId(); } while (existingIds.has(id));
@@ -1876,6 +1991,11 @@ function addSelfEventSync(root, input, now) {
     allDay: time.allDay,
     startTime: time.allDay ? '' : time.startTime,
     endTime: time.allDay ? '' : time.endTime,
+    repeat: repeat.repeat,
+    repeatMode: repeat.repeatMode,
+    repeatInterval: repeat.repeatInterval,
+    repeatCount: repeat.repeatCount,
+    daysOfWeek: repeat.daysOfWeek,
     note,
     binding: 'self',
     createdAt: isoNowTaipei(now),
@@ -1905,6 +2025,7 @@ function updateSelfEventSync(root, input, now) {
     startTime: body.startTime === undefined ? existing.startTime : body.startTime,
     endTime: body.endTime === undefined ? existing.endTime : body.endTime,
   });
+  const repeat = selfEventRepeatInput(body, existing);
   const next = {
     id: existing.id,
     title,
@@ -1912,6 +2033,11 @@ function updateSelfEventSync(root, input, now) {
     allDay: time.allDay,
     startTime: time.allDay ? '' : time.startTime,
     endTime: time.allDay ? '' : time.endTime,
+    repeat: repeat.repeat,
+    repeatMode: repeat.repeatMode,
+    repeatInterval: repeat.repeatInterval,
+    repeatCount: repeat.repeatCount,
+    daysOfWeek: repeat.daysOfWeek,
     note,
     binding: 'self',
     createdAt: existing.createdAt,
