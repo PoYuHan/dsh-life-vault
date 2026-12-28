@@ -16,7 +16,6 @@ import { ensureVaultAgents } from './lib/vault-agents.js';
 import { seedVaultFiles } from './lib/vault-seeds.js';
 
 const ROUTE = '/api/life-vault-apple-hig';
-const REAL_VAULT = '/mnt/hdd/壽險行事曆Vault';
 const CONFIG_FILE = process.env.DSH_LIFE_VAULT_APPLE_HIG_CONFIG
   || path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'life-vault-apple-hig.json');
 const LEGACY_CONFIG_FILE = process.env.DSH_LIFE_VAULT_CONFIG
@@ -181,7 +180,6 @@ export function apply(ctx, config) {
     const saved = readSavedVaultPath();
     if (saved && isDirectory(saved)) vaultPath = saved;
   }
-  if (!vaultPath && isDirectory(REAL_VAULT)) vaultPath = REAL_VAULT;
   let store = vaultPath ? createVaultStore({ root: path.resolve(vaultPath) }) : null;
   if (store) ensureVaultAgents(path.resolve(vaultPath));
 
@@ -414,7 +412,7 @@ export function apply(ctx, config) {
         if (ctx.logger && typeof ctx.logger.error === 'function') {
           ctx.logger.error('life-vault-apple-hig: request failed', error);
         }
-        failure(res, 500, 'internal', error && error.message ? error.message : '工作台發生未預期的錯誤。');
+        failure(res, 500, 'internal', '工作台發生未預期的錯誤。');
       }
     },
   }), 'life-vault-apple-hig: vault API');

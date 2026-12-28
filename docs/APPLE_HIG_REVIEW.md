@@ -4,7 +4,7 @@
 - **後續版本編號（2026-12-27）**：repo 版本重設為 **0.1.0**（首次公開發布），相容修正與 UI 修正後為 **0.1.1**；本文審查時的 0.7.0 是當時的開發版版本號。
 - **後續 UI 修正（2026-12-27，第 37 輪）**：移除月曆滾輪切換、日 sheet 全天事項 2 列折疊、工作台各頁面與今日代辦獨立捲動、客戶詳情基本資料加入與標題同高的修改按鈕；本報告內相關的滾輪／「唯讀沒有修改按鈕」描述保留為當時審查狀態。
 - **對象**：`@local/dsh-life-vault-apple-hig` 0.7.0（顯示名稱 **壽險工作台**／`Life vault`）的 DSH Web 外掛（`plugin/client.js`、`plugin/test/`、README 與 DEV_NOTES）
-- **分支／工作區**：`dsh-life-vault-apple-hig`，isolated worktree `/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig`；live checkout `/mnt/hdd/dsh-plugin/dsh-life-vault` 的 `main` 未被改動。本版本以獨立 bundle（獨立 package／route／panel／locale namespace／設定檔）安裝在 DSH web profile，與既有 `@local/dsh-life-vault` 並存；安裝結果與證據見第 9 節。
+- **分支／工作區**：`dsh-life-vault-apple-hig`，isolated worktree `<worktree>`；live checkout `<repo>` 的 `main` 未被改動。本版本以獨立 bundle（獨立 package／route／panel／locale namespace／設定檔）安裝在 DSH web profile，與既有 `@local/dsh-life-vault` 並存；安裝結果與證據見第 9 節。
 - **後續狀態（2026-12-27）**：`dsh-life-vault-apple-hig` 分支已合併回 `main` 並連同 worktree 移除；DSH web profile 現在直接 link main checkout 的 `plugin/`（bundle 名稱仍為 `@local/dsh-life-vault-apple-hig`）。以下第 3、4 行與第 9 節保留為當時的審查與安裝歷史紀錄。
 - **評審方法**：Apple HIG skill（`apple-hig`）的 Plugin Refit 三步驟（基線評審 → 修正 → 重審），採 Agent Teams：`hig-auditor` 做基線、`hig-reauditor` 做獨立重審、`logic-reviewer` 做程式碼邏輯審查、`dsh-runtime` 調查實際 DSH 載入環境。
 - **平台定位**：DSH Web 面板（React + 行內 CSS），**不是** Apple 原生 App。SF Symbols、Liquid Glass API、Dynamic Type、VoiceOver、haptics 等原生能力以 Web/DSH 等價方案替代；本文所有 Apple 用語都是設計目標，不宣稱官方相容或認證。
@@ -258,8 +258,8 @@
 7. **分類改名自動儲存（第五輪回饋）**：移除兩個 44px 按鈕；表單只剩 16px 輸入框 + sr-only label；blur 自動儲存、Enter 儲存、Esc 取消；錯誤仍 `role=alert`＋`aria-invalid`／`aria-describedby`＋聚焦；`aria-busy` 標示儲存中；不新增 raw color。
 8. **客戶分類 A–D（第五輪回饋）**：客戶卡片 pill 沿用 `.lv-status` 24px 高度與 caption 字級，新增 `lv-tier--a/b/c/d` 使用既有 semantic token（A success、B accent、C warning、D fill/text-2）；D 的 `text-2` on `fill` 已加入 ≥4.5 對比測試；編輯欄改原生 `select`（44px、A–D 完整標籤），不新增自訂元件；`title` 與 `aria-label` 帶完整分類說明。
 9. **分類改名長按 0.5 秒＋整圈外框環（第六輪回饋，後續調整）**：Apple HIG Context menus 只描述 touch and hold，未規定秒數；UIKit `UILongPressGestureRecognizer.minimumPressDuration` 預設 0.5 秒。初版 1 秒＋底部條；回饋後改 0.5 秒（`CATEGORY_HOLD_MS = 500`），並用 SVG `rect`（`pathLength=100`、`stroke-dasharray:100`、`stroke-dashoffset:100→0`、`.5s linear`）沿整個按鈕外框（inset -3px、`--lv-accent` 2px）跑一圈取代底部條；`stroke` 屬非文字圖形，與 accent 沿用既有 token。按住 0.5 秒才進編輯；pointerdown 起 timer，pointerup／leave／cancel／移動 >10px 取消；`.is-pressing` 顯示鉛筆與環；快速點擊不觸發；鍵盤 Enter／Space 與 AT click（`detail === 0`）立即進入作無障礙替代；`touch-action: manipulation`、`user-select:none`、`-webkit-touch-callout:none`；工具提示說明按住 0.5 秒。
-10. **案件編號與 Obsidian 對接（第七輪，第八輪調整）**：新增可選 frontmatter `案件編號`（第八輪改為**預設空白、不自動產生**，移除 `suggestedCaseNumber`）；表單 16px 輸入 + `lv-field-hint`（非控制項、text-2）；卡片副標下 `#案件編號` caption、tabular-nums（12px text-2 on surface 對比 5.56）；dialog 基本資料列顯示；搜尋與 aria 納入；重複／>60 字錯誤聚焦欄位；無新增控件尺寸／raw color。Obsidian 端（正式＋demo）範本、Base、使用說明對齊 Apple HIG Plugin；既有客戶非 A–D `狀態`→`C`（3 筆）、`分類: 例行`→`每日例行`（5 筆），備份 `.tmp/vault-backup-20261226/`。
-11. **移除未使用屬性（第八輪）**：案件 `類型`／`tags`、客戶 `title`／`tags` 從 Plugin 寫入、解析、UI、Base、範本、既有正式＋demo 筆記全部移除；所有案件補 `案件編號: ""`；案件 `狀態`、`下一步`/`due`/`events` 與例行欄位保留（Plugin／Full Calendar 使用）；清理前備份 `.tmp/vault-backup-20261226-cleanup/`。UI 無新增控制項；案件卡片 claim 頭像改由標題含「理賠」判斷。
+10. **案件編號與 Obsidian 對接（第七輪，第八輪調整）**：新增可選 frontmatter `案件編號`（第八輪改為**預設空白、不自動產生**，移除 `suggestedCaseNumber`）；表單 16px 輸入 + `lv-field-hint`（非控制項、text-2）；卡片副標下 `#案件編號` caption、tabular-nums（12px text-2 on surface 對比 5.56）；dialog 基本資料列顯示；搜尋與 aria 納入；重複／>60 字錯誤聚焦欄位；無新增控件尺寸／raw color。Obsidian 端（正式＋demo）範本、Base、使用說明對齊 Apple HIG Plugin；既有客戶非 A–D `狀態`→`C`（3 筆）、`分類: 例行`→`每日例行`（5 筆），備份 `<local-backup>/`。
+11. **移除未使用屬性（第八輪）**：案件 `類型`／`tags`、客戶 `title`／`tags` 從 Plugin 寫入、解析、UI、Base、範本、既有正式＋demo 筆記全部移除；所有案件補 `案件編號: ""`；案件 `狀態`、`下一步`/`due`/`events` 與例行欄位保留（Plugin／Full Calendar 使用）；清理前備份 `<local-backup>/`。UI 無新增控制項；案件卡片 claim 頭像改由標題含「理賠」判斷。
 12. **卡片長按 0.5 秒選單＋抖動回饋（第九輪回饋，第十輪調整）**：長按範圍為**案件卡片、客戶卡片、代辦事項卡片**（`HoldCard`；行事曆月曆 chip／當日 chip／時間軸事件已全部移除長按，恢復一般按鈕）。`CARD_HOLD_MS = 500`；按住前 0.07 秒不顯示動畫，0.07 秒起抖動 `lv-card-shake`（±1.4px／±0.35deg、0.1s alternate，`animation-delay:.07s`）；0.2 秒外框環出現（`lv-ring-appear 0s linear .2s forwards`），`rect` 以 `lv-hold-ring .3s linear .2s forwards` 於 0.2–0.5 秒畫完；pointer 移動 >10px／離開／取消會中止。右鍵、鍵盤選單鍵、Shift+F10 為無障礙替代，`title` 提示「按住 0.5 秒或按右鍵開啟選項」。選單 `CardActionMenu` 為固定定位 popover（z-index 9700，高於 dialog overlay、低於 toast／skip link；依 viewport 夾住左右／上下並限制 max-height），`role=menu`／`role=menuitem`、44px 項目、方向鍵／Home／End／Tab／Esc、開啟聚焦第一項、確認時聚焦「取消」、關閉返回觸發卡片或 dialog；背景透明層阻擋誤觸；刪除前二次確認（destructive danger 樣式），失敗留在選單顯示 `role=alert` 可重試。reduced motion 下抖動停用。**第十八輪**：卡片維持外框進度環；清單列改為 `holdVariant: 'line'`，只在列底部跑一條底線進度（`.lv-hold-line`／`.lv-hold-line-fill`，0.5 秒 `scaleX`），不再讓整個列框跑圈（見 item 20）。
 13. **案件修改只留三欄、客戶／案件／代辦刪除、代辦表單與關聯案件（第九輪回饋，第十輪調整）**：`EditCaseDialog` 只有客戶 combobox、標題、案件編號（16px `.lv-input`／44px、dirty-close、逐欄錯誤聚焦）；狀態、險種／保單號／聯絡方式不再提供（顯示值維持原狀，狀態由結案／重開控制）。`updateCaseMeta` 只處理 `title`／`customer`／`caseNumber`（含中文鍵），同步 frontmatter 與 H1，不動 events／history／details／狀態／檔名。`deleteCase`／`deleteCustomer`／`deleteRoutine` 皆有二次確認：刪除客戶提示關聯案件數且不 cascade；刪除代辦事項會移除主筆記與所有 `recurringEventId` 對應的 override。`deleteCaseEvent` 後端 API 保留（測試覆蓋）但行事曆 UI 已取消長按，目前 client 不使用。客戶分類 UI 只顯示 A/B/C/D 字母（select／pill／title／aria）；客戶視窗關聯案件未結案顯示「下一個行程 {日期}」（取最近未完成行程；無則「尚未安排下一個行程」）、已結案顯示「已結案」，不顯示狀態文字（`狀態` 欄位仍保留給結案／重開與 Base 排序）。`RoutineDialog` 移除結束日期與 `endRecur`，將「全天」「重複」兩個 44px 勾選項移到開始日期右側（原結束日期位置）；後端同步移除 `endRecur` 並在更新時清除舊欄位。
 14. **案件／客戶／代辦事項卡片↔清單切換（第十一輪回饋）**：三頁各加 `ViewToggle`（`.lv-btn-secondary.lv-view-toggle`，既有 44px／focus／token；icon `list`／`grid`、文字「清單」／「卡片」；`aria-label`＋`title`「切換為清單顯示」／「切換為卡片顯示」）。新增 `CaseListRow`／`CustomerListRow`／`renderRoutineRow` 與 `lv-list-view` 直列清單：列為整列按鈕（`lv-list-row` 4 欄 grid、routine 2 欄、min-height 68、hover／active、≤430px 緊湊；仍用 `HoldCard` 長按 0.07s 抖動／0.2–0.5 圓環與選項），保留搜尋過濾、`useSearchLeaving`、`useCardFlip`（簽章加入 view）與 aria；代辦清單仍包在每個分類 section 內，分類標題、件數與長按改名不變，符合「轉直列時仍需分類」。**第十二輪依回饋重做**：清單列改為 Apple inset list 風格（flex、64px、36px 圓形頭像、兩行主文＋單一右側資訊＋chevron，不再 4 欄 grid）；代辦清單改水平看板（各分類同水平並排成一欄，`.lv-todo-board` `overflow-x:auto`＋可見水平捲軸／`scrollbar-width:thin`，←／→ 每次捲 320px，輸入框不攔截），分類標題、件數、長按改名與列都保留。（第十八輪依回饋取消水平看板，改為垂直 Apple 分組 inset list；見 item 20。）
@@ -287,7 +287,7 @@
    - **拜訪行程**：客戶拜訪表單加入全天／起訖時間（預設全天；取消勾選才顯示時間），`addCustomerVisit`／`updateCustomerVisit` 寫入 `<!-- lv-record:visit-... done:true allDay:false startTime:.. endTime:.. binding:customer -->`；無 metadata 的舊拜訪讀為全天、更新時保留時段。客戶拜訪納入月曆與日 sheet（`calendarEntriesForDate`），點擊開啟客戶頁；既有 39 筆 demo 拜訪（含 7 筆指定新拜訪）都會出現在行事曆。
    - **客戶關係**：客戶 frontmatter `關係: [[姓名]]`（Obsidian wiki link）；`CustomerMultiCombobox` 多選既有客戶（不提供 create、排除自己／改名中的名字、可搜尋、44px 選項）；`CustomerDialog` 表單新增「關係（選填）」，唯讀頁基本資料顯示可點 `.lv-relation-link` 直接開對方客戶。後端 create/update/rename/delete 雙向同步：A 加 B、C → B、C 各加 A；移除 B → B 移除 A；家庭 >2 人兩兩建立即可；改名更新其他筆記的 `[[舊名]]`；刪除從其他關係移除；改名＋移除同一儲存的 stale link 已修正並有測試。
    - **資料／Agent 綁定**：`binding` 明寫於三處——`行程/*.md` 的 `binding: self`、客戶拜訪 marker 的 `binding:customer`、案件 `events[]` 的 `binding: case`（legacy 事件正規化為 case）。README／plugin README／使用說明新增對照表：自己＝不需拜訪或案件進度；客戶＝只需拜訪紀錄；案件＝要加案件進度追蹤（客戶由案件帶出；若另要拜訪紀錄，用同一標題日期補記，不重打標題）。
-   - **Demo 範例**：`demo-vault` 新增 14 位客戶（共 20 位）與對稱家庭／夫妻關係（王、林、張、郭、陳、趙六家；陳家 4 人兩兩互連）；新增 `行程/` 6 筆個人行程、7 筆指定新拜訪（另加新客戶示範拜訪），全為假資料；既有 6 案件不動。**後續依使用者回饋**（2026-12-26）：正式 Vault `/mnt/hdd/壽險行事曆Vault` 先前只有 4 位客戶，因此先備份（`.tmp/vault-backup-20261226-real-20customers/vault`）再把 16 位新客戶（共 20：王／林／張家各 3、陳家 4、郭／李／趙夫妻、周小姐）、關係、7 筆新拜訪與 6 筆個人行程寫入正式 Vault；既有 4 位客戶資料、5 件案件、例行與每日保留，並更新 `首頁.md`。
+   - **Demo 範例**：`demo-vault` 新增 14 位客戶（共 20 位）與對稱家庭／夫妻關係（王、林、張、郭、陳、趙六家；陳家 4 人兩兩互連）；新增 `行程/` 6 筆個人行程、7 筆指定新拜訪（另加新客戶示範拜訪），全為假資料；既有 6 案件不動。**後續依使用者回饋**（2026-12-26）：正式 Vault `<local-vault>` 先前只有 4 位客戶，因此先備份（`<local-backup>/vault`）再把 16 位新客戶（共 20：王／林／張家各 3、陳家 4、郭／李／趙夫妻、周小姐）、關係、7 筆新拜訪與 6 筆個人行程寫入正式 Vault；既有 4 位客戶資料、5 件案件、例行與每日保留，並更新 `首頁.md`。
    - **HIG 備註**：新控制項沿用 44px 觸控（radio 卡、combobox 選項、relation 連結 44px、表單按鈕）；框選為指標增強且不取代按鈕；danger 刪除有二次確認；錯誤在表單內 `role=alert`；未實拍／VoiceOver 實測，拖曳手勢與關係雙向仍以 static 測試＋snapshot 驗證。
 24. **日 sheet 右下角「+」與右側新增面板、時間預覽（第二十二輪回饋）**：日 sheet 移除動作列（不再有新增行程／新增代辦／新增案件按鈕），改在日行程右下角放 56px 圓形「+」懸浮按鈕（`.lv-day-fab`、`day.fabAria`＝「新增行程或代辦事項」；`background: var(--dsw-alias-button-primary-fill)`、`color: var(--dsw-alias-label-primary-inverted)`、accent 邊框與陰影；hover／active 縮放、reduced motion 停用動畫）。
    - **右側面板不關日 sheet**：點「+」呼叫 `openPanel('event')`，`DayDialog` 加上 `has-sidepanel`，桌機 `.lv-day-modal` 轉為 flex row、寬 `min(1260px, 100%)`、主日行程與 400px `.lv-day-sidepanel` 並排；≤900px 面板 absolute 覆蓋整個日 sheet。面板上方 `.lv-segmented` 以原生 button＋`aria-pressed` 切換「新增行程」／「新增代辦事項」，右側是關閉按鈕（`panel.aria`／`panel.switchAria`／`panel.closeAria`）。
@@ -334,7 +334,7 @@
 31. **月曆事件不再依日期上色；案件到期前 1 天以琥珀色「即將到來」膠囊提醒（第二十九輪回饋）**：
    - **月曆**：`calendarEntryTone` 只回 `entry.kind === 'case' && entry.completed ? 'done' : 'upcoming'`；今天／過去／未來的一般案件、拜訪與個人行程一律中性 `upcoming` chip＋圓點，`today` 不再作為事件 tone。`MonthDayCell` 移除 clock icon 與 `today` toneLabel；`MonthCalendar` 圖例移除「今天」`<li>`，只留「待追蹤」圓點；`DayDialog` 事件不再有 `is-today`（task chip 的 warning 樣式保留，非到期語意）；移除 CSS `.lv-event.is-today`（含 mark、hover、mobile 群組）、`.lv-legend-icon`／`.lv-legend-icon.is-today`；locale 移除 `legend.today`。
    - **案件**：`toneFromDue` 仍回 `today`／`upcoming` 供 `dueInfo` 顯示「今天」與「N 天後」，但 `CaseCard`／`CaseListRow` 移除 `.is-today` class 與 `.lv-case.is-today` 琥珀邊框（到期當天只在中文案顯示「今天」）。新增 `caseComingSoon(item, today)`：未結案、未完成、有 `due` 且 `diffDays(today, item.due) === 1`。到期前 1 天，`CaseCard` 在 `.lv-case-head` 的 `.lv-status` 位置、`CaseListRow` 在 `trailing` 位置（皆與「已結案」相同）顯示 `.lv-status.is-soon`「即將到來」；`CaseListRow` 該日以膠囊取代右側到期日，卡片仍保留右下日期與「1 天後」；aria 加入「即將到來」。樣式 `.lv-status.is-soon { border-color: var(--lv-warning-border); background: var(--lv-warning-soft); color: var(--lv-warning-text); }`（Apple 警示琥珀，非 success 綠）。其他天數不顯示；locale 新增 `case.soonStatus`（ZH「即將到來」／EN `Coming up`；移除 `legend.today` 後仍為 **456** keys）。
-   - **HIG 備註**：琥珀警示色搭配文字「即將到來」（非單靠顏色），沿用已結案的膠囊位置與形狀，掃視一致；提前 1 天才提醒，避免長期常駐警示；今天不再用邊框或事件底色強調。未在已登入 UI 實拍（以今日 2026-12-27、明日到期案件「鍾心滿福50萬」驗證邏輯會顯示；實拍與 VoiceOver 待補）；以 client **25/25** static／行為測試（`caseComingSoon` 邊界、卡片／清單 badge、琥珀 token、圖例 1 項、事件 tone 行為）＋既有 59/59 後端測試驗證。
+   - **HIG 備註**：琥珀警示色搭配文字「即將到來」（非單靠顏色），沿用已結案的膠囊位置與形狀，掃視一致；提前 1 天才提醒，避免長期常駐警示；今天不再用邊框或事件底色強調。未在已登入 UI 實拍（以今日 2026-12-27、明日到期案件「範例案件」驗證邏輯會顯示；實拍與 VoiceOver 待補）；以 client **25/25** static／行為測試（`caseComingSoon` 邊界、卡片／清單 badge、琥珀 token、圖例 1 項、事件 tone 行為）＋既有 59/59 後端測試驗證。
 
 32. **月／週檢視下拉與滾輪切換（第三十一輪回饋）**：使用者希望滑鼠停在行事曆上時，滾輪上下可直接切換月份；原本顯示「N 天」的位置改成下拉式選單，可選擇以「月」或「週」呈現行事曆。
    - **原位置下拉**：移除 `.lv-range-chip`／`calendar.daysCount`／`inMonthCount`；`.lv-month-meta` 保留圖例「待追蹤」圓點，右側改為 `.lv-view-select-wrap` + 原生 `select.lv-view-select`（`chevronDown`、44px、`aria-label`/`title` `calendar.viewLabel`），選項「月」／「週」；原生 select 提供鍵盤、行動裝置原生選單與 44px 觸控目標。移除 locale `calendar.daysCount`、新增 `viewLabel`／`viewMonth`／`viewWeek`／`weekPrev`／`weekNext`／`thisWeek`；`calendar.monthLoading` 改以 `.lv-sr-only` `role=status` 播報（461 keys）。
@@ -379,7 +379,7 @@
 
 ### 未完成／無法執行
 
-- **實際畫面實拍**：browse relay 已連線（Chrome on poyuhan-System-Product-Name），但 DSH Web `http://127.0.0.1:3080` 對未登入請求回 **403**。依 DSH verification 規則，未搜尋 token、未繞過登入、未用假頁面或替代伺服器冒充。因此沒有 light/dark 實拍、console 驗證或截圖；本輪滾輪／月週選單亦未能實拍。
+- **實際畫面實拍**：browse relay 已連線（Chrome on <local-host>），但 DSH Web `<local-dsh-url>` 對未登入請求回 **403**。依 DSH verification 規則，未搜尋 token、未繞過登入、未用假頁面或替代伺服器冒充。因此沒有 light/dark 實拍、console 驗證或截圖；本輪滾輪／月週選單亦未能實拍。
 - **VoiceOver／NVDA 實測**：無瀏覽器與登入環境；目前只完成靜態 ARIA／鍵盤設計檢查。
 - **200% 縮放／最大 host 字級／觸控裝置**：未實測；以 rem、flex-wrap、44px、compact 月曆與 safe area 設計因應，需依第 8 節人工確認。
 - **RTL**：未支援；目前僅 zh/en。
@@ -397,14 +397,14 @@
 - **月曆每日格固定同高、行事曆開客戶關閉回行事曆（第二十六輪）**：桌機列高 186px、≤720px 96px、≤430px 118px；最大配置以 CSS 高度推算可容納，尚未在已登入 UI 實拍不同月份／縮放／200% 字級；手機窄版 3 個標記在 3 列時剛好 118px（若字級或系統字體放大可能被 cell 裁切）。行事曆開客戶卡片改走 `openCustomerDialog`（不改 page），關閉回行事曆；案件詳情內點客戶仍走 `showCustomer` 切客戶頁。
 - **月格近正方形／代辦 chip／時間移除（第二十七輪）**：桌機 114px、手機 96／120px；18px chip 與 1–4 列配置以 CSS 尺寸推算可容納，但尚未在已登入 UI 實拍；400% 文字放大或長字串／系統字體放大可能使 18px chip 內文字較緊；`+N` 摘要改放 head title/aria，行動裝置不顯示；實際高寬比依 DSH 側欄／左側對話面板開啟與否落在 0.91–1.27。
 - **移除逾期狀態（第二十八輪）**：過去到期日卡片／月曆行程改為一般樣式、摘要卡減為 3 張；尚未在已登入 UI 實拍中性過去日期、3 欄摘要（dock 開啟時 2 欄）或 200% 縮放；以 24/24 static 測試與 59/59 後端測試驗證。
-- **月曆去色＋案件即將到來（第二十九輪）**：`caseComingSoon` 只在到期前 1 天為真；「鍾心滿福50萬」（2026-12-28 到期）今天 12-27 應顯示琥珀「即將到來」，到期當天則只剩日期／「今天」；月曆今天行程改中性。尚未在已登入 UI 實拍 badge 於卡片／清單的實際寬度、月曆今天事件與 VoiceOver／200% 縮放；以 25/25 static 測試與資料推導驗證。
+- **月曆去色＋案件即將到來（第二十九輪）**：`caseComingSoon` 只在到期前 1 天為真；「範例案件」（2026-12-28 到期）今天 12-27 應顯示琥珀「即將到來」，到期當天則只剩日期／「今天」；月曆今天行程改中性。尚未在已登入 UI 實拍 badge 於卡片／清單的實際寬度、月曆今天事件與 VoiceOver／200% 縮放；以 25/25 static 測試與資料推導驗證。
 - **月／週檢視與滾輪（第三十一輪）**：下拉選單取代「N 天」、週檢視 7 天列、滾輪切月／週；尚未在已登入 UI 實拍實際滾輪手感、軌跡板慣性、原生 select 深色選單、跨月週與 VoiceOver／200% 縮放；以 26/26 static／helper 測試與正式 snapshot 資料範圍驗證。
 - **週檢視每日格加高、點日期開時間軸（第三十二輪）**：桌機 `clamp(260px, 40vh, 420px)`、≤720px `clamp(200px, 32vh, 300px)`、≤430px `clamp(180px, 30vh, 260px)`，月檢視尺寸不變；點日期沿用 `onOpenDay` → `showDay` → `DayDialog` 時間軸。尚未在已登入 UI 實拍實際列高、點擊與時間軸切換、Reduce Motion／200% 縮放；以 26/26 static 測試與 CSS 驗證。
 - **DSH profile 安裝**：已安裝並 active（`application: applied`；`list_plugins` row active、`list_bundles` installed；見第 9 節）。登入畫面的實際渲染、Client slot 載入、console 與 Network 仍**未目視驗證**（relay offline、Web 需登入）。
 
 ## 8. 重測步驟（有登入的 DSH UI 時）
 
-1. **實際載入**：登入後開啟 `http://127.0.0.1:3080`，確認 sidebar 同時有既有「壽險工作台」與新「壽險工作台」；開後者 → 主面板 `.lv-page`（panel key `life-vault-apple-hig`）＋ console 無 slot／React 錯誤；Network 只呼叫 `/api/life-vault-apple-hig`。確認既有「壽險工作台」仍運作。
+1. **實際載入**：登入後開啟 `<local-dsh-url>`，確認 sidebar 同時有既有「壽險工作台」與新「壽險工作台」；開後者 → 主面板 `.lv-page`（panel key `life-vault-apple-hig`）＋ console 無 slot／React 錯誤；Network 只呼叫 `/api/life-vault-apple-hig`。確認既有「壽險工作台」仍運作。
 2. **視覺**：light／dark 各截圖；量測文字、控制項邊界、tinted chip 的 computed color／對比；確認無裝飾漸層、無內容層玻璃、無 FAB。
 3. **寬度**：375、768、1280 與 200% browser zoom；確認月曆無水平捲動、tabs 可捲動、sheet 不裁切、safe area 不遮擋。
 4. **鍵盤**：Tab 到 tabs → 左右／Home/End → 進月曆 → 方向鍵換日 → Enter 開日 → 新增案件 → dirty 關閉確認 → Esc 關閉 → 焦點回觸發元素；搜尋 Esc 清除不關 sheet。
@@ -415,7 +415,7 @@
 
 ## 9. 隔離與 DSH 安裝
 
-本次工作以 isolated worktree 進行（`/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig`）；live checkout `/mnt/hdd/dsh-plugin/dsh-life-vault` 維持 `main`，既有 `@local/dsh-life-vault` 的 symlink 不受本版本改動。
+本次工作以 isolated worktree 進行（`<worktree>`）；live checkout `<repo>` 維持 `main`，既有 `@local/dsh-life-vault` 的 symlink 不受本版本改動。
 
 新版本以**另一個 bundle** 安裝到同一 DSH web profile：
 
@@ -429,7 +429,7 @@
 | panel／sidebar key | `life-vault` | `life-vault-apple-hig` |
 | locale namespace | `lifeVault` | `lifeVaultAppleHig` |
 | 設定檔 | `life-vault.json`（legacy；新實例唯讀 fallback） | `life-vault-apple-hig.json` |
-| 原始碼 link | `/mnt/hdd/dsh-plugin/dsh-life-vault/plugin` | `/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin` |
+| 原始碼 link | `<repo>/plugin` | `<worktree>/plugin` |
 
 ### 安裝結果（2026-12-26 07:05，已安裝並啟用）
 
@@ -439,12 +439,12 @@
 {"stage":"enable","target":"@local/dsh-life-vault-apple-hig","enabled":true,"changed":true,"application":"applied","bundle":"@local/dsh-life-vault-apple-hig","version":"0.7.0","warnings":[]}
 ```
 
-- **pnpm**：`+ @local/dsh-life-vault-apple-hig <- ../../../../../mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin`（156ms；只有 deprecation／peer dependency 警告，exit 0；log `operation-dHvti8/pnpm.log`）。
-- **Profile（唯讀檢查）**：`$DSH_PROFILE_DIR/package.json` dependencies 新增 `"@local/dsh-life-vault-apple-hig": "link:/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin"`，`dsh.profile.bundles` 新增 `@local/dsh-life-vault-apple-hig`；`node_modules/@local/dsh-life-vault-apple-hig` symlink 解析為 `/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin`；`cordis.patch.yml` 未被改寫（row 由 bundle 自己的 patch 提供）。
+- **pnpm**：`+ @local/dsh-life-vault-apple-hig <- <worktree>/plugin`（156ms；只有 deprecation／peer dependency 警告，exit 0；log `<pnpm-log>`）。
+- **Profile（唯讀檢查）**：`$DSH_PROFILE_DIR/package.json` dependencies 新增 `"@local/dsh-life-vault-apple-hig": "link:<worktree>/plugin"`，`dsh.profile.bundles` 新增 `@local/dsh-life-vault-apple-hig`；`node_modules/@local/dsh-life-vault-apple-hig` symlink 解析為 `<worktree>/plugin`；`cordis.patch.yml` 未被改寫（row 由 bundle 自己的 patch 提供）。
 - **`plugin_manager list_plugins`（offset 200）**：
   - `include:dsh-life-vault-apple-hig`／`@local/dsh-life-vault-apple-hig`：`enabled: true`、`fiberPhase: active`、`patchId: dsh-life-vault-apple-hig`。
-  - 同時存在既有 `include:dsh-life-vault`（active）與並行工作流的 `include:dsh-life-vault-material-design`（active）；三者並存。
-- **`plugin_manager list_bundles`**：`@local/dsh-life-vault-apple-hig` 0.7.0、`source: link:/mnt/hdd/dsh-plugin/dsh-life-vault-apple-hig/plugin`、`enabled: true`、`installed: true`、rowId `dsh-life-vault-apple-hig`；`@local/dsh-life-vault` 0.7.0 與 `@local/dsh-life-vault-material-design` 0.8.0（由另一個工作流於 01:11 安裝）亦為 enabled／installed。共 34 個 bundles。
-- **live checkout**：`/mnt/hdd/dsh-plugin/dsh-life-vault` 仍為 `main@0905b4c`，status 乾淨；未觸碰 `dsh-life-vault-material-design`。
+  - 同時存在既有 `include:dsh-life-vault`（active）與並行工作流的 `include:<other-local-bundle>`（active）；三者並存。
+- **`plugin_manager list_bundles`**：`@local/dsh-life-vault-apple-hig` 0.7.0、`source: link:<worktree>/plugin`、`enabled: true`、`installed: true`、rowId `dsh-life-vault-apple-hig`；`@local/dsh-life-vault` 0.7.0 與 `@local/<other-local-bundle>` 0.8.0（由另一個工作流於 01:11 安裝）亦為 enabled／installed。共 34 個 bundles。
+- **live checkout**：`<repo>` 仍為 `main@0905b4c`，status 乾淨；未觸碰 `<other-local-bundle>`。
 - **受阻歷史（已解除）**：rounds 1–3 的 `plugin_manager` 請求因核准提示無人回應而 timeout（90／240／180／120 秒等；子代理 list 被自動拒絕），當時無法寫入 profile；goal 依政策標為 blocked。使用者 07:05 回覆「繼續」後 resume，核准成功，無需任何繞過。
-- **仍待登入實測**：DSH Web `http://127.0.0.1:3080` 需登入（未登入請求回 403）。安裝與 row active 已確認，但 sidebar 實際渲染／icon／locale 顯示、Client slot 載入、console 無錯誤、Light/Dark 實拍、Network 打 `/api/life-vault-apple-hig` 仍**未目視驗證**；未加認證的 HTTP 探測對新 route、舊 route 與不存在路徑一律回 401，無法據此確認 route 註冊，僅由 Host `apply` row active 間接支持；請依第 8 節登入後確認。
+- **仍待登入實測**：DSH Web `<local-dsh-url>` 需登入（未登入請求回 403）。安裝與 row active 已確認，但 sidebar 實際渲染／icon／locale 顯示、Client slot 載入、console 無錯誤、Light/Dark 實拍、Network 打 `/api/life-vault-apple-hig` 仍**未目視驗證**；未加認證的 HTTP 探測對新 route、舊 route 與不存在路徑一律回 401，無法據此確認 route 註冊，僅由 Host `apply` row active 間接支持；請依第 8 節登入後確認。

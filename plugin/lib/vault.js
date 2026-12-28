@@ -989,9 +989,16 @@ function newSelfEventId() {
   return 'self-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
 }
 
+const WINDOWS_RESERVED_STEM_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
+
 function safeFileStem(value, fallback) {
-  const stem = String(value).replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim();
-  return stem || fallback;
+  let stem = String(value)
+    .replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s]+|[.\s]+$/g, '');
+  if (!stem) return fallback;
+  if (WINDOWS_RESERVED_STEM_RE.test(stem)) stem = stem + '_';
+  return stem;
 }
 
 function customerText(data) {

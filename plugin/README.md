@@ -1,17 +1,17 @@
 # 壽險工作台 · dsh-life-vault
 
-DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main` 面板，讀寫本機 Obsidian 壽險 Vault；預設路徑 `/mnt/hdd/壽險行事曆Vault`，找不到時使用同層 `demo-vault/`。版本 **0.1.2（Apple HIG UI refit）**。`demo-vault/` 內皆為假資料。
+DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main` 面板，讀寫本機 Obsidian 壽險 Vault；首次開啟若尚未設定會顯示設定畫面。版本 **0.1.2（Apple HIG UI refit）**。`demo-vault/` 內皆為假資料。
 
 > 介面依 Apple Human Interface Guidelines 的 Web/DSH 替代原則重構：系統字體堆疊、語意色彩、text style 字級、44px 觸控目標、sheet 模態、鍵盤與螢幕閱讀器語意、Reduce Motion／Reduce Transparency／Increase Contrast。此為 Web 外掛近似實作，不是 Apple 原生 App，也不宣稱官方相容。完整審查見 [`../docs/APPLE_HIG_REVIEW.md`](../docs/APPLE_HIG_REVIEW.md)。
 
 ## 安裝與實例隔離
 
-- 本版本 bundle 為 **`dsh-life-vault`**，Plugin Manager／側欄顯示名稱 **「壽險工作台」**（英文 `Life vault`）。**安裝狀態**：2026-12-27 已改由 main checkout（`/mnt/hdd/dsh-plugin/dsh-life-vault/plugin`）重新 link 並啟用（`application: applied`；`list_plugins` row `include:dsh-life-vault-apple-hig` active；`list_bundles` source 指向 main checkout）；原本的 apple-hig worktree／分支與舊 `@local/dsh-life-vault` 別名已移除，與 `@local/dsh-life-vault-material-design` 並存。實際登入畫面渲染仍待驗證。
+- 本版本 bundle 為 **`dsh-life-vault`**，Plugin Manager／側欄顯示名稱 **「壽險工作台」**（英文 `Life vault`）。
 - **跨平台資料夾選擇（第三十三輪）**：首次設定「瀏覽資料夾」由 Host `pickFolderDialog()` 依 `process.platform` 執行：Windows `powershell.exe` + `System.Windows.Forms.FolderBrowserDialog`（保留原行為）、macOS `/usr/bin/osascript` 的 `choose folder`（取消回空路徑，不會當成失敗）、Linux 依次嘗試 `zenity --file-selection --directory`／`kdialog --getexistingdirectory`／`yad --file --directory`；全部不可用或失敗時回 `picker-unavailable`／`picker-failed`，UI 仍可手動輸入完整路徑。`expandHomePath()` 支援 `~` 與 `~/...`，路徑選擇字串已改為同時顯示 macOS／Windows 範例。
 - **Vault AGENTS.md（第三十四輪）**：首次 `setupVault` 建立 Vault 後、以及啟動時已有設定的 Vault，若資料夾內沒有 `AGENTS.md`，會從 [`lib/agents-template.md`](lib/agents-template.md) 寫入一份（`ensureVaultAgents()`；已存在不覆蓋）。內容說明「壽險工作台」是此 Vault 的介面、自然語言（例如把陳先生加入客戶並在 115/12/28 新增保單健檢行程）要對應到 `客戶/`、`案件/`、`行程/`、`例行/` 的 Markdown；含民國年換算（+1911）、案件 `events`、`lv-event`、`lv-record` 拜訪、個人行程與重複代辦格式。DSH 會把 workspace 根目錄的 `AGENTS.md` 當成 workspace instructions 載入。另外 `plugin/lib/vault-seeds/` 會在新 Vault 種入 `00_使用說明.md`、`範本/` 四個模板與 `.base` 檔（`seedVaultFiles()`；只在缺少時複製），agent 可直接讀規範與範本。
 - 外掛 manifest 的 `dsh.client.inject` 除既有 `layout`／`sidebar`／`conversation`／`locale`，再加 `@deepseek-ai/dsh-client-ui-chat`；client `inject` 為 `['slots', 'locale', 'layout']`（使用 `ctx.layout.selectPanel(null)` 回到完整對話）。
 - 獨立識別：Client factory `dsh-life-vault`、route **`/api/life-vault-apple-hig`**、panel／sidebar key `life-vault-apple-hig`、locale namespace `lifeVaultAppleHig`。
-- 設定檔改為 `$DSH_HOME/life-vault-apple-hig.json`（可用 `DSH_LIFE_VAULT_APPLE_HIG_CONFIG` 覆寫）；未設定時唯讀 fallback 讀舊 `life-vault.json`、再 fallback 正式 Vault／`demo-vault/`。環境變數優先序：row `vaultPath` → `DSH_LIFE_VAULT_APPLE_HIG_PATH` → `DSH_LIFE_VAULT_PATH`。
+- 設定檔改為 `$DSH_HOME/life-vault-apple-hig.json`（可用 `DSH_LIFE_VAULT_APPLE_HIG_CONFIG` 覆寫）；未設定時唯讀 fallback 讀舊 `life-vault.json`，仍找不到則進入首次設定畫面。環境變數優先序：row `vaultPath` → `DSH_LIFE_VAULT_APPLE_HIG_PATH` → `DSH_LIFE_VAULT_PATH`。
 
 ## 畫面（頂部頁籤：行事曆／案件／代辦事項／客戶）
 
@@ -58,7 +58,7 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main`
 
 | 檔案 | 角色 |
 | --- | --- |
-| `index.js` | Host 入口；`inject = ['webServer']`，註冊 `/api/life-vault-apple-hig` 並處理 GET（可帶 `?month=YYYY-MM`）／POST；路徑解析：config `vaultPath` → `DSH_LIFE_VAULT_APPLE_HIG_PATH`／`DSH_LIFE_VAULT_PATH` → 已存設定 → 正式 Vault；都沒有時 client 顯示首次設定畫面（不自動使用 demo-vault；示範資料需以環境變數或 `vaultPath` 指向）。 |
+| `index.js` | Host 入口；`inject = ['webServer']`，註冊 `/api/life-vault-apple-hig` 並處理 GET（可帶 `?month=YYYY-MM`）／POST；路徑解析：config `vaultPath` → `DSH_LIFE_VAULT_APPLE_HIG_PATH`／`DSH_LIFE_VAULT_PATH` → 已存設定；都沒有時 client 顯示首次設定畫面（不自動使用 demo-vault；示範資料需以環境變數或 `vaultPath` 指向）。 |
 | `lib/vault.js` | 純 Node、無第三方依賴的 Vault store：frontmatter 子集解析、月曆 snapshot、案件／客戶／例行／每日筆記讀取與寫回。 |
 | `client.js` | 瀏覽器模組：`window.__ModuleLoader__.load` 中註冊 locale、main 與 sidebar 入口；樣式以 `--dsw-alias-*` token 與本地 `--lv-*` 語意 token 寫在可讀 template literal 常數，無外部套件。 |
 | `test/vault.test.mjs` | 60 項 store 測試（temp copy，不改 repo 資料），含全天例行編輯保留 `allDay`、已移除 `endRecur`、task 分類與分類改名／合併／驗證、案件編號預設空白／選填／唯一性、`updateCaseMeta`（含標籤）、案件單一標籤、客戶多選標籤（JSON 陣列、legacy 字串、去重、更新保留）、`addCustomerVisit`／`updateCustomerVisit`／`deleteCustomerVisit`（拜訪紀錄格式／更新／刪除／驗證）、`deleteHistoryRecord`（純進度紀錄刪除／驗證）、`deleteTag`（全域移除標籤／案件與客戶各自格式／保留其他標籤／`tag-not-found`、`tag-required`、失敗不改檔）、客戶 `關係`（雙向 wiki link、多人、改名／刪除清理、改名＋移除、`relation-not-found`／`relation-self`）、拜訪時段（marker、legacy 保留、時間驗證）、`行程/` 個人行程（CRUD、檔名衝突、malformed、初始化）、案件事件 `binding:case`、`deleteCase`、`deleteCustomer`、`deleteRoutine`（含 override 清除）、`deleteCaseEvent`。 |
@@ -116,9 +116,9 @@ DSH 本地 Client + Host 外掛。左側入口 **壽險工作台** 開啟 `main`
 - **個人行程**：`行程/<YYYY-MM-DD> <title>.md`（README 中文檔名為 `YYYY-MM-DD <標題>.md`）；frontmatter `id`, `title`, `date`, `allDay`, `startTime`, `endTime`（timed 才寫）, `binding: "self"`, `createdAt`；`# <title>` 後為 note。snapshot `selfEvents[]` 每筆含 `{id,title,date,allDay,startTime,endTime,note,binding:'self',createdAt,file}`，排序 date／startTime／title；`version` 為 4。
 - **行程綁定（Agent）**：`self`＝`行程/*.md` 的 `binding:"self"`，不需拜訪或案件進度；`customer`＝客戶 `## 拜訪紀錄` 的 `binding:customer` metadata，只要拜訪紀錄；`case`＝案件 `events[]` 的 `binding:"case"`＋`## 進度紀錄` 的 `lv-event` 連結，記錄時要加案件進度追蹤（客戶由案件帶出；若也要拜訪紀錄，用同一標題日期補客戶拜訪）。
 - **例行主筆記**：`例行/*.md` 中 `type: recurring`（`isTask: true` 才當任務），另有 `分類`（代辦事項頁分組用，沒有時為「未分類」），支援 `fcrDaily`、`daysOfWeek`（M=一、T=二、W=三、R=四、F=五、S=六、U=日）、`repeatInterval`、`repeat`、`repeatMode`、`repeatCount`、`startRecur`、`skipDates`、基本 `dayOfMonth`/`month` 與簡單 `rrule`。`endRecur` 已移除；`startTime` 決定排序。`範本/代辦事項範本.md` 提供完整欄位範本。
-- **Obsidian 對接檔案**：`範本/案件範本.md`、`範本/客戶範本.md`、`範本/代辦事項範本.md`、`案件總覽.base`、`客戶案件.base`（含 `案件編號`、已移除 `類型`）、`00_使用說明.md` 皆已與本 Plugin 對齊（正式 Vault 與 `demo-vault` 同步）。清理：案件 `類型`／舊 `tags`、客戶 `title`／舊 `tags` 全部移除；所有案件補上 `標籤: ""`、所有客戶補上 `標籤: []` 與 `## 拜訪紀錄`（範本與正式 Vault 同步；客戶多選標籤遷移備份 `.tmp/vault-backup-20261226-multitag/`）；備份在 `.tmp/vault-backup-20261226-tags-visits/`；所有案件有空白 `案件編號: ""`；舊客戶 `狀態` 正規化為 `C`、`分類: 例行` 改 `每日例行`；案件 `狀態` 保留。先前備份在 `.tmp/vault-backup-20261226*`。
+- **Obsidian 對接檔案**：`範本/案件範本.md`、`範本/客戶範本.md`、`範本/代辦事項範本.md`、`案件總覽.base`、`客戶案件.base`（含 `案件編號`、已移除 `類型`）、`00_使用說明.md` 皆已與本 Plugin 對齊（並與 `demo-vault` 同步）。清理：案件 `類型`／舊 `tags`、客戶 `title`／舊 `tags` 全部移除；案件補上 `標籤: ""`、客戶補上 `標籤: []` 與 `## 拜訪紀錄`；案件有空白 `案件編號: ""`；舊客戶 `狀態` 正規化為 `C`、`分類: 例行` 改 `每日例行`；案件 `狀態` 保留。
 - **例行完成狀態**：不用私有 `state.json`。完成某日會在 `例行/` 建立或更新 `YYYY-MM-DD <title>.md` 單日 override（`recurringEventId` 指向主筆記、`completed` 為 ISO 時間），並把日期加入主筆記 `skipDates`；取消時若 override 時間未被修改就刪除 override 並移除 `skipDates`，否則只把 `completed` 設為 `false`。
-- **每日筆記**：`每日/YYYY-MM-DD.md` 若含 `## 今日待辦`，解析其中 `- [ ] / - [x]`；任務文字以 `HH:MM ` 開頭時視為時間。正式 Vault 的每日筆記使用 Base 嵌入、沒有此區段，工作台仍以 `due` 等於當天顯示到期案件。
+- **每日筆記**：`每日/YYYY-MM-DD.md` 若含 `## 今日待辦`，解析其中 `- [ ] / - [x]`；任務文字以 `HH:MM ` 開頭時視為時間。一般 Vault 的每日筆記使用 Base 嵌入、沒有此區段，工作台仍以 `due` 等於當天顯示到期案件。
 - **排序**：每日任務依時間、標題（zh-Hant）、id；案件依 Base 狀態順序、due、標題；客戶依姓名。
 
 ## 已知限制
@@ -140,4 +140,4 @@ node test/vault.test.mjs
 node test/client.test.mjs
 ```
 
-`npm test` 也會先執行 `node --check`。測試使用 `demo-vault/` 的暫存複本，不修改正式 Vault。
+`npm test` 也會先執行 `node --check`。測試使用 `demo-vault/` 的暫存複本，不修改你的 Obsidian Vault。

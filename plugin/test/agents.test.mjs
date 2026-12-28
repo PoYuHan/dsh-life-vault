@@ -54,6 +54,11 @@ test('root package manifest exposes the plugin bundle for direct GitHub install'
   assert.equal(root.name, pkg.name);
   assert.equal(root.version, pkg.version);
   assert.equal(root.type, 'module');
+  assert.equal(root.license, 'MIT');
+  assert.equal(pkg.license, 'MIT');
+  assert.ok(fs.existsSync(path.join(here, '..', '..', 'LICENSE')));
+  assert.ok(!root.files.includes('plugin'), 'root files should not include plugin wholesale');
+  assert.ok(!root.files.some(entry => entry.includes('plugin/test')), 'root files should exclude plugin/test');
   assert.equal(root.engines.dsh, pkg.engines.dsh);
   assert.equal(pkg.engines.dsh, '^0.3.0-rc.4 || ^0.4.0-rc.1');
   assert.deepEqual(root.dsh.client, pkg.dsh.client);
@@ -67,6 +72,13 @@ test('root package manifest exposes the plugin bundle for direct GitHub install'
   for (const target of ['./plugin/cordis.patch.yml', root.exports['.'], root.exports['./client'], root.exports['./icon'], './plugin/locale/zh.json']) {
     assert.ok(fs.existsSync(path.join(here, '..', '..', target)), target);
   }
+});
+
+test('plugin host omits hardcoded local paths and internal error messages from 500 responses', () => {
+  assert.doesNotMatch(index, /REAL_VAULT/);
+  assert.doesNotMatch(index, /\/mnt\/hdd/);
+  assert.match(index, /failure\(res, 500, 'internal', '工作台發生未預期的錯誤。'\);/);
+  assert.doesNotMatch(index, /failure\(res, 500, 'internal', error/);
 });
 
 test('new vault seeds include the guide, templates and Base files', () => {

@@ -2,6 +2,7 @@
   "name": "dsh-life-vault",
   "version": "0.1.2",
   "type": "module",
+  "license": "MIT",
   "description": "DSH workbench for an Obsidian life-insurance vault: Apple HIG-informed month calendar and day agenda, case pages with close/reopen and event times, categorized to-do management, customer pages, and Full Calendar routine task completion.",
   "repository": {
     "type": "git",
@@ -21,8 +22,16 @@
     "./icon": "./plugin/icon.svg"
   },
   "files": [
-    "plugin",
-    "README.md"
+    "plugin/index.js",
+    "plugin/client.js",
+    "plugin/lib/*.js",
+    "plugin/lib/*.md",
+    "plugin/lib/vault-seeds/**",
+    "plugin/cordis.patch.yml",
+    "plugin/locale/*.json",
+    "plugin/icon.svg",
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "dsh": "^0.3.0-rc.4 || ^0.4.0-rc.1"

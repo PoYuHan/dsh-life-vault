@@ -876,17 +876,17 @@ test('case numbers are optional, blank by default, and unique', async () => {
     assert.equal('suggestedCaseNumber' in snapshot, false);
     assert.equal(snapshot.cases.some(item => item.caseNumber), false);
 
-    snapshot = await store.createCase({ customer: '陳小姐', title: '鍾心滿福50萬', next: '夾資料下樓', due: '2026-12-26' });
-    const first = snapshot.cases.find(item => item.title === '鍾心滿福50萬');
+    snapshot = await store.createCase({ customer: '陳小姐', title: '醫療險新投保', next: '整理投保文件', due: '2026-12-26' });
+    const first = snapshot.cases.find(item => item.title === '醫療險新投保');
     assert.equal(first.caseNumber, '');
-    const firstRaw = fs.readFileSync(path.join(dir, '案件', '鍾心滿福50萬.md'), 'utf8');
+    const firstRaw = fs.readFileSync(path.join(dir, '案件', '醫療險新投保.md'), 'utf8');
     assert.match(firstRaw, /^案件編號: ""$/m);
     assert.doesNotMatch(firstRaw, /^類型:/m);
     assert.doesNotMatch(firstRaw, /^tags:/m);
     assert.match(firstRaw, /^狀態: "洽談中"$/m);
 
     snapshot = await store.updateCase({ id: first.id, next: '更新下一步', due: '2026-12-27' });
-    assert.equal(snapshot.cases.find(item => item.title === '鍾心滿福50萬').caseNumber, '');
+    assert.equal(snapshot.cases.find(item => item.title === '醫療險新投保').caseNumber, '');
 
     snapshot = await store.createCase({ customer: '王先生', title: '意外理賠', caseNumber: 'CLM-001', next: '送件', due: '2026-12-23' });
     const claim = snapshot.cases.find(item => item.title === '意外理賠');
@@ -2310,5 +2310,20 @@ test('case events expose binding case for legacy and serialized events', async (
     const updated = result.cases.find(item => item.id === created.id);
     assert.ok(updated.events.every(event => event.binding === 'case'));
     assert.equal(updated.events[1].next, '第二步更新');
+  } finally { clean(dir); }
+});
+
+test('safeFileStem avoids Windows reserved device names and leading or trailing dots', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    await store.createCustomer({ name: 'CON' });
+    await store.createCustomer({ name: 'nul' });
+    await store.createCustomer({ name: '...hidden.' });
+    const files = fs.readdirSync(path.join(dir, '客戶'));
+    assert.ok(files.includes('CON_.md'), 'CON should be suffixed');
+    assert.ok(files.includes('nul_.md'), 'nul should be suffixed');
+    assert.ok(files.includes('hidden.md'), 'leading/trailing dots should be stripped');
+    assert.ok(!files.some(name => name.startsWith('.')), 'no dotfile should be created');
   } finally { clean(dir); }
 });
