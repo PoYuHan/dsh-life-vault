@@ -219,7 +219,10 @@ test('updateCase without a note only moves the deadline and keeps the history co
   const dir = makeCopy();
   try {
     const store = makeStore(dir);
-    const before = store.snapshot().cases.find(item => item.id === '新投保-陳小姐-醫療險');
+    const created = await store.createCase({
+      customer: '陳小姐', title: '無備註更新', next: '第一步', due: '2026-12-24',
+    });
+    const before = created.cases.find(item => item.title === '無備註更新');
     const result = await store.updateCase({ id: before.id, next: '確認體檢報告已送核保', due: '2026-12-25', note: '' });
     const updated = result.cases.find(item => item.id === before.id);
     assert.equal(updated.next, '確認體檢報告已送核保');
@@ -329,7 +332,7 @@ test('recurrence follows daysOfWeek and repeatInterval while ignoring legacy end
   const dir = makeCopy();
   try {
     const morningFile = path.join(dir, '例行', '晨會.md');
-    let morning = fs.readFileSync(morningFile, 'utf8');
+    let morning = fs.readFileSync(morningFile, 'utf8').replace(/\r\n?/g, '\n');
     morning = morning.replace(/^fcrDaily: true\n/m, 'daysOfWeek: [M, T, W, R, F]\nendRecur: 2026-12-25\n');
     fs.writeFileSync(morningFile, morning, 'utf8');
     const everyTwoDays = [
@@ -355,7 +358,8 @@ test('skipDates without an override removes only that occurrence', () => {
   const dir = makeCopy();
   try {
     const file = path.join(dir, '例行', '晨會.md');
-    let text = fs.readFileSync(file, 'utf8');
+    let text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+    text = text.replace(/^skipDates:.*\n?/gm, '');
     text = text.replace(/^isTask: true\n/m, 'isTask: true\nskipDates: ["2026-12-24"]\n');
     fs.writeFileSync(file, text, 'utf8');
     const snapshot = makeStore(dir).snapshot();
@@ -2709,4 +2713,181 @@ test('canonical DemoVault snapshot exposes the full expected dataset', () => {
   assert.equal(fs.existsSync(path.join(demoVault, '例行', '2026-12-23 看今天要追的案件.md')), false);
   assert.equal(snapshot.cases.filter(item => item.closed).length, 1);
   assert.equal(snapshot.todayDay.tasks.length, 5);
+});
+
+test('addCaseEvent mirrors the event into the bound customer 拜訪紀錄 with case metadata', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const created = await store.createCase({
+      customer: '李小姐', title: '鏡像案件', next: '聯絡客戶', due: '2026-12-24',
+    });
+    const caseItem = created.cases.find(item => item.title === '鏡像案件');
+    assert.ok(caseItem);
+    const beforeVisits = created.customers.find(customer => customer.name === '李小姐').visits.slice();
+    const snapshot = await store.addCaseEvent({
+      id: caseItem.id,
+      next: '安排補件',
+      due: '2026-12-30',
+      allDay: false,
+      startTime: '10:00',
+      endTime: '11:00',
+      note: '第一次確認要補件\n請準備文件',
+    });
+    const event = snapshot.cases.find(item => item.id === caseItem.id).events.find(item => item.next === '安排補件');
+    assert.ok(event);
+    const customer = snapshot.customers.find(item => item.name === '李小姐');
+    assert.equal(customer.visits.length, beforeVisits.length + 1);
+    const visit = customer.visits.find(item => item.eventId === event.id);
+    assert.ok(visit);
+    assert.equal(visit.binding, 'case');
+    assert.equal(visit.completed, false);
+    assert.equal(visit.date, '2026-12-30');
+    assert.equal(visit.title, '安排補件');
+    assert.equal(visit.allDay, false);
+    assert.equal(visit.startTime, '10:00');
+    assert.equal(visit.endTime, '11:00');
+    assert.deepEqual(visit.bullets, ['案件：鏡像案件', '第一次確認要補件', '請準備文件']);
+    assert.match(visit.id, /^visit-/);
+
+    const markdown = fs.readFileSync(path.join(dir, '客戶', '李小姐.md'), 'utf8');
+    assert.match(markdown, /### 2026-12-30｜安排補件/);
+    assert.match(markdown, new RegExp('<!-- lv-event:' + event.id + ' -->'));
+    assert.match(markdown, new RegExp('<!-- lv-record:' + visit.id + ' done:false allDay:false startTime:10:00 endTime:11:00 binding:case -->'));
+  } finally { clean(dir); }
+});
+
+test('addCaseEvent with syncToCustomer false skips customer visit mirroring', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const created = await store.createCase({
+      customer: '郭先生', title: '不同步案件', next: '聯絡客戶', due: '2026-12-24',
+    });
+    const caseItem = created.cases.find(item => item.title === '不同步案件');
+    assert.ok(caseItem);
+    const beforeVisits = created.customers.find(customer => customer.name === '郭先生').visits.slice();
+    const snapshot = await store.addCaseEvent({
+      id: caseItem.id,
+      next: '不同步下一步',
+      due: '2026-12-28',
+      note: '不應出現在客戶檔',
+      syncToCustomer: false,
+    });
+    const event = snapshot.cases.find(item => item.id === caseItem.id).events.find(item => item.next === '不同步下一步');
+    assert.ok(event);
+    const customer = snapshot.customers.find(item => item.name === '郭先生');
+    assert.deepEqual(customer.visits, beforeVisits);
+    assert.equal(customer.visits.some(visit => visit.eventId === event.id), false);
+    const markdown = fs.readFileSync(path.join(dir, '客戶', '郭先生.md'), 'utf8');
+    assert.doesNotMatch(markdown, /不應出現在客戶檔|不同步下一步/);
+  } finally { clean(dir); }
+});
+
+test('updateCase updates the mirrored customer visit in place without duplicating it', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const created = await store.createCase({
+      customer: '陳小姐', title: '更新鏡像案件', next: '第一步', due: '2026-12-24',
+    });
+    const caseItem = created.cases.find(item => item.title === '更新鏡像案件');
+    assert.ok(caseItem);
+    let snapshot = await store.addCaseEvent({
+      id: caseItem.id, next: '安排補件', due: '2026-12-30', note: '原始備註',
+    });
+    const event = snapshot.cases.find(item => item.id === caseItem.id).events.find(item => item.next === '安排補件');
+    assert.ok(event);
+    const beforeVisits = snapshot.customers.find(item => item.name === '陳小姐').visits;
+    const beforeVisit = beforeVisits.find(item => item.eventId === event.id);
+    assert.ok(beforeVisit);
+    assert.equal(beforeVisits.filter(item => item.eventId === event.id).length, 1);
+
+    snapshot = await store.updateCase({
+      id: caseItem.id,
+      eventId: event.id,
+      next: '補件完成送審',
+      due: '2026-12-31',
+      allDay: false,
+      startTime: '14:00',
+      endTime: '15:30',
+      note: '更新備註\n第二行',
+    });
+    const visits = snapshot.customers.find(item => item.name === '陳小姐').visits;
+    assert.equal(visits.length, beforeVisits.length);
+    assert.equal(visits.filter(item => item.eventId === event.id).length, 1);
+    const mirrored = visits.find(item => item.eventId === event.id);
+    assert.ok(mirrored);
+    assert.equal(mirrored.id, beforeVisit.id);
+    assert.equal(mirrored.date, '2026-12-31');
+    assert.equal(mirrored.title, '補件完成送審');
+    assert.equal(mirrored.completed, false);
+    assert.equal(mirrored.allDay, false);
+    assert.equal(mirrored.startTime, '14:00');
+    assert.equal(mirrored.endTime, '15:30');
+    assert.equal(mirrored.binding, 'case');
+    assert.deepEqual(mirrored.bullets, ['案件：更新鏡像案件', '更新備註', '第二行']);
+  } finally { clean(dir); }
+});
+
+test('completeCase and uncompleteCase toggle completed on the mirrored customer visit', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const created = await store.createCase({
+      customer: '王先生', title: '完成鏡像案件', next: '第一步', due: '2026-12-24',
+    });
+    const caseItem = created.cases.find(item => item.title === '完成鏡像案件');
+    assert.ok(caseItem);
+    let snapshot = await store.addCaseEvent({
+      id: caseItem.id, next: '送出文件', due: '2026-12-28', note: '備註',
+    });
+    const event = snapshot.cases.find(item => item.id === caseItem.id).events.find(item => item.next === '送出文件');
+    assert.ok(event);
+    let visit = snapshot.customers.find(item => item.name === '王先生').visits.find(item => item.eventId === event.id);
+    assert.ok(visit);
+    assert.equal(visit.completed, false);
+
+    snapshot = await store.completeCase({ id: caseItem.id, eventId: event.id });
+    visit = snapshot.customers.find(item => item.name === '王先生').visits.find(item => item.eventId === event.id);
+    assert.ok(visit);
+    assert.equal(visit.completed, true);
+    assert.equal(visit.binding, 'case');
+    assert.equal(visit.title, '送出文件');
+    assert.equal(visit.date, '2026-12-28');
+
+    snapshot = await store.uncompleteCase({ id: caseItem.id, eventId: event.id });
+    visit = snapshot.customers.find(item => item.name === '王先生').visits.find(item => item.eventId === event.id);
+    assert.ok(visit);
+    assert.equal(visit.completed, false);
+    assert.equal(visit.binding, 'case');
+    assert.equal(visit.title, '送出文件');
+  } finally { clean(dir); }
+});
+
+test('deleteCaseEvent removes the mirrored customer visit and preserves unrelated visits', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const created = await store.createCase({
+      customer: '郭小妹', title: '刪除鏡像案件', next: '第一步', due: '2026-12-24',
+    });
+    const caseItem = created.cases.find(item => item.title === '刪除鏡像案件');
+    assert.ok(caseItem);
+    const beforeVisits = created.customers.find(item => item.name === '郭小妹').visits.slice();
+    let snapshot = await store.addCaseEvent({
+      id: caseItem.id, next: '會被刪除', due: '2026-12-28', note: '要刪的備註',
+    });
+    const event = snapshot.cases.find(item => item.id === caseItem.id).events.find(item => item.next === '會被刪除');
+    assert.ok(event);
+    assert.equal(snapshot.customers.find(item => item.name === '郭小妹').visits.length, beforeVisits.length + 1);
+
+    snapshot = await store.deleteCaseEvent({ id: caseItem.id, eventId: event.id });
+    const customer = snapshot.customers.find(item => item.name === '郭小妹');
+    assert.equal(customer.visits.length, beforeVisits.length);
+    assert.equal(customer.visits.some(item => item.eventId === event.id), false);
+    assert.deepEqual(customer.visits, beforeVisits);
+    const markdown = fs.readFileSync(path.join(dir, '客戶', '郭小妹.md'), 'utf8');
+    assert.doesNotMatch(markdown, /會被刪除|要刪的備註/);
+  } finally { clean(dir); }
 });

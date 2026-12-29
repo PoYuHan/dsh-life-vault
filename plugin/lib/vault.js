@@ -503,7 +503,7 @@ function updateVisitRecordInBody(body, visitId, date, title, bullets, meta) {
     startTime: time.allDay ? '' : (time.startTime || ''),
     endTime: time.allDay ? '' : (time.endTime || ''),
     eventId: block.eventId,
-    binding: 'customer',
+    binding: block.binding || 'customer',
   };
   lines.splice(block.start, block.end - block.start, ...historyBlockLines(nextBlock));
   return lines.join('\n');
@@ -538,10 +538,12 @@ function readCustomerVisits(body) {
     date: block.date,
     title: block.title,
     bullets: block.bullets,
+    completed: block.completed !== false,
     allDay: block.allDay !== false,
     startTime: block.allDay === false ? (block.startTime || '') : '',
     endTime: block.allDay === false ? (block.endTime || '') : '',
-    binding: 'customer',
+    eventId: block.eventId || '',
+    binding: block.binding || 'customer',
   }));
 }
 
@@ -1656,12 +1658,12 @@ function addVisitRecord(body, date, title, bullets, meta) {
         date,
         title,
         bullets,
-        completed: true,
+        completed: meta.completed !== undefined ? Boolean(meta.completed) : true,
         allDay: meta.allDay !== false,
         startTime: meta.startTime || '',
         endTime: meta.endTime || '',
-        eventId: '',
-        binding: 'customer',
+        eventId: meta.eventId || '',
+        binding: meta.binding || 'customer',
       })
     : ['### ' + date + '｜' + title, ...bullets.map(bullet => '- ' + bullet), ''];
   const heading = lines.findIndex(line => line.trim() === '## 拜訪紀錄');
@@ -1684,6 +1686,95 @@ function addVisitRecord(body, date, title, bullets, meta) {
     return [...before, '', ...section, ...after].join('\n');
   }
   return normalized.replace(/\s+$/, '') + '\n\n## 拜訪紀錄\n\n' + block.join('\n').replace(/\n+$/, '') + '\n';
+}
+
+function findCustomerFileByName(root, customerName) {
+  const cleanName = typeof customerName === 'string'
+    ? customerName.trim()
+    : String(customerName === null || customerName === undefined ? '' : customerName).trim();
+  if (!cleanName) return null;
+  const directory = path.join(root, CUSTOMER_DIR);
+  for (const fileName of listFiles(directory, '.md')) {
+    const file = path.join(directory, fileName);
+    let text;
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {
+      continue;
+    }
+    if (parseCustomer(fileName, text).name === cleanName) return file;
+  }
+  return null;
+}
+
+function syncCaseEventToCustomerVisit(root, customerName, caseTitle, event, options = {}) {
+  const createIfMissing = Boolean(options.createIfMissing);
+  if (!event || !event.id) return;
+  const file = findCustomerFileByName(root, customerName);
+  if (!file) return;
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+  const noteLines = String(event.note || '')
+    .split(/\r?\n/)
+    .map(line => line.trim().replace(/^[-*]\s+/, ''))
+    .filter(Boolean);
+  const trimmedCaseTitle = String(caseTitle || '').trim();
+  const bullets = trimmedCaseTitle ? ['案件：' + trimmedCaseTitle, ...noteLines] : noteLines;
+  const allDay = event.allDay !== false;
+  const startTime = allDay ? '' : (event.startTime || '');
+  const endTime = allDay ? '' : (event.endTime || '');
+  const title = String(event.next || '').trim() || '案件行程';
+  const date = event.due || '';
+
+  const existing = parseHistoryBlocks(text, '拜訪紀錄', 'visit-')
+    .find(block => block.eventId === event.id);
+  let nextText;
+  if (existing) {
+    const lines = text.split('\n');
+    lines.splice(existing.start, existing.end - existing.start, ...historyBlockLines({
+      id: existing.id,
+      date,
+      title,
+      bullets,
+      completed: Boolean(event.completed),
+      allDay,
+      startTime,
+      endTime,
+      eventId: event.id,
+      binding: 'case',
+    }));
+    nextText = lines.join('\n');
+  } else if (createIfMissing) {
+    nextText = addVisitRecord(text, date, title, bullets, {
+      id: 'visit-' + newEventId().slice(3),
+      completed: Boolean(event.completed),
+      allDay,
+      startTime,
+      endTime,
+      eventId: event.id,
+      binding: 'case',
+    });
+  } else {
+    return;
+  }
+  if (nextText !== text) fs.writeFileSync(file, nextText, 'utf8');
+}
+
+function removeCaseEventFromCustomerVisit(root, customerName, eventId) {
+  if (!eventId) return;
+  const file = findCustomerFileByName(root, customerName);
+  if (!file) return;
+  let current = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+  let changed = false;
+  for (let guard = 0; guard < 100; guard++) {
+    const block = parseHistoryBlocks(current, '拜訪紀錄', 'visit-')
+      .find(item => item.eventId === eventId);
+    if (!block) break;
+    const next = removeHistoryBlockInBody(current, '拜訪紀錄', 'visit-', block.id);
+    if (next === null) break;
+    current = next;
+    changed = true;
+  }
+  if (changed) fs.writeFileSync(file, current, 'utf8');
 }
 
 function updateEventHistoryRecord(body, eventId, bullets) {
@@ -2525,6 +2616,8 @@ export function createVaultStore(options = {}) {
     if (original.attrs.狀態 === '已結案') {
       throw new VaultError('case-closed', '這件案件已結案，不能再設定下一步。');
     }
+    const customerName = attribute(original.attrs, '客戶');
+    const caseTitle = attribute(original.attrs, 'title') || path.basename(file, '.md');
     const { next, due, note, time } = parseEventInput(body);
     const events = parseCaseEvents(original.attrs);
     const requestedId = typeof body.eventId === 'string' ? body.eventId : '';
@@ -2563,6 +2656,7 @@ export function createVaultStore(options = {}) {
     if (historyBody !== null) newBody = historyBody;
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
+    syncCaseEventToCustomerVisit(root, customerName, caseTitle, target, { createIfMissing: body.syncToCustomer === true });
     return buildSnapshot(root, clock(), body.month);
   }
 
@@ -2682,6 +2776,7 @@ export function createVaultStore(options = {}) {
     if (attribute(original.attrs, '狀態') === '已結案') {
       throw new VaultError('case-closed', '這件案件已結案，不能刪除活動。');
     }
+    const customerName = attribute(original.attrs, '客戶');
     const events = parseCaseEvents(original.attrs);
     if (!events.some(event => event.id === eventId)) {
       throw new VaultError('event-not-found', '找不到這次活動，請重新整理後再試。');
@@ -2703,6 +2798,7 @@ export function createVaultStore(options = {}) {
     newBody = removeHistoryRecordsByMarker(newBody, eventId + ':complete');
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
+    removeCaseEventFromCustomerVisit(root, customerName, eventId);
     return buildSnapshot(root, clock(), body.month);
   }
 
@@ -2714,6 +2810,8 @@ export function createVaultStore(options = {}) {
     if (original.attrs.狀態 === '已結案') {
       throw new VaultError('case-closed', '這件案件已結案，不能再新增下一步。');
     }
+    const customerName = attribute(original.attrs, '客戶');
+    const caseTitle = attribute(original.attrs, 'title') || path.basename(file, '.md');
     const { next, due, note, time } = parseEventInput(body);
     const events = parseCaseEvents(original.attrs);
     const event = {
@@ -2735,6 +2833,9 @@ export function createVaultStore(options = {}) {
       [...noteLines, '下一步：' + next + '（' + due + '）'], event.id);
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
+    if (body.syncToCustomer !== false) {
+      syncCaseEventToCustomerVisit(root, customerName, caseTitle, event, { createIfMissing: true });
+    }
     return buildSnapshot(root, clock(), body.month);
   }
 
@@ -2778,6 +2879,8 @@ export function createVaultStore(options = {}) {
     if (original.attrs.狀態 === '已結案') {
       throw new VaultError('case-closed', '這件案件已結案，無法再完成下一步。');
     }
+    const customerName = attribute(original.attrs, '客戶');
+    const caseTitle = attribute(original.attrs, 'title') || path.basename(file, '.md');
     const events = parseCaseEvents(original.attrs);
     const requestedId = typeof body.eventId === 'string' ? body.eventId : '';
     const target = requestedId
@@ -2811,6 +2914,7 @@ export function createVaultStore(options = {}) {
     newBody = addHistoryRecord(newBody, date, '完成本次活動', bullets, target.id + ':complete');
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
+    syncCaseEventToCustomerVisit(root, customerName, caseTitle, target, { createIfMissing: false });
     return buildSnapshot(root, clock(), body.month);
   }
 
@@ -2822,6 +2926,8 @@ export function createVaultStore(options = {}) {
     if (original.attrs.狀態 === '已結案') {
       throw new VaultError('case-closed', '這件案件已結案，無法切換完成狀態。');
     }
+    const customerName = attribute(original.attrs, '客戶');
+    const caseTitle = attribute(original.attrs, 'title') || path.basename(file, '.md');
     const events = parseCaseEvents(original.attrs);
     const requestedId = typeof body.eventId === 'string' ? body.eventId : '';
     const target = requestedId
@@ -2842,6 +2948,7 @@ export function createVaultStore(options = {}) {
     newBody = removeHistoryRecordByMarker(newBody, target.id + ':complete');
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
+    syncCaseEventToCustomerVisit(root, customerName, caseTitle, target, { createIfMissing: false });
     return buildSnapshot(root, clock(), body.month);
   }
 

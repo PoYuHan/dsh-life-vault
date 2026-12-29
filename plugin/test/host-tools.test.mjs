@@ -529,6 +529,63 @@ test('manage_life_vault runs store mutations, keeps receipts compact, and broadc
   }
 });
 
+test('manage_life_vault exposes syncToCustomer and mirrors addCaseEvent into the customer 拜訪紀錄', async () => {
+  const ws = makeWorkspace();
+  try {
+    const service = makeService(ws);
+    const tool = createLifeVaultTools(service).find(item => item.name === 'manage_life_vault');
+    assert.ok(tool.parameters.properties.syncToCustomer);
+    assert.equal(tool.parameters.properties.syncToCustomer.type, 'boolean');
+    assert.match(tool.parameters.properties.syncToCustomer.description, /拜訪紀錄/);
+
+    const created = await tool.execute({
+      action: 'create_case',
+      payload: {
+        customer: '李先生', title: '工具鏡像案件', next: '聯絡客戶', due: '2026-12-30',
+      },
+    });
+    assert.equal(created.ok, true);
+    let snapshot = service.getSnapshot(FIXED_MONTH).snapshot;
+    const caseItem = snapshot.cases.find(item => item.title === '工具鏡像案件');
+    assert.ok(caseItem);
+    const beforeVisits = snapshot.customers.find(item => item.name === '李先生').visits.slice();
+
+    const added = await tool.execute({
+      action: 'add_case_event',
+      payload: { id: caseItem.id, next: '工具新增下一步', due: '2026-12-31', note: '工具備註' },
+    });
+    assert.equal(added.ok, true);
+    snapshot = service.getSnapshot(FIXED_MONTH).snapshot;
+    const event = snapshot.cases.find(item => item.id === caseItem.id).events.find(item => item.next === '工具新增下一步');
+    assert.ok(event);
+    let visits = snapshot.customers.find(item => item.name === '李先生').visits;
+    assert.equal(visits.length, beforeVisits.length + 1);
+    const mirrored = visits.find(item => item.eventId === event.id);
+    assert.ok(mirrored);
+    assert.equal(mirrored.binding, 'case');
+    assert.equal(mirrored.completed, false);
+    assert.equal(mirrored.date, '2026-12-31');
+    assert.equal(mirrored.title, '工具新增下一步');
+    assert.deepEqual(mirrored.bullets, ['案件：工具鏡像案件', '工具備註']);
+
+    const skipped = await tool.execute({
+      action: 'add_case_event',
+      payload: {
+        id: caseItem.id, next: '工具不同步下一步', due: '2027-01-02', note: '不應同步', syncToCustomer: false,
+      },
+    });
+    assert.equal(skipped.ok, true);
+    snapshot = service.getSnapshot(FIXED_MONTH).snapshot;
+    const skippedEvent = snapshot.cases.find(item => item.id === caseItem.id).events.find(item => item.next === '工具不同步下一步');
+    assert.ok(skippedEvent);
+    visits = snapshot.customers.find(item => item.name === '李先生').visits;
+    assert.equal(visits.length, beforeVisits.length + 1);
+    assert.equal(visits.some(item => item.eventId === skippedEvent.id), false);
+  } finally {
+    removeDirectory(ws.root);
+  }
+});
+
 test('manage_life_vault switches vaults, resets the demo vault, and updates prefs', async () => {
   const ws = makeWorkspace();
   try {

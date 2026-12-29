@@ -540,6 +540,10 @@ export function createLifeVaultTools(hostService) {
           type: 'object',
           description: 'Action arguments (same fields as the workbench API body).',
         },
+        syncToCustomer: {
+          type: 'boolean',
+          description: 'For addCaseEvent / updateCase: mirror the case event into the bound customer\'s 拜訪紀錄 (default true on addCaseEvent).',
+        },
       },
       required: ['action'],
       additionalProperties: true,
