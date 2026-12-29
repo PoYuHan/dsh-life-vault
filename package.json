@@ -30,6 +30,7 @@
     "plugin/cordis.patch.yml",
     "plugin/locale/*.json",
     "plugin/icon.svg",
+    "demo-vault/**",
     "README.md",
     "LICENSE"
   ],

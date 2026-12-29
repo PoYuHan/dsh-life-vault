@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { ensureVaultAgents } from '../lib/vault-agents.js';
 import { VAULT_SEED_FILES, seedVaultFiles } from '../lib/vault-seeds.js';
@@ -11,6 +12,16 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const template = fs.readFileSync(path.join(here, '..', 'lib', 'agents-template.md'), 'utf8');
 const index = fs.readFileSync(path.join(here, '..', 'index.js'), 'utf8');
 const pkg = JSON.parse(fs.readFileSync(path.join(here, '..', 'package.json'), 'utf8'));
+
+function removeDirectory(target) {
+  const resolved = path.resolve(target);
+  if (!fs.existsSync(resolved)) return;
+  if (process.platform === 'win32') {
+    const result = spawnSync('cmd.exe', ['/d', '/s', '/c', 'rmdir', '/s', '/q', resolved], { windowsHide: true });
+    if (result.status === 0 || !fs.existsSync(resolved)) return;
+  }
+  fs.rmSync(resolved, { recursive: true, force: true });
+}
 
 test('ensureVaultAgents writes AGENTS.md once and never overwrites an existing one', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-life-vault-agents-'));
@@ -22,7 +33,7 @@ test('ensureVaultAgents writes AGENTS.md once and never overwrites an existing o
     assert.equal(ensureVaultAgents(dir), false);
     assert.equal(fs.readFileSync(file, 'utf8'), '# custom\n');
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeDirectory(dir);
   }
 });
 
@@ -96,6 +107,6 @@ test('new vault seeds include the guide, templates and Base files', () => {
     assert.equal(seedVaultFiles(dir), 0);
     assert.equal(fs.readFileSync(path.join(dir, '00_使用說明.md'), 'utf8'), 'custom');
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeDirectory(dir);
   }
 });

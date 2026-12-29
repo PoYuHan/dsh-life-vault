@@ -87,6 +87,67 @@ function monthGridDates(month) {
 }
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const ROC_DATE_CN_RE = /^民國\s*([0-9]{1,3})\s*年\s*([0-9]{1,2})\s*月\s*([0-9]{1,2})\s*日$/;
+const DATE_CN_RE = /^([0-9]{1,4})\s*年\s*([0-9]{1,2})\s*月\s*([0-9]{1,2})\s*日$/;
+const DATE_SEP_RE = /^([0-9]{1,4})\s*[/-]\s*([0-9]{1,2})\s*[/-]\s*([0-9]{1,2})$/;
+
+function resolveRocYear(raw) {
+  if (!Number.isInteger(raw)) return null;
+  if (raw >= 1900 && raw <= 2199) return raw;
+  if (raw >= 1 && raw <= 250) return raw + 1911;
+  return null;
+}
+
+function makeIsoDate(year, month, day) {
+  if (!Number.isInteger(year) || year < 1900 || year > 2199) return null;
+  if (!Number.isInteger(month) || month < 1 || month > 12) return null;
+  if (!Number.isInteger(day) || day < 1 || day > 31) return null;
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (Number.isNaN(parsed.getTime())) return null;
+  if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) {
+    return null;
+  }
+  return String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+}
+
+/**
+ * Convert a Taiwan calendar date (ROC or Gregorian) into zero-padded YYYY-MM-DD.
+ * Accepts 民國115年12月29日, 115年12月29日, 115/12/29, 115-1-5, 2026-12-29,
+ * 2026/12/29 and variants with surrounding whitespace. Returns null when invalid.
+ */
+export function rocToIsoDate(input) {
+  if (typeof input !== 'string') return null;
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  let match = ROC_DATE_CN_RE.exec(trimmed);
+  if (match) {
+    const rocYear = Number(match[1]);
+    if (!Number.isInteger(rocYear) || rocYear < 1 || rocYear > 250) return null;
+    return makeIsoDate(rocYear + 1911, Number(match[2]), Number(match[3]));
+  }
+
+  match = DATE_CN_RE.exec(trimmed);
+  if (match) {
+    const year = resolveRocYear(Number(match[1]));
+    if (year === null) return null;
+    return makeIsoDate(year, Number(match[2]), Number(match[3]));
+  }
+
+  match = DATE_SEP_RE.exec(trimmed);
+  if (match) {
+    const year = resolveRocYear(Number(match[1]));
+    if (year === null) return null;
+    return makeIsoDate(year, Number(match[2]), Number(match[3]));
+  }
+
+  return null;
+}
+
+/** Alias kept for callers that normalize user-provided date input. */
+export function normalizeDateInput(input) {
+  return rocToIsoDate(input);
+}
 
 function normalizeTimeInput(body) {
   const allDay = body.allDay !== false && body.allDay !== 'false';
@@ -286,6 +347,50 @@ function readBasicDetails(body) {
   return details;
 }
 
+function normalizeDetailEntry(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new VaultError('details-invalid', '基本資料格式不正確。');
+  }
+  const label = typeof raw.label === 'string'
+    ? raw.label.trim().replace(/\s+/g, ' ')
+    : '';
+  const value = raw.value === undefined || raw.value === null
+    ? ''
+    : String(raw.value).trim().replace(/\s*\n\s*/g, ' ');
+  if (!label) return null;
+  if (label.length > 120) throw new VaultError('detail-label-too-long', '基本資料標籤最多 120 個字。');
+  if (value.length > 500) throw new VaultError('detail-value-too-long', '基本資料內容最多 500 個字。');
+  return { label, value };
+}
+
+function ensureTrailingNewline(text) {
+  return text.endsWith('\n') ? text : text + '\n';
+}
+
+function replaceBasicDetails(body, details) {
+  const normalized = String(body).replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
+  const rendered = details.map(item => '- ' + item.label + '：' + item.value);
+  const range = sectionRange(lines, '基本資料');
+  if (range) {
+    const before = lines.slice(0, range.start + 1);
+    const after = lines.slice(range.end);
+    const out = [...before, ...rendered];
+    if (after.length) out.push('', ...after);
+    return ensureTrailingNewline(out.join('\n'));
+  }
+  const section = ['## 基本資料', ...rendered];
+  const progressIndex = lines.findIndex(line => line.trim() === '## 進度紀錄');
+  if (progressIndex >= 0) {
+    const before = lines.slice(0, progressIndex);
+    while (before.length && before[before.length - 1] === '') before.pop();
+    const after = lines.slice(progressIndex);
+    return ensureTrailingNewline([...before, '', ...section, '', ...after].join('\n'));
+  }
+  const trimmed = normalized.replace(/\s+$/, '');
+  return trimmed + '\n\n' + section.join('\n') + '\n';
+}
+
 function hashString(value) {
   let hash = 5381;
   const text = String(value);
@@ -307,8 +412,10 @@ function parseHistoryBlocks(body, sectionName = '進度紀錄', idPrefix = 'hist
       const segments = heading[1].split(/\s*[｜|]\s*/);
       let date = '';
       let title = heading[1].trim();
-      if (/^\d{4}-\d{2}-\d{2}$/.test(segments[0])) {
-        date = segments.shift();
+      const headingDate = rocToIsoDate(segments[0]);
+      if (headingDate) {
+        date = headingDate;
+        segments.shift();
         title = segments.join('｜') || sectionName;
       }
       current = { start: i, end: range.end, date, title, bullets: [], eventId: '', id: '', completed: true, allDay: true, startTime: '', endTime: '', binding: '' };
@@ -445,7 +552,7 @@ function newEventId() {
 function normalizeCaseEvent(raw, fallbackId) {
   if (!raw || typeof raw !== 'object') return null;
   const next = typeof raw.next === 'string' ? raw.next.trim() : '';
-  const due = isValidDate(raw.due) ? raw.due : null;
+  const due = rocToIsoDate(raw.due === null || raw.due === undefined ? '' : String(raw.due));
   if (!next && !due) return null;
   const allDayRaw = raw.allDay;
   const allDay = allDayRaw === undefined || allDayRaw === '' ? true : isTrue(allDayRaw);
@@ -485,7 +592,7 @@ function parseCaseEvents(attrs) {
   const nextRaw = attribute(attrs, '下一步');
   const dueRaw = attribute(attrs, 'due');
   const nextValue = nextRaw === '—' ? '' : nextRaw;
-  const due = isValidDate(dueRaw) ? dueRaw : null;
+  const due = rocToIsoDate(dueRaw);
   const completed = isDoneValue(attrs.completed);
   if (!nextValue && !due) return [];
   const completedRaw = attrs.completed;
@@ -872,8 +979,8 @@ function parseSelfEventFile(name, text) {
   const attrs = doc.attrs;
   const id = attribute(attrs, 'id');
   const title = attribute(attrs, 'title');
-  const date = attribute(attrs, 'date');
-  if (!id || !title || !date || !isValidDate(date)) return null;
+  const date = rocToIsoDate(attribute(attrs, 'date')) || '';
+  if (!id || !title || !isValidDate(date)) return null;
   const allDay = attrs.allDay === undefined || attrs.allDay === '' ? true : isTrue(attrs.allDay);
   const repeat = isTrue(attrs.repeat);
   const rawRepeatMode = attribute(attrs, 'repeatMode');
@@ -1141,6 +1248,8 @@ function readRoutines(root) {
         else if (daysOfWeek.length) repeatMode = ['M', 'T', 'W', 'R', 'F'].every(code => daysOfWeek.includes(code)) && daysOfWeek.length === 5 ? 'weekday' : 'weekly';
         else repeatMode = 'daily';
       }
+      const startRecurRaw = attribute(attrs, 'startRecur');
+      const startDateRaw = attribute(attrs, 'startDate');
       masters.push({
         id,
         file: name,
@@ -1151,8 +1260,8 @@ function readRoutines(root) {
         allDay: isTrue(attrs.allDay),
         startTime: attribute(attrs, 'startTime'),
         endTime: attribute(attrs, 'endTime'),
-        startRecur: attribute(attrs, 'startRecur'),
-        startDate: attribute(attrs, 'startDate'),
+        startRecur: rocToIsoDate(startRecurRaw) || startRecurRaw,
+        startDate: rocToIsoDate(startDateRaw) || startDateRaw,
         rrule: attribute(attrs, 'rrule'),
         fcrDaily: isTrue(attrs.fcrDaily),
         repeatInterval: Number.isFinite(repeatInterval) && repeatInterval >= 1 ? Math.floor(repeatInterval) : 1,
@@ -1162,22 +1271,26 @@ function readRoutines(root) {
         daysOfWeek,
         dayOfMonth,
         month,
-        skipDates: Array.isArray(attrs.skipDates) ? attrs.skipDates.map(String).filter(isValidDate) : [],
+        skipDates: Array.isArray(attrs.skipDates)
+          ? attrs.skipDates.map(value => rocToIsoDate(String(value))).filter(Boolean)
+          : [],
         isTask: isTrue(attrs.isTask),
       });
       continue;
     }
     if (attribute(attrs, 'recurringEventId')) {
       const dateFromName = /^(\d{4}-\d{2}-\d{2}) /.exec(name);
+      const rawOverrideDate = attribute(attrs, 'date');
+      const endDateRaw = attribute(attrs, 'endDate');
       overrides.push({
         id,
         file: path.join(ROUTINE_DIR, name),
         title: attribute(attrs, 'title') || id,
-        date: attribute(attrs, 'date') || (dateFromName ? dateFromName[1] : ''),
+        date: rocToIsoDate(rawOverrideDate) || (dateFromName ? dateFromName[1] : ''),
         allDay: isTrue(attrs.allDay),
         startTime: attribute(attrs, 'startTime'),
         endTime: attribute(attrs, 'endTime'),
-        endDate: attribute(attrs, 'endDate'),
+        endDate: rocToIsoDate(endDateRaw) || endDateRaw,
         timezone: attribute(attrs, 'timezone') || DEFAULT_TIMEZONE,
         completed: isDoneValue(attrs.completed),
         recurringEventId: attribute(attrs, 'recurringEventId'),
@@ -1675,7 +1788,9 @@ function updateMasterSkipDates(root, masterFile, date, add) {
   const file = path.join(root, ROUTINE_DIR, masterFile);
   const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
   const { attrs } = parseFrontmatter(text);
-  const current = Array.isArray(attrs.skipDates) ? attrs.skipDates.map(String).filter(isValidDate) : [];
+  const current = Array.isArray(attrs.skipDates)
+    ? attrs.skipDates.map(value => rocToIsoDate(String(value))).filter(Boolean)
+    : [];
   const set = new Set(current);
   const had = set.has(date);
   if (add) set.add(date); else set.delete(date);
@@ -1868,7 +1983,7 @@ function addCustomerVisitSync(root, input, now) {
   const directory = path.join(root, CUSTOMER_DIR);
   const fileName = listFiles(directory, '.md').find(file => file.slice(0, -3) === id);
   if (!fileName) throw new VaultError('customer-not-found', '找不到這位客戶，請重新整理後再試。');
-  const date = typeof body.date === 'string' ? body.date.trim() : '';
+  const date = normalizeDateInput(typeof body.date === 'string' ? body.date : '') || '';
   const titleRaw = body.title !== undefined ? body.title : body.主題;
   const title = typeof titleRaw === 'string' ? titleRaw.trim().replace(/\s+/g, ' ') : '';
   const note = typeof body.note === 'string' ? body.note.trim() : '';
@@ -1902,7 +2017,7 @@ function updateCustomerVisitSync(root, input, now) {
   if (!fileName) throw new VaultError('customer-not-found', '找不到這位客戶，請重新整理後再試。');
   const visitId = typeof body.visitId === 'string' ? body.visitId.trim() : '';
   if (!visitId) throw new VaultError('bad-request', '缺少拜訪紀錄編號。');
-  const date = typeof body.date === 'string' ? body.date.trim() : '';
+  const date = normalizeDateInput(typeof body.date === 'string' ? body.date : '') || '';
   const titleRaw = body.title !== undefined ? body.title : body.主題;
   const title = typeof titleRaw === 'string' ? titleRaw.trim().replace(/\s+/g, ' ') : '';
   const note = typeof body.note === 'string' ? body.note.trim() : '';
@@ -1980,7 +2095,7 @@ function selfEventRepeatInput(body, existing) {
 function addSelfEventSync(root, input, now) {
   const body = input && typeof input === 'object' ? input : {};
   const title = normalizeSelfEventTitle(body.title !== undefined ? body.title : body.主題);
-  const date = typeof body.date === 'string' ? body.date.trim() : '';
+  const date = normalizeDateInput(typeof body.date === 'string' ? body.date : '') || '';
   const note = typeof body.note === 'string' ? body.note.trim() : '';
   if (!title) throw new VaultError('title-required', '請填寫行程標題。');
   if (title.length > 160) throw new VaultError('title-too-long', '行程標題最多 160 個字。');
@@ -2021,7 +2136,9 @@ function updateSelfEventSync(root, input, now) {
   const title = body.title !== undefined || body.主題 !== undefined
     ? normalizeSelfEventTitle(body.title !== undefined ? body.title : body.主題)
     : existing.title;
-  const date = body.date !== undefined ? (typeof body.date === 'string' ? body.date.trim() : '') : existing.date;
+  const date = body.date !== undefined
+    ? (normalizeDateInput(typeof body.date === 'string' ? body.date : '') || '')
+    : existing.date;
   const note = body.note !== undefined ? (typeof body.note === 'string' ? body.note.trim() : '') : existing.note;
   if (!title) throw new VaultError('title-required', '請填寫行程標題。');
   if (title.length > 160) throw new VaultError('title-too-long', '行程標題最多 160 個字。');
@@ -2079,7 +2196,7 @@ function createCaseSync(root, input, now) {
   const rawTag = body.tag !== undefined ? body.tag : body.標籤;
   const tag = typeof rawTag === 'string' ? rawTag.trim().replace(/\s+/g, ' ') : '';
   const next = typeof body.next === 'string' ? body.next.trim().replace(/\s+/g, ' ') : '';
-  const due = typeof body.due === 'string' ? body.due.trim() : '';
+  const due = normalizeDateInput(typeof body.due === 'string' ? body.due : '') || '';
   const note = typeof body.note === 'string' ? body.note.trim() : '';
   const time = normalizeTimeInput(body);
   if (!customerName) throw new VaultError('bad-request', '請選擇客戶。');
@@ -2088,7 +2205,7 @@ function createCaseSync(root, input, now) {
     if (!category) throw new VaultError('category-required', '請填寫險種或方案。');
   }
   if (!next) throw new VaultError('next-required', '請填寫下一步要做什麼。');
-  if (!isValidDate(due)) throw new VaultError('due-invalid', '請選擇有效的日期（YYYY-MM-DD）。');
+  if (!due) throw new VaultError('due-invalid', '請選擇有效的日期（YYYY-MM-DD）。');
   if (customTitle.length > 160) throw new VaultError('title-too-long', '案件標題最多 160 個字。');
   if (caseNumber.length > 60) throw new VaultError('case-number-too-long', '案件編號最多 60 個字。');
   if (type.length > 30) throw new VaultError('type-too-long', '案件類型最多 30 個字。');
@@ -2174,7 +2291,10 @@ function routineInput(root, body, existing, now) {
     if (endTime <= startTime) throw new VaultError('time-order', '結束時間必須晚於開始時間。');
   }
   const repeat = body.repeat === undefined ? (existing ? existing.repeat !== false : true) : Boolean(body.repeat);
-  const startRecurRaw = body.startRecur === undefined ? (existing && existing.startRecur ? existing.startRecur : todayInTaipei(now)) : String(body.startRecur).trim();
+  const startRecurSource = body.startRecur === undefined
+    ? (existing && existing.startRecur ? existing.startRecur : todayInTaipei(now))
+    : String(body.startRecur);
+  const startRecurRaw = normalizeDateInput(startRecurSource) || '';
   if (!isValidDate(startRecurRaw)) throw new VaultError('start-invalid', '請選擇有效的開始日期（YYYY-MM-DD）。');
   const modes = ['daily', 'weekday', 'weekly', 'monthly', 'yearly'];
   let repeatMode = typeof body.repeatMode === 'string' && modes.includes(body.repeatMode) ? body.repeatMode : '';
@@ -2387,11 +2507,11 @@ export function createVaultStore(options = {}) {
 
   function parseEventInput(body) {
     const next = typeof body.next === 'string' ? body.next.trim().replace(/\s+/g, ' ') : '';
-    const due = typeof body.due === 'string' ? body.due.trim() : '';
+    const due = normalizeDateInput(typeof body.due === 'string' ? body.due : '') || '';
     const note = typeof body.note === 'string' ? body.note.trim() : '';
     if (!next) throw new VaultError('next-required', '請填寫下一步要做什麼。');
     if (next.length > 160) throw new VaultError('next-too-long', '下一步最多 160 個字。');
-    if (!isValidDate(due)) throw new VaultError('due-invalid', '請選擇有效的日期（YYYY-MM-DD）。');
+    if (!due) throw new VaultError('due-invalid', '請選擇有效的日期（YYYY-MM-DD）。');
     if (note.length > 2000) throw new VaultError('note-too-long', '進度紀錄最多 2000 個字。');
     const time = normalizeTimeInput(body);
     return { next, due, note, time };
@@ -2483,6 +2603,15 @@ export function createVaultStore(options = {}) {
       tag = typeof tagRaw === 'string' ? tagRaw.trim().replace(/\s+/g, ' ') : '';
       if (tag.length > 40) throw new VaultError('tag-too-long', '標籤最多 40 個字。');
     }
+    let details;
+    if (body.details !== undefined) {
+      if (!Array.isArray(body.details)) throw new VaultError('details-invalid', '基本資料必須是陣列。');
+      details = [];
+      for (const item of body.details) {
+        const normalized = normalizeDetailEntry(item);
+        if (normalized) details.push(normalized);
+      }
+    }
 
     const entries = {};
     if (title !== undefined) entries.title = title;
@@ -2491,7 +2620,8 @@ export function createVaultStore(options = {}) {
     if (tag !== undefined) entries['標籤'] = tag;
     let raw = Object.keys(entries).length ? setFrontmatterFields(text, entries) : text;
     const doc = parseFrontmatter(raw);
-    const nextBody = title !== undefined ? doc.body.replace(/^# .*$/m, () => '# ' + title) : doc.body;
+    let nextBody = title !== undefined ? doc.body.replace(/^# .*$/m, () => '# ' + title) : doc.body;
+    if (details !== undefined) nextBody = replaceBasicDetails(nextBody, details);
     raw = raw.slice(0, raw.length - doc.body.length) + nextBody;
     fs.writeFileSync(file, raw, 'utf8');
     return buildSnapshot(root, clock(), body.month);
@@ -2755,7 +2885,7 @@ export function createVaultStore(options = {}) {
     }
     const recordId = typeof body.recordId === 'string' ? body.recordId.trim() : '';
     if (!recordId) throw new VaultError('bad-request', '缺少進度紀錄編號。');
-    const date = typeof body.date === 'string' ? body.date.trim() : '';
+    const date = normalizeDateInput(typeof body.date === 'string' ? body.date : '') || '';
     const title = typeof body.title === 'string' ? body.title.trim().replace(/\s+/g, ' ') : '';
     const note = typeof body.note === 'string' ? body.note.trim() : '';
     if (!isValidDate(date)) throw new VaultError('date-invalid', '請選擇有效的日期（YYYY-MM-DD）。');

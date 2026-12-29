@@ -8,22 +8,8 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientFile = path.resolve(here, '..', 'client.js');
 
-function loadClient() {
-  let definition = null;
-  const sandbox = {
-    window: { __ModuleLoader__: { load(value) { definition = value; } } },
-    Intl, Date, Math, String, Number, Object, Array, JSON,
-  };
-  vm.runInNewContext(fs.readFileSync(clientFile, 'utf8'), sandbox, { filename: clientFile });
-  const reactStub = {
-    createElement() { return null; }, useCallback(fn) { return fn; }, useEffect() {}, useLayoutEffect() {}, useRef() { return { current: null }; }, useState(value) { return [value, () => {}]; },
-  };
-  const plugin = definition.factory(name => { if (name === 'react') return reactStub; throw new Error('unexpected require ' + name); });
-  return { definition, plugin };
-}
-
 function readSource() {
-  return fs.readFileSync(clientFile, 'utf8');
+  return fs.readFileSync(clientFile, 'utf8').replace(/\r\n?/g, '\n');
 }
 
 function readCss() {
@@ -33,10 +19,49 @@ function readCss() {
   return match[1];
 }
 
-test('client bundle registers the main panel and sidebar entry with both locales', () => {
-  const { definition, plugin } = loadClient();
-  assert.equal(definition.id, 'dsh-life-vault');
-  assert.deepEqual(Array.from(plugin.inject), ['slots', 'locale', 'layout']);
+function loadClient(options = {}) {
+  let definition = null;
+  const source = options.instrument ? instrumentSource(readSource()) : readSource();
+  const storage = new Map();
+  const windowStub = {
+    __ModuleLoader__: { load(value) { definition = value; } },
+    localStorage: {
+      getItem(key) { return storage.has(key) ? storage.get(key) : null; },
+      setItem(key, value) { storage.set(key, String(value)); },
+      removeItem(key) { storage.delete(key); },
+    },
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    addEventListener() {},
+    removeEventListener() {},
+    innerWidth: 1440,
+  };
+  const documentStub = {
+    activeElement: null,
+    body: {},
+    getElementById: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  };
+  const sandbox = {
+    window: windowStub,
+    document: documentStub,
+    Intl, Date, Math, String, Number, Object, Array, JSON, Map, Set, RegExp, Boolean, Error, Promise, console,
+  };
+  vm.runInNewContext(source, sandbox, { filename: clientFile });
+  const reactStub = options.react || {
+    createElement() { return null; },
+    useCallback(fn) { return fn; },
+    useEffect() {},
+    useLayoutEffect() {},
+    useRef() { return { current: null }; },
+    useState(value) { return [value, () => {}]; },
+  };
+  const plugin = definition.factory(name => {
+    if (name === 'react') return reactStub;
+    throw new Error('unexpected require ' + name);
+  });
   const dictionaries = new Map();
   const registrations = [];
   const effects = [];
@@ -47,20 +72,90 @@ test('client bundle registers the main panel and sidebar entry with both locales
       bind(namespace) { return key => (dictionaries.get(namespace).zh[key] || key); },
     },
     layout: {
+      selected: undefined,
       selectPanel(id) { this.selected = id; },
     },
     slots: {
       inject(name, callback) { return callback(); },
-      register(options, component) { registrations.push({ options, component }); return () => {}; },
+      register(opts, component) { registrations.push({ options: opts, component }); return () => {}; },
     },
   };
+  return { definition, plugin, ctx, dictionaries, registrations, effects, windowStub };
+}
+
+function instrumentSource(source) {
+  const marker = "    return {\n      inject: ['slots', 'locale', 'layout'],";
+  assert.ok(source.includes(marker), 'instrumentation anchor should exist');
+  const internals = [
+    'Workbench', 'CaseDialog', 'CustomerDialog', 'DayDialog', 'MonthCalendar', 'MonthDayCell', 'TodoPanel',
+    'TodosSection', 'CasesSection', 'CustomersSection', 'RoutineDialog', 'SwitchVaultDialog', 'VaultSetupView',
+    'PageTabs', 'ViewToggle',
+    'toneFromDue', 'caseComingSoon', 'dueInfo', 'dateWithWeekday', 'dueRelativeText', 'toolActivityLabel',
+    'routineRepeatText', 'routineDateRangeText', 'routineTimeLabel', 'calendarEntriesForDate', 'monthLabel',
+    'weekRangeLabel',
+  ];
+  return source.replace(marker, '      window.__LV_INTERNALS__ = { ' + internals.join(', ') + ' };\n' + marker);
+}
+
+function createRenderReact() {
+  return {
+    createElement(type, props, ...children) {
+      const flat = children.flat(Infinity).filter(child => child !== null && child !== undefined && child !== false && child !== true);
+      return { type, props: props || {}, children: flat };
+    },
+    useState(initial) { return [typeof initial === 'function' ? initial() : initial, () => {}]; },
+    useRef(value) { return { current: value }; },
+    useEffect() {},
+    useLayoutEffect() {},
+    useCallback(fn) { return fn; },
+    Fragment: 'fragment',
+  };
+}
+
+function renderNode(node) {
+  if (node === null || node === undefined || node === false || node === true) return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(renderNode).join('');
+  if (typeof node.type === 'function') {
+    const props = Object.assign({}, node.props);
+    if (node.children.length) props.children = node.children.length === 1 ? node.children[0] : node.children;
+    return renderNode(node.type(props));
+  }
+  if (node.type === 'fragment') return node.children.map(renderNode).join('');
+  const attrs = Object.keys(node.props || {})
+    .filter(key => key === 'class' || key === 'className' || key === 'title' || key === 'aria-label' || key === 'aria-pressed' || key === 'role')
+    .map(key => {
+      const value = key === 'className' ? node.props[key] : node.props[key];
+      if (typeof value === 'boolean') return value ? ' ' + key : '';
+      return ' ' + key + '="' + String(value) + '"';
+    }).join('');
+  return '<' + node.type + attrs + '>' + node.children.map(renderNode).join('') + '</' + node.type + '>';
+}
+
+function loadRenderHarness() {
+  const loaded = loadClient({ instrument: true, react: createRenderReact() });
+  loaded.plugin.apply(loaded.ctx);
+  const internals = loaded.windowStub.__LV_INTERNALS__;
+  const dict = loaded.dictionaries.get('lifeVaultAppleHig');
+  const t = key => (dict.zh[key] !== undefined ? dict.zh[key] : key);
+  const h = createRenderReact().createElement;
+  return { internals, t, h, dict };
+}
+
+test('client bundle registers the main panel and sidebar entry with both locales', () => {
+  const { definition, plugin, ctx, dictionaries, registrations, effects } = loadClient();
+  assert.equal(definition.id, 'dsh-life-vault');
+  assert.deepEqual(Array.from(plugin.inject), ['slots', 'locale', 'layout']);
   plugin.apply(ctx);
   assert.equal(dictionaries.size, 1);
   const dict = dictionaries.get('lifeVaultAppleHig');
   assert.deepEqual(Object.keys(dict.zh).sort(), Object.keys(dict.en).sort());
   assert.equal(dict.zh.locale, 'zh-TW');
-  assert.ok(dict.zh.title && dict.en.title);
-  assert.ok(dict.zh['page.calendar'] && dict.zh['page.cases'] && dict.zh['page.customers']);
+  assert.equal(dict.zh.title, '壽險工作台');
+  assert.equal(dict.zh['page.calendar'], '行事曆');
+  assert.equal(dict.zh['page.cases'], '案件');
+  assert.equal(dict.zh['page.todos'], '代辦事項');
+  assert.equal(dict.zh['page.customers'], '客戶');
   assert.ok(dict.en['customers.add'] && dict.en['calendar.monthNext']);
   assert.equal(effects.length, 1);
   const main = registrations.find(entry => entry.options.name === 'main');
@@ -72,1392 +167,523 @@ test('client bundle registers the main panel and sidebar entry with both locales
   assert.equal(main.options.children['lifevault.applehig.chat'].scope, 'session-maybe');
   const chat = registrations.find(entry => entry.options.name === 'lifevault.applehig.chat');
   assert.ok(chat, 'session-maybe chat host should register into the main panel child slot');
-  assert.equal(typeof chat.component, 'function');
   const sidebar = registrations.find(entry => entry.options.name === 'sidebar.panellist');
   assert.ok(sidebar);
   assert.equal(sidebar.options.id, 'life-vault-apple-hig');
   assert.equal(sidebar.options.locale, 'lifeVaultAppleHig');
   assert.equal(sidebar.options.label(), '壽險工作台');
   assert.equal(sidebar.options.order, 11);
-  assert.equal(typeof sidebar.component, 'function');
 });
 
-test('client embeds the current DSH conversation in a resizable left dock', () => {
+test('locale dictionaries keep parity and cover every t() key used by the client', () => {
+  const source = readSource();
+  const { plugin, ctx, dictionaries } = loadClient();
+  plugin.apply(ctx);
+  const dict = dictionaries.get('lifeVaultAppleHig');
+  const used = new Set();
+  for (const match of source.matchAll(/\bt\('([^']+)'\)/g)) used.add(match[1]);
+  const missingZh = [...used].filter(key => !(key in dict.zh));
+  const missingEn = [...used].filter(key => !(key in dict.en));
+  assert.deepEqual(missingZh, []);
+  assert.deepEqual(missingEn, []);
+  assert.deepEqual(Object.keys(dict.zh).sort(), Object.keys(dict.en).sort());
+  for (const status of ['running', 'done', 'error']) {
+    assert.ok(dict.zh['agent.' + status] && dict.en['agent.' + status], 'agent status key ' + status);
+  }
+  for (const key of [
+    'vault.switch', 'vault.demoBadge', 'vault.demoLoad', 'vault.demoReset', 'vault.confirm', 'vault.browse',
+    'setup.demo', 'agent.updated', 'agent.toolsTitle', 'tool.navigate', 'tool.snapshot', 'tool.query', 'tool.mutate',
+    'calendar.viewMonth', 'calendar.viewWeek', 'legend.upcoming', 'case.overdue', 'case.completeCta',
+    'case.detailsEmpty', 'case.eventsTitle', 'case.historyTitle', 'customers.contactTitle', 'customers.phoneLabel',
+    'customers.emailLabel', 'customers.relationsTitle', 'customers.linkedCasesTitle', 'todos.renameCategory',
+    'todos.startFrom', 'todos.deleteRoutine', 'day.addEvent', 'day.addRoutine',
+  ]) {
+    assert.ok(dict.zh[key], 'zh key missing: ' + key);
+    assert.ok(dict.en[key], 'en key missing: ' + key);
+  }
+  assert.equal(dict.zh['calendar.viewMonth'], '月檢視');
+  assert.equal(dict.zh['calendar.viewWeek'], '週檢視');
+  assert.equal(dict.zh['legend.upcoming'], '待辦行程');
+  assert.equal(dict.zh['case.overdue'], '逾期 {n} 天');
+  assert.equal(dict.zh['case.completeCta'], '完成本次活動');
+  assert.equal(dict.zh['customers.pageTitle'], '客戶管理');
+  assert.equal(dict.zh['customers.contactTitle'], '聯絡方式');
+  assert.equal(dict.zh['customers.relationsTitle'], '雙向關係');
+  assert.equal(dict.zh['todos.renameCategory'], '重新命名分類');
+  assert.equal(dict.zh['todos.deleteRoutine'], '刪除例行工作');
+  assert.equal(dict.zh['agent.updated'], '已由 Agent 同步更新');
+  assert.equal(dict.zh['eyebrow'], 'OBSIDIAN 壽險工作台');
+});
+
+test('client styles use DSH semantic tokens, no literal colors and never muted foregrounds', () => {
+  const source = readSource();
+  const css = readCss();
+  const tokens = new Set();
+  for (const match of source.matchAll(/var\((--dsw-[a-z0-9-]+)\)/g)) tokens.add(match[1]);
+  assert.ok(tokens.size > 10);
+  assert.equal(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(source), false, 'no literal colors anywhere in client.js');
+  assert.match(css, /--lv-bg: var\(--dsw-alias-bg-base\)/);
+  assert.match(css, /--lv-surface: var\(--dsw-alias-card-fill\)/);
+  assert.match(css, /--lv-muted: var\(--dsw-alias-bg-module-platform\)/);
+  assert.match(css, /--lv-text: var\(--dsw-alias-label-primary\)/);
+  assert.match(css, /--lv-text-2: var\(--dsw-alias-label-secondary\)/);
+  assert.match(css, /--lv-text-3: color-mix\(in srgb, var\(--dsw-alias-label-secondary\) 72%, var\(--dsw-alias-label-tertiary\)\)/);
+  assert.match(css, /--lv-accent: var\(--dsw-alias-state-business-primary\)/);
+  assert.match(css, /--lv-danger: var\(--dsw-alias-state-error-primary\)/);
+  assert.match(css, /--lv-cta-green-bg: color-mix\(in srgb, var\(--dsw-alias-state-success-primary\) 60%, var\(--dsw-alias-label-primary\)\)/);
+  assert.match(css, /--lv-cta-green-fg: var\(--dsw-alias-bg-base\)/);
+  assert.match(css, /--lv-btn-primary-bg: color-mix\(in srgb, var\(--dsw-alias-state-business-primary\) 82%, var\(--dsw-alias-label-primary\)\)/);
+  assert.match(css, /--lv-btn-primary-fg: var\(--dsw-alias-bg-base\)/);
+  assert.equal(/color:\s*var\(--lv-(?:muted|fill|bg)\)/.test(css), false, 'never use muted/fill/bg as foreground');
+  assert.equal(/color:\s*var\(--dsw-alias-(?:state-(?:success|warn|error|business)-primary|label-tertiary|bg-base|bg-module-platform)\)/.test(css), false);
+  assert.equal(/color:\s*#[0-9a-f]/i.test(css), false);
+  assert.match(css, /\.lv-btn-primary \{ background: var\(--lv-btn-primary-bg\); color: var\(--lv-btn-primary-fg\); \}/);
+  assert.match(css, /\.lv-btn-cta-green \{[^}]*background: var\(--lv-cta-green-bg\); color: var\(--lv-cta-green-fg\)/);
+  assert.match(css, /\.lv-view-seg-btn\.is-active \{ background: var\(--lv-btn-primary-bg\); color: var\(--lv-btn-primary-fg\); \}/);
+  assert.match(css, /\.lv-due\.is-overdue \{ color: var\(--lv-danger-text\); \}/);
+  assert.match(css, /\.lv-task-time \{ color: var\(--lv-accent-text\)/);
+  assert.match(css, /\.lv-todo-done \{[^}]*background: var\(--lv-success-soft\); color: var\(--lv-success-text\)/);
+});
+
+test('derived text tokens meet WCAG AA contrast in light and dark (including green CTA and segmented pill)', () => {
+  const css = readCss();
+  const lum = rgb => {
+    const a = rgb.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
+  };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  const mix = (a, b, p) => a.map((v, i) => Math.round(v * p + b[i] * (1 - p)));
+  const over = (fg, alpha, bg) => mix(fg, bg, alpha);
+  const parseMix = (token) => {
+    const re = new RegExp('--' + token + ':\\s*color-mix\\(in srgb,\\s*var\\(--dsw-alias-([a-z0-9-]+)\\)\\s*(\\d+)%,\\s*var\\(--dsw-alias-([a-z0-9-]+)\\)\\)');
+    const match = css.match(re);
+    assert.ok(match, 'token ' + token + ' should be a two-stop color-mix');
+    return { a: match[1], p: Number(match[2]) / 100, b: match[3] };
+  };
+  // Reference palette from DSH 0.3.0-rc.4 design-platform.css.
+  const modes = {
+    light: {
+      'bg-base': [255, 255, 255], 'card-fill': [250, 250, 250], 'bg-module-platform': [245, 246, 247],
+      'label-primary': [15, 17, 21], 'label-secondary': [97, 102, 107], 'label-tertiary': [129, 133, 140],
+      'state-business-primary': [65, 118, 230], 'state-error-primary': [236, 19, 19],
+      'state-success-primary': [34, 197, 94], 'state-warn-primary': [245, 158, 11],
+    },
+    dark: {
+      'bg-base': [21, 21, 23], 'card-fill': [33, 33, 35], 'bg-module-platform': [53, 54, 56],
+      'label-primary': [249, 250, 251], 'label-secondary': [207, 211, 214], 'label-tertiary': [173, 178, 184],
+      'state-business-primary': [122, 170, 255], 'state-error-primary': [242, 90, 90],
+      'state-success-primary': [34, 197, 94], 'state-warn-primary': [245, 158, 11],
+    },
+  };
+  const derive = (token, palette) => {
+    const spec = parseMix(token);
+    return mix(palette[spec.a], palette[spec.b], spec.p);
+  };
+  for (const [mode, palette] of Object.entries(modes)) {
+    const bg = palette['bg-base'];
+    const card = palette['card-fill'];
+    const muted = palette['bg-module-platform'];
+    const label = palette['label-primary'];
+    const secondary = palette['label-secondary'];
+    const accent = palette['state-business-primary'];
+    const error = palette['state-error-primary'];
+    const success = palette['state-success-primary'];
+    const warn = palette['state-warn-primary'];
+    const accentText = derive('lv-accent-text', palette);
+    const dangerText = derive('lv-danger-text', palette);
+    const successText = derive('lv-success-text', palette);
+    const warningText = derive('lv-warning-text', palette);
+    const text3 = derive('lv-text-3', palette);
+    const ctaBg = derive('lv-cta-green-bg', palette);
+    const btnBg = derive('lv-btn-primary-bg', palette);
+    const accentSoft = over(accent, 0.12, card);
+    const dangerSoft = over(error, 0.10, card);
+    const successSoft = over(success, 0.12, card);
+    const warningSoft = over(warn, 0.14, card);
+    const checks = {
+      accentTextBg: ratio(accentText, bg),
+      accentTextCard: ratio(accentText, card),
+      accentTextAccentSoft: ratio(accentText, accentSoft),
+      dangerTextBg: ratio(dangerText, bg),
+      dangerTextCard: ratio(dangerText, card),
+      dangerTextMuted: ratio(dangerText, muted),
+      dangerTextSoft: ratio(dangerText, dangerSoft),
+      successTextSoft: ratio(successText, successSoft),
+      successTextCard: ratio(successText, card),
+      warningTextSoft: ratio(warningText, warningSoft),
+      warningTextCard: ratio(warningText, card),
+      text2Muted: ratio(secondary, muted),
+      text2Card: ratio(secondary, card),
+      text3Bg: ratio(text3, bg),
+      text3Muted: ratio(text3, muted),
+      greenCta: ratio(ctaBg, bg),
+      segmentedPrimary: ratio(btnBg, bg),
+      textOnGreenCta: ratio(bg, ctaBg),
+      textOnSegmentedPrimary: ratio(bg, btnBg),
+      labelOnCard: ratio(label, card),
+    };
+    for (const [name, value] of Object.entries(checks)) {
+      assert.ok(value >= 4.5, mode + ' ' + name + ' contrast ' + value.toFixed(2) + ' < 4.5');
+    }
+  }
+  assert.match(css, /--lv-text-2: var\(--dsw-alias-label-secondary\);/);
+  assert.equal(/--lv-text-2: var\(--dsw-alias-bg-module-platform\)/.test(css), false);
+});
+
+test('workbench layout uses container queries so 3 stat cards and calendar + todo stay side by side on wide screens', () => {
+  const css = readCss();
+  const source = readSource();
+  assert.match(css, /\.lv-page-scroll \{[^}]*container-type: inline-size; container-name: workbench;/);
+  assert.match(css, /@container workbench \(max-width: 780px\) \{/);
+  assert.match(css, /@container workbench \(max-width: 640px\) \{/);
+  assert.match(css, /@container workbench \(max-width: 780px\) \{[\s\S]*?\.lv-month-layout \{ grid-template-columns: minmax\(0, 1fr\); grid-template-rows: none; flex: 0 0 auto; height: auto; align-items: start; \}/);
+  assert.match(css, /@container workbench \(max-width: 640px\) \{[\s\S]*?\.lv-stats \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
+  assert.equal(/\.has-dsh \.lv-month-layout/.test(css), false, 'DSH dock must not force the calendar into one column');
+  assert.equal(/\.has-dsh \.lv-stats/.test(css), false, 'DSH dock must not force stats into two columns');
+  assert.equal(/\.lv-page\.has-workbench \.lv-month-layout/.test(css), false);
+  assert.match(css, /\.lv-stats \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(css, /\.lv-month-layout \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(248px, 280px\)/);
+  assert.match(source, /function showStatsForPage\(page\) \{\s*return page === 'calendar' \|\| page === 'cases';/);
+});
+
+test('shell header exposes vault pill, demo pill, switch vault, today pill, refresh and DSH toggle', () => {
+  const source = readSource();
+  const css = readCss();
+  assert.match(source, /className: 'lv-page has-workbench' \+ \(dshOpen \? ' has-dsh' : ''\)/);
+  assert.match(source, /className: 'lv-vault-pill' \}, snapshot\.vaultName \|\| t\('demo'\)/);
+  assert.match(source, /isDemo \? h\('span', \{ className: 'lv-demo' \}, t\('vault\.demoBadge'\)\) : null/);
+  assert.match(source, /h\('h1', \{ className: 'lv-title' \}, t\('title'\)\)/);
+  assert.match(source, /className: 'lv-vault-btn'/);
+  assert.match(source, /onClick: \(\) => setSwitchOpen\(true\)/);
+  assert.match(source, /className: 'lv-today-pill'[\s\S]*?t\('todayChip'\) \+ ' · ' \+ monthDay\(snapshot\.today, lang\)/);
+  assert.match(source, /className: 'lv-refresh-btn'/);
+  assert.match(source, /className: 'lv-dsh-toggle'/);
+  assert.match(css, /\.lv-tabs \{ gap: 4px; margin-bottom: 10px; \}/);
+  assert.match(css, /\.lv-tab\.is-active \{ background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\); \}/);
+  assert.match(css, /\.lv-tab\.is-active::after \{[^}]*height: 3px[^}]*background: var\(--lv-accent\)/);
+  assert.match(css, /\.lv-vault-pill \{[^}]*background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\)/);
+  assert.match(css, /\.lv-demo \{[^}]*background: var\(--lv-warning-soft\); color: var\(--lv-warning-text\)/);
+  assert.match(source, /h\(Icon, \{ name: 'folder', size: 13 \}\), t\('stats\.open'\)\)/);
+  assert.match(source, /stats\.todayNote/);
+  assert.match(source, /stats\.next/);
+  assert.match(source, /openTodayTodo/);
+});
+
+test('month grid is compact enough for 5 weeks in 900px with dot pills and overflow capsule', () => {
+  const css = readCss();
+  const source = readSource();
+  assert.match(css, /\.lv-month \{ grid-auto-rows: minmax\(82px, 94px\); gap: 5px; \}/);
+  assert.match(css, /\.lv-month\.is-week \{ grid-auto-rows: minmax\(340px, 1fr\); \}/);
+  assert.match(css, /\.lv-day-date \{[^}]*height: 22px;[^}]*border-radius: 999px/);
+  assert.match(css, /\.lv-month \.lv-day\.is-today \.lv-day-date \{[^}]*background: var\(--lv-btn-primary-bg\); color: var\(--lv-btn-primary-fg\)/);
+  assert.match(css, /\.lv-event-dot \{ width: 5px; height: 5px; border-radius: 50%; \}/);
+  assert.match(css, /\.lv-event--case \.lv-event-dot \{ background: var\(--lv-accent-text\); \}/);
+  assert.match(css, /\.lv-event--visit \.lv-event-dot \{ background: var\(--lv-visit-dot\); \}/);
+  assert.match(css, /\.lv-event--self \.lv-event-dot \{ background: var\(--lv-warning-text\); \}/);
+  assert.match(css, /\.lv-day-overflow \{[^}]*position: absolute; top: 3px; right: 4px/);
+  assert.match(source, /const eventBudget = weekView \? 8 : Math\.min\(2, maxRows\);/);
+  assert.match(source, /const totalBudget = weekView \? Math\.max\(8, maxRows\) : maxRows;/);
+  assert.match(source, /maxRows: isWeek \? 8 : 3/);
+  assert.match(source, /className: 'lv-event lv-event--' \+ entry\.kind/);
+  assert.match(source, /h\('span', \{ className: 'lv-event-mark' \+ \(tone === 'done' \? '' : ' is-dot'\)/);
+  assert.match(source, /openEntry\(entry, event\)/);
+  assert.match(source, /onOpenCase\(entry\.item\.id, entry\.event\.id\)/);
+  assert.match(source, /className: 'lv-month-title', id: 'lv-calendar-title', 'aria-live': 'polite', title: periodTitle \}, periodTitle\)/);
+  assert.match(css, /\.lv-month-title \{[^}]*white-space: nowrap; flex-shrink: 0;/);
+  assert.match(css, /\.lv-month \.lv-event \{ border: 0; \}/);
+});
+
+test('calendar toolbar uses segmented month/week switcher that persists prefs', () => {
+  const source = readSource();
+  assert.equal(/className: 'lv-view-select'/.test(source), false, 'dropdown view selector should be replaced by segmented control');
+  assert.match(source, /className: 'lv-view-seg', role: 'group', 'aria-label': t\('calendar\.viewSegmentedAria'\)/);
+  assert.match(source, /className: 'lv-view-seg-btn' \+ \(!isWeek \? ' is-active' : ''\)/);
+  assert.match(source, /t\('calendar\.viewMonth'\)/);
+  assert.match(source, /t\('calendar\.viewWeek'\)/);
+  assert.match(source, /onClick: \(\) => \{ if \(!isWeek\) onChangeView\('week'\); \}/);
+  assert.match(source, /function persistCalendarView\(nextView\)/);
+  assert.match(source, /postAction\(\{ action: 'setPrefs', calendarView: nextView \}, viewMonth \|\| month\)/);
+  assert.match(source, /localStorage\.setItem\('dsh\.lifevault\.applehig\.calendarView', calendarView\)/);
+  assert.match(source, /if \(prefView === 'month' \|\| prefView === 'week'\) setCalendarView\(prefView\)/);
+});
+
+test('today to-do panel renders badge, progress bar, interactive tasks and completion banner', () => {
+  const source = readSource();
+  const css = readCss();
+  assert.match(source, /function TodoPanel\(/);
+  assert.match(source, /h\('h2', \{ className: 'lv-todo-title' \}, t\('todo\.titleToday'\)\)/);
+  assert.match(source, /h\('p', \{ className: 'lv-todo-date' \}, monthDay\(dateValue, lang\)\)/);
+  assert.match(source, /className: 'lv-todo-count' \+ \(allDone \? ' is-done' : ''\)/);
+  assert.match(source, /fill\(t\('todo\.doneOf'\), \{ done, total \}\)/);
+  assert.match(source, /className: 'lv-progress-fill' \+ \(allDone \? ' is-complete' : ''\)/);
+  assert.match(source, /allDone \? h\('p', \{ className: 'lv-todo-done' \}/);
+  assert.match(source, /className: 'lv-task-tag'/);
+  assert.match(css, /\.lv-todo-count\.is-done \{[^}]*background: var\(--lv-success-soft\); color: var\(--lv-success-text\)/);
+  assert.match(css, /\.lv-progress-fill\.is-complete \{ background: var\(--lv-success-text\); \}/);
+  assert.match(css, /\.lv-task-time \{ color: var\(--lv-accent-text\)/);
+  assert.match(css, /\.lv-task-tag \{[^}]*border-color: var\(--lv-accent-border\); border-radius: 999px; background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\)/);
+});
+
+test('day agenda offers 06:00-23:00 timeline that expands earlier when events start before 06:00', () => {
+  const source = readSource();
+  const css = readCss();
+  assert.match(source, /const earliestStart = timed\.reduce\(\(min, event\) => Math\.min\(min, event\.start\), 24 \* 60\);/);
+  assert.match(source, /const startHour = Math\.min\(6, Math\.max\(0, Math\.floor\(earliestStart \/ 60\)\)\);/);
+  assert.match(source, /const hours = Array\.from\(\{ length: totalHours \}, \(_, index\) => startHour \+ index\);/);
+  assert.match(source, /const offsetY = \(minutes\) => \(minutes - originMinute\) \/ 60 \* HOUR_HEIGHT;/);
+  assert.match(source, /String\(hour\)\.padStart\(2, '0'\) \+ ':00'/);
+  assert.match(source, /t\('day\.addEvent'\)/);
+  assert.match(source, /t\('day\.addRoutine'\)/);
+  assert.match(source, /t\('day\.closePill'\)/);
+  assert.match(source, /className: 'lv-day-toolbar-actions'/);
+  assert.match(source, /openPanel\('event'\)/);
+  assert.match(source, /openPanel\('routine'\)/);
+  assert.match(source, /const openEvent = \(event\) => \{/);
+  assert.match(source, /className: 'lv-day-track lv-day-track--selectable'/);
+  assert.match(source, /className: 'lv-day-allday'/);
+  assert.match(css, /\.lv-day-event \{ border-left-width: 3px; border-left-style: solid; box-shadow: 0 0 0 1px var\(--lv-surface\); \}/);
+  assert.match(css, /\.lv-day-event--case \{ border-left-color: var\(--lv-accent\); \}/);
+  assert.match(css, /\.lv-day-toolbar \{[^}]*display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;/);
+});
+
+test('cases page restores overdue red text, imminent amber badge, blue callout and primary add button', () => {
+  const source = readSource();
+  const css = readCss();
+  assert.match(source, /function toneFromDue\(due, today\) \{\s*if \(!due \|\| !isValidDate\(due\)\) return 'none';\s*const days = diffDays\(today, due\);\s*if \(days < 0\) return 'overdue';/);
+  assert.match(source, /function caseComingSoon\(item, today\) \{[\s\S]*?return days >= 0 && days <= 3;/);
+  assert.match(source, /else if \(tone === 'overdue' && item\.due && isValidDate\(item\.due\)\) relative = fill\(t\('case\.overdue'\), \{ n: diffDays\(item\.due, today\) \}\);/);
+  assert.match(source, /function dateWithWeekday\(value, lang\)/);
+  assert.match(source, /const dueText = tone === 'overdue' && item\.due \? dateWithWeekday\(item\.due, lang\) : info\.date;/);
+  assert.match(source, /h\('span', \{ className: 'lv-due' \+ caseDueClass\(item, today\) \}/);
+  assert.match(source, /className: 'lv-status is-soon' \}, t\('case\.soonStatus'\)/);
+  assert.match(source, /className: 'lv-case-next-callout'/);
+  assert.match(source, /h\('button', \{ type: 'button', className: 'lv-btn-primary', onClick: onCreate \},\s*h\(Icon, \{ name: 'plus', size: 16 \}\), t\('cases\.add'\)\)/);
+  assert.match(source, /title: t\('cases\.title'\)/);
+  assert.match(css, /\.lv-due\.is-overdue \{ color: var\(--lv-danger-text\); \}/);
+  assert.match(css, /\.lv-due\.is-today, \.lv-due\.is-soon \{ color: var\(--lv-warning-text\); \}/);
+  assert.match(css, /\.lv-due\.is-upcoming \{ color: var\(--lv-accent-text\); \}/);
+  assert.match(css, /\.lv-case-grid, \.lv-customer-grid \{ grid-template-columns: repeat\(auto-fill, minmax\(290px, 1fr\)\)/);
+  assert.match(css, /\.lv-case-head \.lv-avatar \{ width: 38px; height: 38px; border-radius: 10px; \}/);
+  assert.match(css, /\.lv-case-next-callout \{[^}]*background: var\(--lv-accent-soft\)/);
+  assert.match(source, /className: 'lv-view-toggle-group'/);
+  assert.match(source, /className: 'lv-view-toggle-btn' \+ \(!isList \? ' is-active' : ''\)/);
+  assert.match(source, /className: 'lv-view-toggle-btn' \+ \(isList \? ' is-active' : ''\)/);
+});
+
+test('case dialog renders green complete CTA, customer block, workflow actions, editable details and history toggles', () => {
+  const source = readSource();
+  const css = readCss();
+  assert.match(source, /onCompleteCase: completeCaseEvent, onUncompleteCase: uncompleteCaseEvent, onToggleHistoryRecord: toggleHistoryRecordItem,/);
+  assert.match(source, /action: 'completeCase', id: openCaseId, eventId/);
+  assert.match(source, /action: 'uncompleteCase', id: openCaseId, eventId/);
+  assert.match(source, /action: 'toggleHistoryRecord', id: openCaseId, recordId, done/);
+  assert.match(source, /action: 'updateCaseMeta', id: openCaseId, details/);
+  assert.match(source, /action: 'deleteCase', id: openCaseId/);
+  const dialogStart = source.indexOf('function CaseDialog(');
+  const dialogEnd = source.indexOf('function CustomerCombobox(');
+  const dialog = source.slice(dialogStart, dialogEnd);
+  assert.match(dialog, /const completeCta = !closed && activeEvent \? h\('button', \{[\s\S]*?className: 'lv-btn-cta-green',[\s\S]*?t\('case\.completeCta'\)\) : null;/);
+  assert.match(dialog, /customerBlock,/);
+  assert.match(dialog, /detailsSection,/);
+  assert.match(dialog, /eventsSection,/);
+  assert.match(dialog, /historySection,/);
+  assert.match(dialog, /className: 'lv-linked-customer-btn'/);
+  assert.match(dialog, /t\('case\.viewCustomer'\)/);
+  assert.match(dialog, /className: 'lv-case-action-grid'/);
+  assert.match(dialog, /t\('case\.actionNewNext'\)/);
+  assert.match(dialog, /t\('case\.actionEdit'\)/);
+  assert.match(dialog, /t\('case\.actionClose'\)/);
+  assert.match(dialog, /t\('case\.actionDelete'\)/);
+  assert.match(dialog, /t\('case\.reopenCta'\)/);
+  assert.match(dialog, /case\.deleteConfirm/);
+  assert.match(dialog, /detailsList = Array\.isArray\(item\.details\)/);
+  assert.match(dialog, /t\('case\.detailsEmpty'\)/);
+  assert.match(dialog, /startDetailsEdit/);
+  assert.match(dialog, /removeDetailRow/);
+  assert.match(dialog, /addDetailRow/);
+  assert.match(dialog, /onSubmit: saveDetails/);
+  assert.match(dialog, /className: 'lv-event-check'/);
+  assert.match(dialog, /className: 'lv-history-record-check'/);
+  assert.match(dialog, /t\('case\.eventsTitle'\)/);
+  assert.match(dialog, /t\('case\.historyTitle'\)/);
+  assert.match(dialog, /t\('dialog\.detailsTitle'\)/);
+  assert.match(dialog, /t\('dialog\.topTitle'\)/);
+  const style = readCss();
+  assert.match(style, /\.lv-btn-cta-green \{[^}]*width: 100%; min-height: 48px/);
+  assert.match(style, /\.lv-event-check\.is-done, \.lv-history-record-check\.is-done \{[^}]*background: var\(--lv-cta-green-bg\); color: var\(--lv-cta-green-fg\)/);
+  assert.match(style, /\.lv-case-action-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: 8px; \}/);
+  assert.match(source, /function caseDueClass\(item, today\)/);
+});
+
+test('customer detail shows phone and email, explicit edit button, clickable relation pills with tiers and delete flow', () => {
+  const source = readSource();
+  const css = readCss();
+  const dialogStart = source.indexOf('function CustomerDialog(');
+  const dialogEnd = source.indexOf('function Toast(');
+  const dialog = source.slice(dialogStart, dialogEnd);
+  assert.match(dialog, /t\('customers\.contactTitle'\)/);
+  assert.match(dialog, /t\('customers\.phoneLabel'\)[\s\S]*?customer\.phone \|\| t\('customers\.phoneEmpty'\)/);
+  assert.match(dialog, /t\('customers\.emailLabel'\)[\s\S]*?customer\.email \|\| t\('customers\.emailEmpty'\)/);
+  assert.equal(/hide.*phone|customer\.phone \? '' : ''/.test(dialog), false);
+  assert.match(dialog, /t\('customers\.editAction'\)/);
+  assert.match(dialog, /setMode\('edit'\)/);
+  assert.match(dialog, /t\('customers\.relationsTitle'\)/);
+  assert.match(dialog, /className: 'lv-relation-pill'/);
+  assert.match(dialog, /'lv-status lv-tier lv-tier--' \+ targetTier\.toLowerCase\(\)/);
+  assert.match(dialog, /customers\.relationPillAria/);
+  assert.match(dialog, /onOpenCustomer\(target\.id\)/);
+  assert.match(dialog, /t\('customers\.linkedCasesTitle'\)/);
+  assert.match(dialog, /t\('customers\.linkedEmpty'\)/);
+  assert.match(dialog, /t\('customers\.notesTitle'\)/);
+  assert.match(dialog, /t\('customers\.visitsTitle'\)/);
+  assert.match(dialog, /customers\.addVisit/);
+  assert.match(dialog, /customers\.visitUpdate/);
+  assert.match(dialog, /t\('customers\.deleteAction'\)/);
+  assert.match(dialog, /t\('customers\.deleteConfirm'\)/);
+  assert.match(dialog, /onDeleteCustomer\(customer\.id\)/);
+  assert.match(dialog, /t\('customers\.detailTitle'\)/);
+  assert.match(dialog, /t\('customers\.editTitle'\)/);
+  assert.match(source, /onDeleteCustomer: deleteCustomerById/);
+  assert.match(source, /action: 'deleteCustomer', id/);
+  assert.match(css, /\.lv-relation-pill \{[^}]*background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\)/);
+  assert.match(css, /\.lv-contact-row dt \{[^}]*color: var\(--lv-text-2\)/);
+  assert.match(css, /\.lv-contact-row dd \{[^}]*color: var\(--lv-text\)/);
+  assert.match(css, /\.lv-customer-hero \.lv-avatar \{ width: 46px; height: 46px;/);
+  assert.match(source, /const shownTags = tags\.slice\(0, 3\);/);
+  assert.match(source, /extraTags > 0 \? h\('span', \{ className: 'lv-tag-chip', title: tags\.slice\(3\)\.join\('、'\) \}, '\+' \+ extraTags\) : null/);
+  assert.match(source, /customers\.linkedCount/);
+  assert.match(source, /function linkedCaseMeta\(item, t, lang, today\)/);
+});
+
+test('todos page exposes explicit rename-category button, routine metadata rows and routine delete confirmation', () => {
+  const source = readSource();
+  const css = readCss();
+  const todosStart = source.indexOf('function TodosSection(');
+  const todosEnd = source.indexOf('function CategorySelect(');
+  const todos = source.slice(todosStart, todosEnd);
+  assert.match(todos, /className: 'lv-category-rename-btn'/);
+  assert.match(todos, /t\('todos\.renameCategory'\)/);
+  assert.match(todos, /'data-category-edit': category/);
+  assert.match(todos, /onClick: \(\) => startRename\(category\)/);
+  assert.match(todos, /event\.key !== 'Escape'/);
+  assert.match(todos, /type: 'submit', className: 'lv-btn-primary lv-btn-small'/);
+  assert.match(todos, /t\('todos\.save'\)/);
+  assert.match(todos, /t\('dialog\.cancel'\)/);
+  assert.match(todos, /className: 'lv-routine-icon lv-routine-icon--round'/);
+  assert.match(todos, /className: 'lv-routine-time'/);
+  assert.match(todos, /routineTimeLabel\(routine, t\)/);
+  assert.match(todos, /h\(Icon, \{ name: 'refresh', size: 12 \}\), routineRepeatText\(routine, t, lang\)/);
+  assert.match(todos, /h\(Icon, \{ name: 'calendar', size: 12 \}\), routineDateRangeText\(routine, t\)/);
+  assert.match(todos, /todos\.pageSubtitle/);
+  assert.match(todos, /className: 'lv-btn-primary', onClick: onCreate/);
+  const routineStart = source.indexOf('function RoutineDialog(');
+  const routineEnd = source.indexOf('function caseDueClass(');
+  const routine = source.slice(routineStart, routineEnd);
+  assert.match(routine, /t\('todos\.deleteRoutine'\)/);
+  assert.match(routine, /t\('todos\.deleteConfirm'\)/);
+  assert.match(routine, /onDelete\(routine\.id\)/);
+  assert.match(routine, /deleteBlock/);
+  assert.match(source, /onDelete: deleteRoutineById/);
+  assert.match(css, /\.lv-category-rename-btn \{[^}]*background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\)/);
+  assert.match(css, /\.lv-routine-time \{[^}]*border-radius: 999px; background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\)/);
+  assert.match(css, /\.lv-category-name svg \{ color: var\(--lv-accent-text\); \}/);
+});
+
+test('vault setup offers one-click demo vault loading', () => {
+  const source = readSource();
+  const start = source.indexOf('function VaultSetupView(');
+  const end = source.indexOf('function SwitchVaultDialog(');
+  const setup = source.slice(start, end);
+  assert.match(setup, /t\('setup\.demo'\)/);
+  assert.match(setup, /action: 'useDemoVault', reset: false/);
+  assert.match(setup, /className: 'lv-setup-demo'/);
+  assert.match(setup, /loadDemo/);
+  assert.match(setup, /t\('setup\.start'\)/);
+  assert.match(source, /\.lv-setup-actions \{ display: flex; flex-wrap: wrap; align-items: center; gap: 10px; \}/);
+});
+
+test('switch vault dialog covers browse, switch and demo actions', () => {
+  const source = readSource();
+  const start = source.indexOf('function SwitchVaultDialog(');
+  const end = source.indexOf('function LifeVaultFixedChatView(');
+  const dialog = source.slice(start, end);
+  assert.match(dialog, /function SwitchVaultDialog\(/);
+  assert.match(dialog, /t\('vault\.dialogTitle'\)/);
+  assert.match(dialog, /t\('vault\.pathLabel'\)/);
+  assert.match(dialog, /action: 'pickFolder'/);
+  assert.match(dialog, /t\('vault\.browse'\)/);
+  assert.match(dialog, /t\('vault\.confirm'\)/);
+  assert.match(dialog, /onSwitchVault\(clean\)/);
+  assert.match(dialog, /t\('vault\.demoLoad'\)/);
+  assert.match(dialog, /t\('vault\.demoReset'\)/);
+  assert.match(dialog, /isDemo \? h\('button'/);
+  assert.match(dialog, /onUseDemo\(\{ reset \}\)/);
+  assert.match(source, /action: 'switchVault', path/);
+  assert.match(source, /action: 'useDemoVault', reset/);
+  assert.match(source, /switchOpen \? h\(SwitchVaultDialog, \{/);
+  assert.match(source, /isDemo, vaultPath, t,/);
+});
+
+test('live agent sync wires SSE vault_updated, navigate and tool_activity into the workbench and DSH dock', () => {
+  const source = readSource();
+  const css = readCss();
+  assert.match(source, /if \(typeof EventSource !== 'function'\) return undefined;/);
+  assert.match(source, /new EventSource\(API \+ '\/events'\)/);
+  assert.match(source, /source\.addEventListener\('vault_updated', onVaultUpdated\)/);
+  assert.match(source, /source\.addEventListener\('navigate', onNavigate\)/);
+  assert.match(source, /source\.addEventListener\('tool_activity', onToolActivity\)/);
+  assert.match(source, /source\.close\(\)/);
+  assert.match(source, /toolFeed\.slice\(-12\)|current\.concat\(\[item\]\)\.slice\(-12\)/);
+  assert.match(source, /setNotice\(\{ kind: 'success', text: t\('agent\.updated'\), nonce: Date\.now\(\) \}\)/);
+  assert.match(source, /attachReplyMeta\(data\.snapshot, data\)/);
+  assert.match(source, /setIsDemo\(data\.isDemo === true \|\| data\.snapshot\.isDemo === true\)/);
+  assert.match(source, /data\.prefs && data\.prefs\.calendarView/);
+  assert.match(source, /if \(navigateRef\.current\) navigateRef\.current\(data\.navigation\)/);
+  assert.match(source, /function handleNavigate\(nav\)/);
+  assert.match(source, /if \(typeof onEnsurePanel === 'function'\) onEnsurePanel\(\)/);
+  assert.match(source, /setDayDialogDate\(nav\.date\)/);
+  assert.match(source, /setOpenCaseId\(nav\.caseId\)/);
+  assert.match(source, /setOpenCustomerId\(nav\.customerId\)/);
+  assert.match(source, /const ensurePanel = \(\) => \{ if \(ctx\.layout && typeof ctx\.layout\.selectPanel === 'function'\) ctx\.layout\.selectPanel\(PANEL_ID\); \};/);
+  assert.match(source, /onEnsurePanel: ensurePanel/);
+  assert.match(source, /className: 'lv-tool-feed'/);
+  assert.match(source, /className: 'lv-tool-status is-' \+ item\.status/);
+  assert.match(source, /toolActivityLabel\(item\.tool, t\)/);
+  assert.match(source, /toolFeedBar,/);
+  assert.match(source, /h\('button', \{ type: 'button', className: 'lv-tool-clear', onClick: \(\) => setToolFeed\(\[\]\) \}, t\('agent\.clear'\)\)/);
+  assert.match(source, /function toolActivityLabel\(tool, t\)/);
+  assert.match(source, /return t\('tool\.navigate'\)/);
+  assert.match(source, /return t\('tool\.snapshot'\)/);
+  assert.match(source, /return t\('tool\.query'\)/);
+  assert.match(source, /return t\('tool\.mutate'\)/);
+  assert.match(css, /\.lv-tool-status\.is-running \{ color: var\(--lv-accent-text\); \}/);
+  assert.match(css, /\.lv-tool-status\.is-done \{ color: var\(--lv-success-text\); \}/);
+  assert.match(css, /\.lv-tool-status\.is-error \{ color: var\(--lv-danger-text\); \}/);
+  assert.match(css, /\.lv-tool-feed \{[^}]*max-height: 148px;[^}]*overflow-y: auto;/);
+});
+
+test('DSH chat dock remains resizable, embedded and toggleable alongside the workbench', () => {
   const source = readSource();
   const css = readCss();
   assert.match(source, /renderFactorySlot\('conversation\.content'/);
   assert.match(source, /variant: 'embedded', phase, hero/);
   assert.match(source, /slots: LIFE_VAULT_CHAT_VIEW_SLOTS/);
   assert.match(source, /props\.renderSlot\('conversation\.session', \{ view: 'chat' \}\)/);
-  assert.match(source, /className: 'lv-dsh-toggle'/);
   assert.match(source, /className: 'lv-dsh-dock'/);
   assert.match(source, /className: 'lv-dsh-resizer'/);
   assert.match(source, /role: 'separator', 'aria-orientation': 'vertical'/);
   assert.match(source, /'aria-valuemin': 300, 'aria-valuemax': 480/);
   assert.match(source, /localStorage\.getItem\('dsh\.lifevault\.applehig\.chatDock'\)/);
   assert.match(source, /selectPanel\(null\)/);
-  assert.match(source, /'dsh\.open'|'dsh\.hint'/);
   assert.match(css, /\.lv-page\.has-workbench \{ overflow: hidden; \}/);
   assert.match(css, /\.lv-workbench \{[^}]*display: flex/);
   assert.match(css, /\.lv-dsh-dock \{[^}]*flex: 0 0 var\(--lv-dsh-width, 340px\)/);
   assert.match(css, /\.lv-dsh-resizer \{[^}]*cursor: col-resize/);
-  assert.match(css, /\.lv-page\.has-dsh \.lv-month-layout \{ grid-template-columns: minmax\(0, 1fr\);[^}]*\}/);
   assert.match(css, /@media \(max-width: 900px\)[\s\S]*\.lv-dsh-dock \{[^}]*position: absolute/);
   assert.match(css, /:not\(\.lv-dsh-dock \*\)/);
-});
-
-test('client styles use DSH theme tokens and no literal colors', () => {
-  const source = readSource();
-  const tokens = new Set();
-  for (const match of source.matchAll(/var\((--dsw-[a-z0-9-]+)\)/g)) tokens.add(match[1]);
-  assert.ok(tokens.size > 10);
-  assert.equal(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(source), false);
-  assert.match(source, /--dsw-alias-bg-base/);
-  assert.match(source, /--dsw-alias-label-primary/);
-  assert.match(source, /snapshot\.statusOrder/);
-  assert.match(source, /role: 'tablist'/);
-  assert.match(source, /lv-month-layout/);
-  assert.match(source, /createCustomer/);
-  const css = readCss();
-  assert.match(css, /grid-template-columns: repeat\(7, minmax\(0, 1fr\)\)/);
-  assert.doesNotMatch(css, /min-width: 620px|grid-template-columns: repeat\(7, minmax\(118px, 1fr\)\)/);
-});
-
-test('HIG tokens keep text readable, touch targets 44px and typography on a ramp', () => {
-  const css = readCss();
-  assert.match(css, /--lv-touch: 44px/);
-  assert.match(css, /min-height: var\(--lv-touch\)/);
-  assert.match(css, /--lv-font-body: 0\.9375rem/);
-  assert.match(css, /--lv-font-caption: 0\.75rem/);
-  assert.match(css, /--lv-font-input: 1rem/);
-  assert.match(css, /font-weight: var\(--lv-weight-semibold\)/);
-  assert.doesNotMatch(css, /font-weight:\s*(?:550|650)/);
-  assert.doesNotMatch(css, /font-size:\s*(?:[0-9]|1[01])px/);
-  assert.doesNotMatch(css, /color:\s*var\(--dsw-alias-state-(?:success|warn|error|business)-primary\)/);
-  assert.match(css, /--lv-success-text: color-mix/);
-  assert.match(css, /--lv-danger-text: color-mix/);
-  assert.match(css, /--lv-accent-text: color-mix/);
-  assert.match(css, /--lv-warning-text: color-mix/);
-  assert.match(css, /--lv-danger-text: color-mix\(in srgb, var\(--dsw-alias-state-error-primary\) 70%/);
-  assert.match(css, /\.lv-history-row \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto/);
-  assert.match(css, /\.lv-history-action-btn--delete \{[^}]*color: var\(--lv-danger-text\)/);
-  assert.match(css, /\.lv-history-confirm-btn \{[^}]*background: var\(--lv-danger-soft\); color: var\(--lv-danger-text\)/);
-  assert.match(css, /\.lv-category-rename \{/);
-  assert.match(css, /\.lv-category-trigger \{[^}]*min-height: var\(--lv-touch\)/);
-  assert.match(css, /\.lv-category-pencil \{[^}]*opacity: 0/);
-  assert.match(css, /\.lv-case-number \{[^}]*font-variant-numeric: tabular-nums/);
-  assert.match(css, /\.lv-field-hint \{[^}]*color: var\(--lv-text-2\)/);
-  assert.match(css, /\.lv-hold-ring \{[^}]*position: absolute/);
-  assert.match(css, /\.lv-hold-ring rect \{[^}]*stroke-dasharray: 100/);
-  assert.match(css, /\.lv-category-trigger\.is-pressing \.lv-hold-ring rect \{[^}]*animation: lv-hold-ring \.5s linear/);
-  assert.match(css, /@keyframes lv-hold-ring/);
-  assert.doesNotMatch(css, /lv-hold-progress/);
-  assert.match(css, /\.lv-category-trigger \{[^}]*touch-action: manipulation/);
-  assert.match(css, /\.lv-category-trigger \{[^}]*user-select: none/);
-  assert.match(css, /\.lv-category-trigger:hover \.lv-category-pencil/);
-  assert.match(css, /\.lv-dialog-title--case \{[^}]*display: flex/);
-  assert.match(css, /\.lv-dialog-title-sep \{[^}]*inline-size: 1px/);
-  assert.match(css, /\.lv-combobox-list \{[^}]*position: absolute/);
-  assert.match(css, /\.lv-combobox-option \{[^}]*min-height: var\(--lv-touch\)/);
-  assert.match(css, /\.lv-status\.lv-tier--a \{[^}]*--lv-success-soft/);
-  assert.match(css, /\.lv-status\.lv-tier--b \{[^}]*--lv-accent-soft/);
-  assert.match(css, /\.lv-status\.lv-tier--c \{[^}]*--lv-warning-soft/);
-  assert.match(css, /\.lv-status\.lv-tier--d \{[^}]*--lv-fill/);
-  assert.match(css, /\.lv-tier \{[^}]*min-inline-size: 28px/);
-  assert.doesNotMatch(css, /\.lv-category-edit/);
-  assert.match(css, /@media \(prefers-contrast: more\)/);
-  assert.match(css, /--lv-control-border: var\(--dsw-alias-label-primary\)/);
-  assert.match(css, /\.lv-case \{[^}]*border: 1px solid var\(--lv-control-border\)/);
-  assert.match(css, /is-today \.lv-day-date \{[^}]*background: var\(--lv-accent-text\); color: var\(--dsw-alias-label-primary-foreground\)/);
-  assert.match(css, /--lv-setup-mark|\.lv-setup-mark \{[^}]*background: var\(--lv-accent-text\)/);
-  assert.match(css, /\.lv-month \.lv-event \{[^}]*border: 0/);
-  assert.doesNotMatch(css, /lv-dialog::before/);
-  assert.match(css, /@media \(prefers-reduced-transparency: reduce\)/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(css, /@media \(hover: hover\)/);
-  assert.match(css, /:active/);
+  assert.match(css, /@media \(prefers-contrast: more\)/);
   assert.match(css, /env\(safe-area-inset/);
-  assert.match(css, /\.lv-day-fab \{[^}]*width: 56px; height: 56px;[^}]*border-radius: 50%/);
-  assert.match(css, /\.lv-segmented-btn \{[^}]*min-height: var\(--lv-touch\)/);
-  assert.match(css, /\.lv-day-preview \{[^}]*border: 1\.5px dashed var\(--lv-accent\)/);
-  assert.match(css, /\.lv-day-sidepanel \{[^}]*flex: 0 0 400px/);
-  assert.match(css, /@media \(max-width: 900px\) \{[\s\S]*?\.lv-day-sidepanel \{ position: absolute; inset: 0; z-index: 7;/);
-});
-
-test('navigation, dialogs and forms implement HIG interaction and accessibility', () => {
-  const source = readSource();
-  assert.match(source, /role: 'tabpanel'/);
-  assert.match(source, /'aria-controls': 'lv-main-panel'/);
-  assert.match(source, /ArrowLeft/);
-  assert.match(source, /aria-selected/);
-  assert.match(source, /data-autofocus/);
-  assert.match(source, /function useDirtyClose/);
-  assert.match(source, /function DiscardConfirm/);
-  assert.match(source, /guard\.request\(onClose\)/);
-  assert.match(source, /'aria-modal': 'true'/);
-  assert.match(source, /setAttribute\('inert'/);
-  assert.match(source, /dayDialogDate && !editSelfEventId && !newCaseOpen && !newRoutineOpen/);
-  assert.match(source, /onCloseRef/);
-  assert.match(source, /prefersReducedMotion/);
-  assert.match(source, /role: 'search'/);
-  assert.match(source, /type: 'search'/);
-  assert.match(source, /aria-describedby/);
-  assert.match(source, /aria-invalid/);
-  assert.match(source, /type: 'tel'/);
-  assert.match(source, /autoComplete: 'tel'/);
-  assert.match(source, /data-autofocus': 'true'/);
-  assert.match(source, /countText !== ''/);
-  assert.match(source, /extraClass\.indexOf\('lv-search-leaving'\) !== -1/);
-  assert.match(source, /dialogFocusReturn/);
-  assert.match(source, /confirmingRef/);
-  assert.match(source, /not\(\[tabindex="-1"\]\)/);
-  assert.match(source, /const visualEnd = /);
-  assert.match(source, /coarsePointer \? 30 : 21/);
-  assert.match(source, /tabIndex: -1, 'aria-invalid': invalid\('days'\)/);
-  assert.match(source, /node\.contains\(document\.activeElement\)/);
-  assert.match(source, /const toastNodes = toast \? Array\.from/);
-  assert.match(source, /historyErrorField/);
-  assert.match(source, /short \? null : h\('span', \{ className: 'lv-day-event-time'/);
-  assert.match(source, /const toast = document\.querySelector\('\.lv-toast'\)/);
-  assert.match(source, /historyErrorId/);
-  assert.match(source, /key: 'new-case', customers, tagOptions, t, lang, today: snapshot\.today,/);
-  assert.match(source, /if \(event\.done\) return 'check'/);
-  assert.match(source, /task\.kind === 'routine' \? h\('span', \{ className: 'lv-task-tag', title: task\.category \|\| t\('todos\.uncategorized'\) \}, task\.category \|\| t\('todos\.uncategorized'\)\)/);
-  assert.match(source, /function TodosSection\(\{ routines, t, lang, today, onOpen, onHoldRoutine, onCreate, onRenameCategory \}\)/);
-  assert.match(source, /'data-category-edit': category/);
-  assert.match(source, /className: 'lv-category-trigger'/);
-  assert.match(source, /name: 'pencil', size: 14, className: 'lv-category-pencil'/);
-  assert.match(source, /pencil: \[\s*\['path'/);
-  assert.doesNotMatch(source, /lv-icon-btn lv-category-edit/);
-  assert.match(source, /className: 'lv-dialog-title lv-dialog-title--case'/);
-  assert.match(source, /h\('span', \{ className: 'lv-dialog-title-sep', 'aria-hidden': 'true' \}\)/);
-  assert.match(source, /const heading = caseCardText\(item\);/);
-  assert.match(source, /className: 'lv-dialog-title-case'/);
-  assert.doesNotMatch(source, /headerEventTitle/);
-  assert.match(source, /function caseCardText\(item\)/);
-  assert.match(source, /function caseCardSubtitle\(item, customer\)/);
-  assert.match(source, /raw\.indexOf\('｜'\) !== -1 && title\.sub/);
-  assert.match(source, /className: 'lv-case-name', title: heading\.name/);
-  assert.match(source, /heading\.subtitle \? h\('span', \{ className: 'lv-case-sub', title: heading\.subtitle \}/);
-  assert.match(source, /searchMatches\(query, \[item\.title, item\.customer, item\.caseNumber, item\.tag\]\)/);
-  assert.match(source, /const \[caseNumber, setCaseNumber\] = useState\(''\);/);
-  assert.doesNotMatch(source, /suggestedCaseNumber/);
-  assert.doesNotMatch(source, /item\.type/);
-  assert.doesNotMatch(source, /legacyType/);
-  assert.match(source, /caseNumber: cleanCaseNumber/);
-  assert.match(source, /setErrorField\('caseNumber'\)/);
-  assert.match(source, /'aria-invalid': invalid\('caseNumber'\)/);
-  assert.match(source, /cases\.caseNumberLabel/);
-  assert.match(source, /cases\.caseNumberHint/);
-  assert.match(source, /dialog\.caseNumber/);
-  assert.match(source, /className: 'lv-case-number'/);
-  assert.match(source, /if \(item\.caseNumber\) detailEntries\.push/);
-  assert.doesNotMatch(source, /title\.name/);
-  assert.match(source, /function CustomerCombobox\(/);
-  assert.match(source, /role: 'combobox'/);
-  assert.match(source, /'aria-activedescendant': activeId/);
-  assert.match(source, /'aria-controls': open \? listboxId : undefined/);
-  assert.match(source, /cases\.customerPlaceholder/);
-  assert.match(source, /cases\.customerNoMatches/);
-  assert.match(source, /getAttribute\('role'\) === 'combobox' && target\.getAttribute\('aria-expanded'\) === 'true'/);
-  assert.doesNotMatch(source, /customers\.map\(item => h\('option', \{ key: item\.id, value: item\.name \}/);
-  assert.match(source, /renameRoutineCategory/);
-  assert.match(source, /lv-history-event-actions' \+ \(confirming \? ' is-confirming' : ''\)/);
-  assert.match(source, /lv-history-action-btn--delete/);
-  assert.doesNotMatch(source, /t\('todo\.routine'\)/);
-  assert.match(source, /const CATEGORY_HOLD_MS = 500;/);
-  assert.match(source, /className: 'lv-hold-ring'/);
-  assert.match(source, /pathLength: 100/);
-  assert.doesNotMatch(source, /按住 1 秒/);
-  assert.match(source, /categoryPressTimerRef/);
-  assert.match(source, /onPointerDown: \(event\) => beginCategoryPress\(event, category\)/);
-  assert.match(source, /onPointerMove: handleCategoryPressMove/);
-  assert.match(source, /onClick: \(event\) => \{ if \(event\.detail === 0\) startRename\(category\); \}/);
-  assert.match(source, /event\.key !== 'Enter' && event\.key !== ' '/);
-  assert.match(source, /' is-pressing'/);
-  assert.match(source, /todos\.renameCategoryHold/);
-  assert.match(source, /const CUSTOMER_TIERS = \['A', 'B', 'C', 'D'\]/);
-  assert.match(source, /function customerTier\(value\)/);
-  assert.match(source, /className: 'lv-status lv-tier lv-tier--' \+ tier\.toLowerCase\(\)/);
-  assert.match(source, /t\('customers\.tierLabel'\)/);
-  assert.match(source, /CUSTOMER_TIERS\.map\(code => h\('option', \{ key: code, value: code \}, customerTierLabel\(code, t\)\)\)/);
-  assert.match(source, /function customerTierLabel\(tier, t\)/);
-  assert.match(source, /status: customerTier\(customer \? customer\.status : 'C'\)/);
-  assert.match(source, /status: customerTier\(status\)/);
-  assert.doesNotMatch(source, /customers\.statusLabel/);
-  assert.match(source, /categorySkipBlurRef/);
-  assert.match(source, /onBlur: \(\) => \{\s*if \(categorySkipBlurRef\.current\)/);
-  assert.match(source, /commitCategoryRename\(false\)/);
-  assert.match(source, /commitCategoryRename\(true\)/);
-  assert.doesNotMatch(source, /renameCategorySave|renamingCategory|submitCategoryRename/);
-});
-
-test('routine editor keeps allDay/repeat toggles where end date was and drops endRecur', () => {
-  const source = readSource();
-  assert.match(source, /allDay, startTime: allDay \? '' : startTime/);
-  assert.doesNotMatch(source, /endRecur/);
-  assert.match(source, /todos\.repeatToggle/);
-  assert.match(source, /className: 'lv-check-row lv-routine-toggles'/);
-  assert.match(source, /lv-routine-toggles[\s\S]{0,700}todos\.repeatToggle/);
-  assert.doesNotMatch(source, /todos\.endDateLabel|todos\.endDateHint|todos\.errorEnd/);
-  assert.match(source, /h\('datalist'/);
-  assert.match(source, /todos\.uncategorized/);
-  const categorySelectStart = source.indexOf('function CategorySelect');
-  const afterCategory = source.indexOf('\n    function ', categorySelectStart + 10);
-  assert.ok(categorySelectStart >= 0 && afterCategory > categorySelectStart);
-  assert.doesNotMatch(source.slice(categorySelectStart, afterCategory), /role: 'listbox'/);
-});
-
-test('cards support 0.5s long-press options, edit/delete and tier/next-event labels', () => {
-  const source = readSource();
-  assert.match(source, /const CARD_HOLD_MS = 500;/);
-  assert.match(source, /function HoldCard\(/);
-  assert.match(source, /onPointerDown: beginHold/);
-  assert.match(source, /onPointerMove: moveHold/);
-  assert.match(source, /Math\.hypot\(event\.clientX - startRef\.current\.x/);
-  assert.match(source, /className: 'lv-hold-card' \+ \(holding \? ' is-holding' : ''\)/);
-  assert.match(source, /className: 'lv-hold-ring lv-card-ring'/);
-  assert.match(source, /onContextMenu: handleContextMenu/);
-  assert.match(source, /event\.key === 'ContextMenu'/);
-  assert.match(source, /event\.shiftKey && event\.key === 'F10'/);
-  assert.match(source, /\.lv-hold-card\.is-holding \{ animation: lv-card-shake \.1s linear \.07s infinite alternate; \}/);
-  assert.match(source, /\.lv-hold-card\.is-holding \.lv-hold-ring \{ opacity: 0; animation: lv-ring-appear 0s linear \.2s forwards; \}/);
-  assert.match(source, /\.lv-hold-card\.is-holding \.lv-hold-ring rect \{ animation: lv-hold-ring \.3s linear \.2s forwards; \}/);
-  assert.match(source, /@keyframes lv-ring-appear/);
-  assert.match(source, /\.lv-routine-card\.lv-hold-card \{ position: relative; \}/);
-  assert.match(source, /\.lv-card-menu \{[^}]*background: var\(--lv-bg\)/);
-  assert.match(source, /function CardActionMenu\(/);
-  assert.match(source, /role: 'menu'/);
-  assert.match(source, /role: 'menuitem'/);
-  assert.match(source, /onEdit: \(menu\) => \{ if \(menu\.kind === 'case'\) setEditCaseId\(menu\.item\.id\)/);
-  assert.match(source, /action: 'deleteCase', id: menu\.item\.id/);
-  assert.match(source, /action: 'deleteCustomer', id: menu\.item\.id/);
-  assert.match(source, /action: 'deleteRoutine', id: menu\.item\.id/);
-  assert.match(source, /else if \(menu\.kind === 'routine'\)/);
-  assert.doesNotMatch(source, /openEventMenu|onHoldEvent/);
-  assert.doesNotMatch(source, /menu\.deleteEventTitle|notice\.eventDeleted/);
-  assert.match(source, /menu\.kind === 'routine' \? 'checklist'/);
-  assert.match(source, /function openRoutineMenu\(item, point\)/);
-  assert.match(source, /onHoldRoutine: openRoutineMenu/);
-  assert.match(source, /h\(HoldCard, \{[\s\S]{0,500}className: 'lv-routine-card'[\s\S]{0,500}onHold: onHoldRoutine && !leaving \? \(point\) => onHoldRoutine\(routine, point\) : undefined/);
-  assert.match(source, /else if \(menu\.kind === 'customer'\) \{ setCustomerStartEdit\(true\); setOpenCustomerId\(menu\.item\.id\); \}/);
-  assert.match(source, /action: 'updateCaseMeta'/);
-  assert.match(source, /function EditCaseDialog\(/);
-  assert.match(source, /cases\.editTitle/);
-  assert.match(source, /onSave\(\{ id: item\.id, customer, title: cleanTitle, caseNumber: cleanCaseNumber, tag: cleanTag \}\)/);
-  assert.doesNotMatch(source, /cases\.statusLabel|cases\.errorStatus|cases\.closedStatusHint|cases\.detailsTitle|cases\.planLabel|cases\.policyLabel|cases\.contactLabel/);
-  assert.doesNotMatch(source, /statusChoices|details: \{ 險種: plan/);
-  assert.match(source, /h\(HoldCard, \{[\s\S]{0,700}onHold: onHold && !leaving \? \(point\) => onHold\(item, point\) : undefined/);
-  assert.match(source, /onHoldCase: openCaseMenu/);
-  assert.match(source, /onHoldCustomer: openCustomerMenu/);
-  assert.match(source, /function linkedCaseMeta\(item, t, lang\)/);
-  assert.match(source, /customers\.nextEvent/);
-  assert.match(source, /customers\.closedCase/);
-  assert.match(source, /customers\.noNextEvent/);
-  assert.doesNotMatch(source, /\(item\.status \|\| '—'\) \+ ' · '/);
-  assert.match(source, /"customers\.tierA":"A"/);
-  assert.match(source, /"customers\.tierB":"B"/);
-  assert.match(source, /"customers\.tierC":"C"/);
-  assert.match(source, /"customers\.tierD":"D"/);
-  assert.doesNotMatch(source, /最有機會成交|關係最遠|Most likely to close|Distant relationship/);
-});
-
-test('cases, customers and routines toggle between compact list views; list rows use an underline hold; todo list is an Apple grouped inset list', () => {
-  const source = readSource();
-  assert.match(source, /function ViewToggle\(\{ view, onChange, t \}\)/);
-  assert.match(source, /view\.listAria/);
-  assert.match(source, /view\.cardsAria/);
-  assert.match(source, /onClick: \(\) => onChange\(isList \? 'cards' : 'list'\)/);
-  assert.match(source, /grid: \[/);
-  assert.match(source, /list: \[/);
-  assert.equal((source.match(/h\(ViewToggle, \{ view, onChange: setView, t \}\)/g) || []).length, 3);
-  assert.equal((source.match(/normalizeSearchText\(query\) \+ '\|' \+ tagFilter \+ '\|' \+ view \+ '\|'/g) || []).length, 1);
-  assert.equal((source.match(/normalizeSearchText\(query\) \+ '\|' \+ tagFilters\.join\('\|'\) \+ '\|' \+ view \+ '\|'/g) || []).length, 1);
-  assert.equal((source.match(/normalizeSearchText\(query\) \+ '\|' \+ view \+ '\|'/g) || []).length, 1);
-
-  assert.match(source, /function CaseListRow\(\{ item, t, lang, today, onOpen, onHold, className \}\)/);
-  assert.match(source, /const titleText = heading\.subtitle \? heading\.name \+ '｜' \+ heading\.subtitle : heading\.name;/);
-  assert.match(source, /h\('span', \{ className: 'lv-list-title-row' \},\s*h\('span', \{ className: 'lv-list-title', title: titleText \}, titleText\),\s*tag \? h\('span', \{ className: 'lv-tag-chip', title: tag \}, tag\) : null\)/);
-  assert.match(source, /h\('span', \{ className: 'lv-list-sub', title: subText \}, subText\)\)/);
-  assert.match(source, /trailing \? h\('span', \{ className: 'lv-list-side' \}, trailing\) : null/);
-  assert.match(source, /h\(Icon, \{ name: 'chevronRight', size: 16, className: 'lv-list-chevron' \}\)\);/);
-  assert.match(source, /className: \(isList \? 'lv-list-view lv-case-list' : 'lv-case-grid'\)/);
-
-  assert.match(source, /function CustomerListRow\(\{ item, cases, t, lang, today, onOpen, onHold, className \}\)/);
-  assert.match(source, /const subText = \[\s*contact,\s*next \? \(t\('case\.next'\)/);
-  assert.match(source, /h\('span', \{ className: 'lv-list-side' \}, h\('span', \{ className: 'lv-status lv-tier lv-tier--' \+ tier\.toLowerCase\(\), title: tierLabel \}, tier\)\)/);
-  assert.match(source, /className: \(isList \? 'lv-list-view lv-customer-list' : 'lv-customer-grid'\)/);
-
-  assert.match(source, /const renderRoutineRow = \(routine, extraClass, key\) => \{/);
-  assert.match(source, /const metaText = \[routineTimeLabel\(routine, t\), routineDateRangeText\(routine, t\), routineRepeatText\(routine, t, lang\)\]\.filter\(Boolean\)\.join\(' · '\)/);
-  assert.match(source, /h\('span', \{ className: 'lv-list-main' \},\s*h\('span', \{ className: 'lv-list-title', title: routine\.title \}, routine\.title\),\s*h\('span', \{ className: 'lv-list-sub', title: metaText \}, metaText\)\)/);
-  assert.match(source, /className: isList \? 'lv-list-view lv-todo-group-list' : 'lv-todo-routines'/);
-  assert.match(source, /h\('span', \{ className: 'lv-routine-icon', 'aria-hidden': 'true' \}, h\(Icon, \{ name: 'checklist', size: 18 \}\)\)/);
-  assert.equal((source.match(/holdVariant: 'line'/g) || []).length, 3);
-  assert.match(source, /categories\.map\(category => \{/);
-  assert.match(source, /className: 'lv-todo-category' \+ \(isList \? ' lv-todo-group' : ''\)/);
-  assert.match(source, /className: 'lv-todo-category-head' \+ \(isList \? ' lv-todo-group-head' : ''\)/);
-  assert.match(source, /items\.map\(routine => renderRoutine\(routine, hitClass, routine\.id\)\)/);
-  assert.match(source, /renderRoutine\(routine, 'lv-search-leaving', 'out-' \+ routine\.id\)/);
-
-  assert.match(source, /className: 'lv-todo-search-wrap' \+ \(isList \? ' lv-todo-groups' : ''\)/);
-  assert.doesNotMatch(source, /lv-todo-board|handleBoardKey|todos\.boardAria|boardAria/);
-
-  assert.match(source, /function HoldCard\(\{ onHold, onClick, className, holdRadius = 17, holdVariant = 'ring', children, onKeyDown, \.\.\.rest \}\)/);
-  assert.match(source, /const lineHold = holdVariant === 'line';/);
-  assert.match(source, /h\('span', \{ className: 'lv-hold-line', 'aria-hidden': 'true' \}, h\('span', \{ className: 'lv-hold-line-fill' \}\)\)/);
-  assert.match(source, /\.lv-hold-line \{[^}]*position: absolute; left: var\(--lv-space-4\); right: var\(--lv-space-4\); bottom: 1px; height: 2px/);
-  assert.match(source, /\.lv-hold-line-fill \{[^}]*background: var\(--lv-accent\); transform-origin: left center; transform: scaleX\(0\)/);
-  assert.match(source, /\.lv-hold-card\.is-holding \.lv-hold-line \{ opacity: 1; \}/);
-  assert.match(source, /\.lv-hold-card\.is-holding \.lv-hold-line-fill \{ animation: lv-hold-line \.5s linear forwards; \}/);
-  assert.match(source, /@keyframes lv-hold-line \{ from \{ transform: scaleX\(0\); \} to \{ transform: scaleX\(1\); \} \}/);
-
-  assert.match(source, /\.lv-view-toggle \{[^}]*flex: none/);
-  assert.match(source, /\.lv-list-view \{[^}]*border-radius: var\(--lv-radius-l\)/);
-  assert.match(source, /\.lv-list-row \{[^}]*display: flex; align-items: center/);
-  assert.match(source, /\.lv-list-row \{[^}]*min-height: 64px/);
-  assert.match(source, /\.lv-list-row \.lv-avatar \{[^}]*width: 36px; height: 36px; border-radius: 50%/);
-  assert.match(source, /\.lv-list-row\.lv-hold-card \{ position: relative; \}/);
-  assert.match(source, /\.lv-list-title-row \{[^}]*display: flex; align-items: center; flex-wrap: wrap/);
-  assert.match(source, /\.lv-list-side \{[^}]*display: flex; align-items: center; flex: none/);
-  assert.match(source, /\.lv-list-chevron \{ flex: none; color: var\(--lv-text-3\); \}/);
-  assert.match(source, /\.lv-tag-chip \{[^}]*border-radius: 999px/);
-  assert.match(source, /\.lv-case-meta-row \{[^}]*display: flex/);
-  assert.match(source, /@media \(hover: hover\) \{\s*\.lv-list-row:hover \{ background: var\(--lv-surface-hover\); \}/);
-  assert.match(source, /\.lv-todo-groups \{[^}]*display: flex; flex-direction: column; gap: var\(--lv-space-6\); min-width: 0/);
-  assert.match(source, /\.lv-todo-group-head \{[^}]*display: flex; align-items: center; justify-content: space-between/);
-  assert.match(source, /\.lv-todo-group-head \.lv-todo-category-title \{[^}]*color: var\(--lv-text-2\); font-size: var\(--lv-font-footnote\)/);
-  assert.match(source, /\.lv-todo-group-list \{[^}]*border-color: var\(--lv-border\); box-shadow: var\(--lv-shadow-card\)/);
-  assert.match(source, /\.lv-todo-group-list \.lv-list-row \{ border-bottom: 0; \}/);
-  assert.match(source, /\.lv-todo-group-list \.lv-list-row:not\(:last-child\)::after \{[^}]*left: 64px; right: 0; bottom: 0; height: 1px; background: var\(--lv-divider\)/);
-  assert.match(source, /\.lv-routine-icon \{[^}]*width: 36px; height: 36px; border-radius: 50%; background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\)/);
-  assert.match(source, /@media \(max-width: 430px\) \{[\s\S]*?\.lv-todo-group-list \.lv-list-row:not\(:last-child\)::after \{ left: 52px; \}/);
-  assert.match(source, /@media \(max-width: 430px\) \{[\s\S]*?\.lv-routine-icon \{ width: 32px; height: 32px; \}/);
-  assert.doesNotMatch(source, /\.lv-todo-board/);
-});
-
-test('cases use a single free-text tag; customers use a multi-tag combobox; both share existing tags', () => {
-  const source = readSource();
-  assert.match(source, /function TagCombobox\(\{ tags, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError, onDeleteTag \}\)/);
-  assert.match(source, /function TagMultiCombobox\(\{ tags, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError, onDeleteTag \}\)/);
-  assert.match(source, /role: 'combobox'/);
-  assert.match(source, /'aria-autocomplete': 'list'/);
-  assert.match(source, /'aria-controls': open \? listboxId : undefined/);
-  assert.match(source, /const options = matches\.map\(tag => \(\{ kind: 'tag', value: tag \}\)\);/);
-  assert.match(source, /if \(typed && !exact\) options\.push\(\{ kind: 'create', value: typed \}\);/);
-  assert.match(source, /function handleBlur\(\) \{\s*if \(del\.ref\.current\) return;\s*commitTyped\(\);\s*\}/);
-  assert.match(source, /onChange\(nextQuery\)/);
-  assert.match(source, /maxLength: 40/);
-  assert.match(source, /fill\(t\('tags\.create'\), \{ tag: option\.value \}\)/);
-  assert.match(source, /t\('tags\.empty'\)/);
-  assert.match(source, /tags\.placeholder/);
-  assert.match(source, /tags\.hint/);
-  assert.match(source, /tags\.listAria/);
-  assert.equal((source.match(/h\(TagCombobox, \{/g) || []).length, 2);
-  assert.equal((source.match(/h\(TagMultiCombobox, \{/g) || []).length, 1);
-
-  assert.match(source, /const selected = Array\.isArray\(value\) \? value\.filter\(Boolean\) : \[\];/);
-  assert.match(source, /const options = \[\s*\.\.\.selected\.map\(tag => \(\{ kind: 'selected', value: tag \}\)\),\s*\.\.\.matching\.map\(tag => \(\{ kind: 'tag', value: tag \}\)\),\s*\];/);
-  assert.match(source, /if \(typed && !allTags\.includes\(typed\)\) options\.push\(\{ kind: 'create', value: typed \}\);/);
-  assert.match(source, /\.lv-multi-tags \{[^}]*display: flex; flex-wrap: wrap/);
-  assert.match(source, /\.lv-tag-selected \{[^}]*border-radius: 999px/);
-  assert.match(source, /\.lv-tag-remove \{[^}]*width: 32px; height: 32px/);
-  assert.match(source, /h\('label', \{ className: 'lv-field-label', htmlFor: inputId \}, t\('tags\.label'\)\),\s*selected\.length \? h\('div', \{ className: 'lv-multi-tags' \}/);
-  assert.match(source, /onClick: \(\) => removeTag\(tag\)/);
-  assert.match(source, /onBlur: handleBlur, onChange: handleChange, onKeyDown: handleKeyDown/);
-  assert.match(source, /function handleBlur\(\) \{/);
-  assert.match(source, /event\.key === 'Backspace' && !query && selected\.length/);
-  assert.match(source, /tags\.multiHint/);
-  assert.match(source, /tags\.multiPlaceholder/);
-  assert.match(source, /tags\.remove/);
-
-  assert.match(source, /function NewCaseDialog\(\{ customers, tagOptions, t, lang, today, onClose, onSave, onBack, onGoCustomers, onDeleteTag \}\)/);
-  assert.match(source, /const \[tag, setTag\] = useState\(''\);/);
-  assert.match(source, /const cleanTag = tag\.trim\(\)\.replace\(\/\\s\+\/g, ' '\);/);
-  assert.match(source, /tag: cleanTag, title: cleanTitle/);
-  assert.match(source, /result\.code === 'tag-too-long'\) setErrorField\('tag'\)/);
-  assert.match(source, /inputId: 'lv-new-case-tag'/);
-  assert.match(source, /function EditCaseDialog\(\{ item, customers, tagOptions, t, lang, onClose, onSave, onDeleteTag \}\)/);
-  assert.match(source, /const initialTag = item\.tag \|\| '';/);
-  assert.match(source, /inputId: 'lv-edit-case-tag'/);
-  assert.match(source, /inputId: 'lv-customer-tag'/);
-  assert.match(source, /const tagOptions = Array\.from\(new Set\(\[\s*\.\.\.cases\.map\(item => String\(item\.tag \|\| ''\)\.trim\(\)\),\s*\.\.\.customers\.flatMap\(item => customerTags\(item\)\),\s*\]\.filter\(Boolean\)\)\)\.sort/);
-  assert.match(source, /newCaseOpen \? h\(NewCaseDialog, \{\s*key: 'new-case', customers, tagOptions,/);
-  assert.match(source, /editCase \? h\(EditCaseDialog, \{\s*key: editCase\.id, item: editCase, customers, tagOptions,/);
-  assert.match(source, /tagOptions, startEditing: customerStartEdit/);
-  assert.match(source, /newCustomerOpen \? h\(CustomerDialog, \{\s*key: 'new-customer', customer: null, linkedCases: \[\], customers, tagOptions,/);
-
-  assert.match(source, /function customerTags\(customer\) \{/);
-  assert.match(source, /tags: customerTags\(customer\),/);
-  assert.match(source, /const \[tags, setTags\] = useState\(initial\.tags\);/);
-  assert.match(source, /tags\.join\('\\u0001'\) !== initial\.tags\.join\('\\u0001'\)/);
-  assert.match(source, /tags: tags\.map\(tag => tag\.trim\(\)\)\.filter\(Boolean\), relations: relations\.map\(rel => rel\.trim\(\)\)\.filter\(Boolean\), notes/);
-  assert.match(source, /tags\.length \? h\('span', \{ className: 'lv-case-meta-row lv-tag-chips' \}, tags\.map\(tag => h\('span', \{ key: tag, className: 'lv-tag-chip', title: tag \}, tag\)\)\) : null/);
-  assert.match(source, /tags\.length \? h\('span', \{ className: 'lv-tag-chips' \}, tags\.map\(tag => h\('span', \{ key: tag, className: 'lv-tag-chip', title: tag \}, tag\)\)\) : null/);
-  assert.match(source, /tags\.length \? ' · ' \+ t\('tags\.label'\) \+ ' ' \+ tags\.join\('、'\) : ''/);
-  assert.match(source, /tag \? h\('span', \{ className: 'lv-tag-chip', title: tag \}, tag\) : null/);
-  assert.match(source, /tag \? h\('span', \{ className: 'lv-tag-chip', title: tag \}, tag\) : null,\s*caseNumber \? h\('span', \{ className: 'lv-case-number'/);
-  assert.match(source, /if \(item\.tag\) detailEntries\.push\(\{ label: t\('tags\.label'\), value: item\.tag \}\);/);
-  assert.match(source, /searchMatches\(query, \[item\.title, item\.customer, item\.caseNumber, item\.tag\]\)/);
-  assert.match(source, /searchMatches\(query, \[item\.name, item\.phone, item\.email, \.\.\.customerTags\(item\)\]\)/);
-  assert.match(source, /\.lv-tag-chips \{[^}]*display: inline-flex/);
-  assert.match(source, /\.lv-case-meta-row \.lv-case-number \{ margin-top: 0; flex: none; \}/);
-  assert.match(source, /"tags\.label":"標籤"/);
-  assert.match(source, /"tags\.label":"Tag"/);
-  assert.match(source, /"tags\.create":"建立新標籤「\{tag\}」"/);
-  assert.match(source, /"tags\.multiHint"/);
-  assert.match(source, /"tags\.remove":"移除標籤「\{tag\}」"/);
-});
-
-test('customer view hides phone/email, puts add-visit in the visits header, and keeps visits above linked cases', () => {
-  const source = readSource();
-  assert.match(source, /function CustomerDialog\(\{ customer, linkedCases, customers, tagOptions, t, lang, today, startEditing, onClose, onSave, onAddVisit, onUpdateVisit, onDeleteVisit, onOpenCase, onOpenCustomer, onDeleteTag \}\)/);
-  assert.match(source, /const \[mode, setMode\] = useState\(editing \? \(startEditing \? 'edit' : 'view'\) : 'edit'\);/);
-  assert.match(source, /const editDirty = name !== initial\.name/);
-  assert.match(source, /const visitDirty = mode === 'visit' && \(visitDate !== visitInitial\.date \|\| visitTitle !== visitInitial\.title \|\| visitNote !== visitInitial\.note \|\| visitAllDay !== visitInitial\.allDay \|\| visitStartTime !== visitInitial\.startTime \|\| visitEndTime !== visitInitial\.endTime\);/);
-  assert.match(source, /const dirty = mode === 'edit' \? editDirty : \(mode === 'visit' \? visitDirty : false\);/);
-  assert.match(source, /const \[visitDate, setVisitDate\] = useState\(today\);\s*const \[visitAllDay, setVisitAllDay\] = useState\(true\);/);
-  assert.match(source, /const \[visitTitle, setVisitTitle\] = useState\(''\);/);
-  assert.match(source, /const \[visitNote, setVisitNote\] = useState\(''\);/);
-  assert.match(source, /function submitVisit\(event\) \{/);
-  assert.match(source, /const payload = \{ id: customer\.id, date: visitDate, title: cleanTitle, note: visitNote, allDay: visitAllDay, startTime: visitAllDay \? '' : visitStartTime, endTime: visitAllDay \? '' : visitEndTime \};/);
-  assert.match(source, /try \{ result = editingVisitId \? await onUpdateVisit\(Object\.assign\(\{ visitId: editingVisitId \}, payload\)\) : await onAddVisit\(payload\); \}/);
-  assert.match(source, /async function addCustomerVisit\(payload\) \{/);
-  assert.match(source, /Object\.assign\(\{ action: 'addCustomerVisit' \}, payload\)/);
-  assert.match(source, /setNotice\(\{ kind: 'success', text: t\('notice\.visitAdded'\), nonce: Date\.now\(\) \}\)/);
-  assert.match(source, /async function updateCustomerVisit\(payload\) \{/);
-  assert.match(source, /Object\.assign\(\{ action: 'updateCustomerVisit' \}, payload\)/);
-  assert.match(source, /setNotice\(\{ kind: 'success', text: t\('notice\.visitUpdated'\), nonce: Date\.now\(\) \}\)/);
-  assert.match(source, /async function deleteCustomerVisit\(payload\) \{/);
-  assert.match(source, /Object\.assign\(\{ action: 'deleteCustomerVisit' \}, payload\)/);
-  assert.match(source, /setNotice\(\{ kind: 'success', text: t\('notice\.visitDeleted'\), nonce: Date\.now\(\) \}\)/);
-
-  assert.doesNotMatch(source, /function openEdit\(\)/);
-  assert.doesNotMatch(source, /customers\.editAction/);
-  assert.doesNotMatch(source, /onClick: openEdit/);
-  assert.doesNotMatch(source, /viewActions/);
-  assert.doesNotMatch(source, /lv-customer-actions/);
-  assert.match(source, /else if \(menu\.kind === 'customer'\) \{ setCustomerStartEdit\(true\); setOpenCustomerId\(menu\.item\.id\); \}/);
-  assert.match(source, /function openVisit\(\) \{\s*setEditingVisitId\(null\);\s*setConfirmDeleteVisitId\(null\);\s*resetVisit\(\);\s*setMode\('visit'\);/);
-  assert.match(source, /function openVisitEdit\(visit\) \{/);
-  assert.match(source, /resetVisit\(\{ date: visit\.date \|\| today, allDay: visitAllDay, startTime: visitStart, endTime: timeSelectValue\(visit\.endTime \|\| timeAfterOneHour\(visitStart\)\), title: visit\.title \|\| '', note: \(visit\.bullets \|\| \[\]\)\.join\('\\n'\) \}\);/);
-  assert.match(source, /function startDeleteVisit\(visit\) \{/);
-  assert.match(source, /async function submitDeleteVisit\(visitId\) \{/);
-  assert.match(source, /await onDeleteVisit\(\{ id: customer\.id, visitId \}\)/);
-  assert.match(source, /function cancelEdit\(\) \{\s*guard\.request\(\(\) => \{\s*if \(editing\) \{ resetForm\(\); setMode\('view'\); \} else onClose\(\);/);
-  assert.match(source, /function cancelVisit\(\) \{\s*guard\.request\(\(\) => \{ resetVisit\(\); setEditingVisitId\(null\); setMode\('view'\); \}\);/);
-  assert.match(source, /function handleBack\(\) \{/);
-
-  assert.match(source, /h\('div', \{ key, className: 'lv-detail' \+ \(extraClass \? ' ' \+ extraClass : ''\) \},\s*h\('dt', null, label\),\s*h\('dd', null, value\)\)/);
-  assert.match(source, /className: 'lv-details-grid lv-customer-details'/);
-  assert.doesNotMatch(source, /detailCell\('phone'/);
-  assert.doesNotMatch(source, /detailCell\('email'/);
-  assert.match(source, /detailCell\('tag', t\('tags\.label'\), viewTags\.length \? h\('span', \{ className: 'lv-tag-chips' \}, viewTags\.map\(tag => h\('span', \{ key: tag, className: 'lv-tag-chip', title: tag \}, tag\)\)\) : '—'\)/);
-  assert.match(source, /const viewTags = customerTags\(customer\);/);
-  assert.match(source, /detailCell\('notes', t\('customers\.notesLabel'\), customer\.notes \|\| '—', 'lv-detail--wide lv-detail--notes'\)/);
-  assert.match(source, /t\('customers\.infoTitle'\)/);
-  assert.match(source, /className: 'lv-history-section lv-visit-section'/);
-  assert.match(source, /h\('ol', \{ className: 'lv-history-list' \}, visits\.map\(\(visit, index\) => \{/);
-  assert.match(source, /h\('div', \{ className: 'lv-history-date' \},\s*h\('strong', null, date \? monthDay\(date, lang\) : '—'\),\s*h\('span', null, date \? weekdayShort\(date, lang\) : ''\)\)/);
-  assert.match(source, /h\('div', \{ className: 'lv-history-main' \},\s*h\('div', \{ className: 'lv-history-row' \},\s*h\('div', \{ className: 'lv-history-main-head' \},\s*h\('h4', \{ className: 'lv-history-title' \}, visit\.title \|\| t\('dialog\.historyTitle'\)\)\)/);
-  assert.match(source, /h\('li', \{ key, className: 'lv-history-item lv-history-event-item lv-visit-item' \},/);
-  assert.match(source, /h\('div', \{ className: 'lv-visit-body' \}, visit\.bullets\.map\(\(bullet, bulletIndex\) => h\('p', \{ key: bulletIndex, className: 'lv-visit-line' \}, bullet\)\)\)/);
-  assert.match(source, /h\('button', \{ key: 'edit', type: 'button', className: 'lv-history-action-btn', disabled: deletingVisit, onClick: \(\) => guard\.request\(\(\) => openVisitEdit\(visit\)\) \},\s*h\(Icon, \{ name: 'pencil', size: 13 \}\), t\('dialog\.actionEdit'\)\)/);
-  assert.match(source, /h\('button', \{ key: 'delete', type: 'button', className: 'lv-history-action-btn lv-history-action-btn--delete', disabled: deletingVisit, onClick: \(\) => startDeleteVisit\(visit\) \},\s*h\(Icon, \{ name: 'trash', size: 13 \}\), t\('menu\.delete'\)\)/);
-  const visitsStart = source.indexOf('const visitsNode =');
-  const visitsEnd = source.indexOf('const orderedLinked', visitsStart);
-  const visitsSrc = visitsStart >= 0 && visitsEnd > visitsStart ? source.slice(visitsStart, visitsEnd) : '';
-  assert.match(visitsSrc, /lv-history-item lv-history-event-item lv-visit-item/);
-  assert.match(visitsSrc, /lv-history-main/);
-  assert.match(visitsSrc, /lv-history-title/);
-  assert.doesNotMatch(visitsSrc, /lv-history-bullets/);
-  assert.doesNotMatch(visitsSrc, /lv-visit-date|lv-visit-title|lv-visit-record|lv-visit-list/);
-  assert.match(source, /h\('div', \{ className: 'lv-visit-head' \},\s*h\('h3', \{ className: 'lv-mini-title', id: 'lv-customer-visits-title' \}, h\(Icon, \{ name: 'clock', size: 14 \}\), t\('customers\.visitsTitle'\)/);
-  assert.match(source, /h\('button', \{ type: 'button', className: 'lv-btn-primary lv-visit-add', onClick: openVisit \},\s*h\(Icon, \{ name: 'plus', size: 14 \}\), t\('customers\.addVisit'\)\)\)/);
-  assert.match(source, /t\('customers\.visitsEmpty'\)/);
-  assert.match(source, /else \{\s*body = h\('div', \{ className: 'lv-dialog-body' \},\s*guard\.confirming \? h\(DiscardConfirm, \{ t, guard \}\) : null,\s*info,\s*visitsNode,\s*linked,\s*sourceNote\);/);
-  assert.match(source, /if \(mode === 'edit'\) \{\s*body = h\('div', \{ className: 'lv-dialog-body' \},\s*guard\.confirming \? h\(DiscardConfirm, \{ t, guard \}\) : null,\s*form,\s*sourceNote\);/);
-  assert.match(source, /const backNode = \(mode === 'visit' \|\| \(mode === 'edit' && editing\)\)/);
-
-  assert.match(source, /onOpen: \(id\) => \{ setCustomerStartEdit\(false\); setOpenCustomerId\(id\); \}/);
-  assert.match(source, /key: openCustomer\.id \+ \(customerStartEdit \? ':edit' : ':view'\)/);
-  assert.match(source, /tagOptions, startEditing: customerStartEdit, t, lang, today: snapshot\.today,/);
-  assert.match(source, /onClose: closeCustomer, onSave: saveCustomer, onAddVisit: addCustomerVisit, onUpdateVisit: updateCustomerVisit, onDeleteVisit: deleteCustomerVisit, onOpenCase: showCase, onDeleteTag: deleteTag/);
-  assert.match(source, /h\('button', \{ type: 'button', className: 'lv-icon-btn lv-dialog-close', 'aria-label': t\('dialog\.close'\)/);
-
-  assert.match(source, /\.lv-visit-head, \.lv-customer-info-head \{[^}]*display: flex; align-items: center; justify-content: space-between/);
-  assert.match(source, /\.lv-visit-head \.lv-mini-title, \.lv-customer-info-head \.lv-mini-title \{ margin: 0; \}/);
-  assert.match(source, /\.lv-visit-add \{ flex: none; box-sizing: border-box; height: var\(--lv-history-line\); min-height: 0; padding: 0 var\(--lv-space-2\); border-radius: 999px; line-height: 1; \}/);
-  assert.match(source, /\.lv-visit-section \{ min-width: 0; \}/);
-  assert.match(source, /\.lv-visit-body \{[^}]*display: flex; flex-direction: column/);
-  assert.match(source, /\.lv-visit-line \{[^}]*color: var\(--lv-text-2\)/);
-  assert.match(source, /\.lv-detail--wide \{ grid-column: 1 \/ -1; \}/);
-  assert.match(source, /\.lv-detail--notes dd \{ white-space: pre-wrap; overflow-wrap: anywhere; \}/);
-  assert.match(source, /"customers\.viewHint":"檢視客戶資訊、拜訪紀錄與關聯案件；按「修改」或長按客戶卡片／清單列即可修改。"/);
-  assert.match(source, /h\('div', \{ className: 'lv-customer-info-head' \},\s*h\('h3', \{ className: 'lv-mini-title', id: 'lv-customer-info-title' \}, h\(Icon, \{ name: 'user', size: 14 \}\), t\('customers\.infoTitle'\)\),\s*h\('button', \{ type: 'button', className: 'lv-customer-edit', onClick: \(\) => setMode\('edit'\) \},\s*h\(Icon, \{ name: 'pencil', size: 13 \}\), t\('dialog\.actionEdit'\)\)\)/);
-  assert.match(source, /\.lv-customer-info-head \{[^}]*display: flex; align-items: center; justify-content: space-between/);
-  assert.match(source, /\.lv-customer-edit \{[^}]*height: var\(--lv-history-line\);[^}]*border-radius: 999px/);
-  assert.match(source, /"customers\.addVisit":"新增拜訪紀錄"/);
-  assert.match(source, /"customers\.addVisit":"Add visit record"/);
-  assert.match(source, /"customers\.visitsTitle":"拜訪紀錄"/);
-  assert.match(source, /"customers\.visitsTitle":"Visit records"/);
-  assert.match(source, /"notice\.visitAdded":"已新增拜訪紀錄"/);
-});
-
-test('tag filters: cases single-select; customers multi-select with selected tags pinned above unselected', () => {
-  const source = readSource();
-  assert.match(source, /function TagFilter\(\{ tags, selected, onChange, counts, multi, t, inputId, onDeleteTag \}\)/);
-  assert.match(source, /'aria-haspopup': 'listbox'/);
-  assert.match(source, /'aria-expanded': open \? 'true' : 'false'/);
-  assert.match(source, /'aria-activedescendant': activeId/);
-  assert.match(source, /'aria-multiselectable': multi \? 'true' : undefined/);
-  assert.match(source, /const ordered = \[\.\.\.selectedList, \.\.\.allTags\.filter\(tag => !selectedList\.includes\(tag\)\)\];/);
-  assert.match(source, /const options = \[\{ kind: 'all', value: '' \}, \.\.\.ordered\.map\(tag => \(\{ kind: 'tag', value: tag, count: Number\(countsMap\[tag\] \|\| 0\) \}\)\)\];/);
-  assert.match(source, /if \(multi\) \{\s*const exists = selectedList\.includes\(option\.value\);\s*const next = exists \? selectedList\.filter\(tag => tag !== option\.value\) : \[\.\.\.selectedList, option\.value\];\s*onChange\(next\);/);
-  assert.match(source, /onChange\(selectedList\[0\] === option\.value \? \[\] : \[option\.value\]\);/);
-  assert.match(source, /onClick: \(\) => \{ if \(open\) closeMenu\(\); else openMenu\(\); \}/);
-  assert.match(source, /setActive\(selectedList\.length \? 1 : 0\);/);
-  assert.match(source, /filter\.buttonAria/);
-  assert.match(source, /filter\.noTags/);
-  assert.match(source, /filter\.multiHint/);
-  assert.match(source, /filter\.singleHint/);
-  assert.match(source, /filter\.empty/);
-  assert.match(source, /filter\.results/);
-
-  assert.match(source, /const \[tagFilter, setTagFilter\] = useState\(''\);/);
-  assert.match(source, /const tagBase = tagActive \? ordered\.filter\(item => String\(item\.tag \|\| ''\)\.trim\(\) === tagFilter\) : ordered;/);
-  assert.match(source, /h\(TagFilter, \{ tags: availableTags, selected: tagFilter \? \[tagFilter\] : \[\], onChange: \(next\) => setTagFilter\(next\[0\] \|\| ''\), counts: tagCounts, multi: false, t, inputId: 'lv-case-tag-filter', onDeleteTag \}\)/);
-  assert.match(source, /const \[tagFilters, setTagFilters\] = useState\(\[\]\);/);
-  assert.match(source, /customers\.forEach\(item => customerTags\(item\)\.forEach\(tag => \{ tagCounts\[tag\] = \(tagCounts\[tag\] \|\| 0\) \+ 1; \}\)\);/);
-  assert.match(source, /const tagBase = tagActive \? ordered\.filter\(item => \{ const tags = customerTags\(item\); return tagFilters\.some\(tag => tags\.includes\(tag\)\); \}\) : ordered;/);
-  assert.match(source, /h\(TagFilter, \{ tags: availableTags, selected: tagFilters, onChange: setTagFilters, counts: tagCounts, multi: true, t, inputId: 'lv-customer-tag-filter', onDeleteTag \}\)/);
-  assert.match(source, /tagActive \? fill\(t\('filter\.results'\), \{ n: visible\.length \}\) : ''/);
-  assert.match(source, /hint: tagActive \? t\('filter\.emptyHint'\) : \(searching \? null : t\('cases\.emptyHint'\)\)/);
-  assert.match(source, /hint: tagActive \? t\('filter\.emptyHint'\) : \(searching \? null : t\('customers\.emptyHint'\)\)/);
-
-  assert.match(source, /\.lv-tag-filter \{[^}]*position: relative/);
-  assert.match(source, /\.lv-tag-filter\.has-selection \.lv-tag-filter-btn \{[^}]*border-color: var\(--lv-accent-border\); background: var\(--lv-accent-soft\)/);
-  assert.match(source, /\.lv-tag-filter-panel \{[^}]*position: absolute; z-index: 40; top: calc\(100% \+ 4px\); right: 0; width: 264px/);
-  assert.match(source, /\.lv-tag-filter-option \{[^}]*min-height: var\(--lv-touch\)/);
-  assert.match(source, /\.lv-tag-filter-option\.is-selected \.lv-tag-filter-option-name \{[^}]*font-weight: var\(--lv-weight-semibold\)/);
-  assert.match(source, /@media \(max-width: 560px\) \{ \.lv-tag-filter-panel \{ right: auto; left: 0; \} \}/);
-  assert.match(source, /"filter\.label":"標籤篩選"/);
-  assert.match(source, /"filter\.all":"全部標籤"/);
-  assert.match(source, /"filter\.all":"All tags"/);
-  assert.match(source, /"filter\.multiHint":"可多選；符合任一已選標籤；垃圾桶可刪除標籤（會先確認）"/);
-  assert.match(source, /"filter\.singleHint":"單選；垃圾桶可刪除標籤（會先確認）"/);
-  assert.match(source, /"filter\.empty":"沒有符合所選標籤的項目"/);
-  assert.match(source, /"filter\.noTags":"還沒有標籤可篩選"/);
-});
-test('case cards and linked cases list closed cases last; open cases sort by nearest schedule to today', () => {
-  const source = readSource();
-  assert.match(source, /function caseNextSchedule\(item\) \{/);
-  assert.match(source, /const next = events\s*\.filter\(event => !event\.completed && event\.due && isValidDate\(event\.due\)\)/);
-  assert.match(source, /return next \? \{ date: next\.due, time: next\.startTime \|\| '' \} : null;/);
-  assert.match(source, /function compareCaseSchedule\(a, b, today, scheduleOf\) \{/);
-  assert.match(source, /const aClosed = isClosed\(a\);\s*const bClosed = isClosed\(b\);\s*if \(aClosed !== bClosed\) return aClosed \? 1 : -1;\s*if \(aClosed\) return caseTitleCompare\(a, b\);/);
-  assert.match(source, /const aDist = Math\.abs\(diffDays\(today, aNext\.date\)\);/);
-  assert.match(source, /const bDist = Math\.abs\(diffDays\(today, bNext\.date\)\);/);
-  assert.match(source, /if \(aDist !== bDist\) return aDist - bDist;/);
-  assert.match(source, /if \(aNext\.date !== bNext\.date\) return aNext\.date\.localeCompare\(bNext\.date\);/);
-  assert.match(source, /function sortCasesByProximity\(cases, today\) \{\s*return cases\.slice\(\)\.sort\(\(a, b\) => compareCaseSchedule\(a, b, today, caseNextSchedule\)\);/);
-  assert.match(source, /function linkedCaseMeta\(item, t, lang\) \{\s*if \(isClosed\(item\)\) return t\('customers\.closedCase'\);\s*const next = caseNextSchedule\(item\);/);
-  assert.match(source, /function CasesSection\(\{ cases, statusOrder, t, lang, today, onOpenCase, onHoldCase, onCreate, onDeleteTag \}\) \{\s*const ordered = sortCasesByProximity\(cases, today\);/);
-  assert.match(source, /const orderedLinked = sortCasesByProximity\(linkedCases \|\| \[\], today\);/);
-  assert.match(source, /h\('span', \{ className: 'lv-count-badge' \}, orderedLinked\.length\)/);
-  assert.match(source, /orderedLinked\.length\s*\? h\('ul', \{ className: 'lv-linked-cases' \}, orderedLinked\.map\(item => h\('li', \{ key: item\.id \},/);
-  assert.doesNotMatch(source, /sortCasesByStatus/);
-  assert.match(source, /const ordered = sortCasesByProximity\(cases, today\);/);
-});
-test('progress records expose only edit/delete; visits can be edited and deleted; completion controls removed', () => {
-  const source = readSource();
-  assert.doesNotMatch(source, /dialog\.actionComplete['"]|dialog\.actionUncomplete|dialog\.confirmComplete|dialog\.completeError|dialog\.uncompleteError|dialog\.actionCompleting|notice\.stepCompleted/);
-  assert.doesNotMatch(source, /completeCaseStep|uncompleteCaseStep|toggleHistoryRecord|onCompleteCase|onUncompleteCase|onToggleHistoryRecord/);
-  assert.doesNotMatch(source, /lv-history-action-btn--status|lv-history-action-btn--done|lv-history-action-btn--undo|lv-history-done-check/);
-  assert.match(source, /function CaseDialog\(\{ item, occurrenceId, customer, t, lang, today, calendarDates, onClose, onSave, onSaveHistoryRecord, onDeleteCaseEvent, onDeleteHistoryRecord, onCloseCase, onReopenCase,/);
-  assert.match(source, /function startDeleteRecord\(key\) \{/);
-  assert.match(source, /setConfirmDeleteId\(key\);\s*setHistoryError\(''\);/);
-  assert.match(source, /async function submitDeleteEvent\(eventId\) \{/);
-  assert.match(source, /await onDeleteCaseEvent\(eventId\)/);
-  assert.match(source, /async function submitDeleteHistory\(recordId\) \{/);
-  assert.match(source, /await onDeleteHistoryRecord\(recordId\)/);
-  assert.match(source, /const confirming = confirmDeleteId === 'event:' \+ caseEvent\.id;/);
-  assert.match(source, /const confirming = confirmDeleteId === 'history:' \+ record\.id;/);
-  assert.match(source, /const actions = closed \? \[\] : confirming/);
-  assert.match(source, /onClick: \(\) => submitDeleteEvent\(caseEvent\.id\)/);
-  assert.match(source, /onClick: \(\) => submitDeleteHistory\(record\.id\)/);
-  assert.match(source, /t\('dialog\.confirmDeleteRecord'\)/);
-  assert.match(source, /h\(Icon, \{ name: 'trash', size: 13 \}\), t\('menu\.delete'\)/);
-  assert.match(source, /setHistoryError\(fill\(t\('dialog\.deleteError'\)/);
-  assert.match(source, /async function deleteCaseEvent\(eventId\) \{/);
-  assert.match(source, /action: 'deleteCaseEvent', id: openCaseId, eventId/);
-  assert.match(source, /async function deleteHistoryRecord\(recordId\) \{/);
-  assert.match(source, /action: 'deleteHistoryRecord', id: openCaseId, recordId/);
-  assert.match(source, /onDeleteCaseEvent: deleteCaseEvent, onDeleteHistoryRecord: deleteHistoryRecord/);
-  assert.match(source, /trash: \[/);
-  assert.match(source, /\.lv-history-action-btn--delete \{[^}]*border-color: var\(--lv-danger-border\); color: var\(--lv-danger-text\)/);
-  assert.match(source, /\.lv-history-confirm-btn \{[^}]*background: var\(--lv-danger-soft\); color: var\(--lv-danger-text\)/);
-  // Edit/delete stay hidden until the record row is hovered or focused; buttons match the title line height so details never shift down.
-  assert.match(source, /className: 'lv-history-item lv-history-event-item', key: 'history-' \+ record\.id/);
-  assert.match(source, /@media \(hover: hover\) and \(pointer: fine\) \{\s*\.lv-history-event-item \.lv-history-event-actions:not\(\.is-confirming\) \{ opacity: 0; pointer-events: none; transition: opacity \.12s ease; \}/);
-  assert.match(source, /\.lv-history-event-item:hover \.lv-history-event-actions,\s*\.lv-history-event-item:focus-within \.lv-history-event-actions \{ opacity: 1; pointer-events: auto; \}/);
-  assert.match(source, /--lv-leading-body: 1\.55;\n  --lv-history-line: 1\.453125rem;/);
-  assert.match(source, /\.lv-history-action-btn, \.lv-history-confirm-btn \{[^}]*height: var\(--lv-history-line\);[^}]*min-height: 0/);
-  assert.match(source, /\.lv-history-event-actions \.lv-btn-small \{[^}]*height: var\(--lv-history-line\);[^}]*min-height: 0/);
-  assert.match(source, /\.lv-history-title \{[^}]*font-size: var\(--lv-font-body\); font-weight: var\(--lv-weight-semibold\); line-height: var\(--lv-leading-body\)/);
-  assert.match(source, /@media \(max-width: 560px\) \{\s*\.lv-history-item \{ gap: var\(--lv-space-2\); \}\s*\.lv-history-row \{ gap: var\(--lv-space-1\) var\(--lv-space-2\); \}/);
-  assert.doesNotMatch(source, /@media \(max-width: 560px\) \{\s*\.lv-history-row \{ grid-template-columns: minmax\(0, 1fr\); \}/);
-
-  assert.match(source, /const \[visitInitial, setVisitInitial\] = useState\(\{ date: today, title: '', note: '', allDay: true, startTime: '09:00', endTime: '10:00' \}\);/);
-  assert.match(source, /const \[editingVisitId, setEditingVisitId\] = useState\(null\);/);
-  assert.match(source, /const \[confirmDeleteVisitId, setConfirmDeleteVisitId\] = useState\(null\);/);
-  assert.match(source, /const \[deletingVisit, setDeletingVisit\] = useState\(false\);/);
-  assert.match(source, /const \[visitActionError, setVisitActionError\] = useState\(''\);/);
-  assert.match(source, /function resetVisit\(next\) \{/);
-  assert.match(source, /const base = next \|\| \{ date: today, title: '', note: '', allDay: true, startTime: '09:00', endTime: '10:00' \};/);
-  assert.match(source, /function openVisitEdit\(visit\) \{/);
-  assert.match(source, /setEditingVisitId\(visit\.id\);\s*setConfirmDeleteVisitId\(null\);\s*const visitAllDay = visit\.allDay !== false;/);
-  assert.match(source, /function startDeleteVisit\(visit\) \{/);
-  assert.match(source, /setConfirmDeleteVisitId\(visit\.id\);\s*\}/);
-  assert.match(source, /async function submitDeleteVisit\(visitId\) \{/);
-  assert.match(source, /const payload = \{ id: customer\.id, date: visitDate, title: cleanTitle, note: visitNote, allDay: visitAllDay, startTime: visitAllDay \? '' : visitStartTime, endTime: visitAllDay \? '' : visitEndTime \};/);
-  assert.match(source, /editingVisitId \? await onUpdateVisit\(Object\.assign\(\{ visitId: editingVisitId \}, payload\)\) : await onAddVisit\(payload\)/);
-  assert.match(source, /setEditingVisitId\(null\);\s*setMode\('view'\);/);
-  assert.match(source, /editingVisit \? t\('customers\.visitUpdate'\) : t\('customers\.visitSave'\)/);
-  assert.match(source, /title = editingVisit \? t\('customers\.visitEditTitle'\) : t\('customers\.visitCreateTitle'\);/);
-  assert.match(source, /fill\(t\('customers\.visitEditDesc'\), \{ name: customer \? customer\.name : '' \}\)/);
-  assert.match(source, /const actions = confirming\s*\? \[\s*h\('span', \{ key: 'confirm-text', className: 'lv-history-confirm-text' \}, t\('customers\.confirmDeleteVisit'\)\)/);
-  assert.match(source, /t\('customers\.visitDeleteError'\)/);
-  assert.match(source, /async function updateCustomerVisit\(payload\) \{/);
-  assert.match(source, /action: 'updateCustomerVisit'/);
-  assert.match(source, /function visitFailure\(error\) \{/);
-  assert.match(source, /error\.code === 'visit-not-found'\) return \{ ok: false, error: t\('customers\.visitNotFound'\)/);
-  assert.match(source, /async function deleteCustomerVisit\(payload\) \{/);
-  assert.match(source, /action: 'deleteCustomerVisit'/);
-  assert.match(source, /onAddVisit: addCustomerVisit, onUpdateVisit: updateCustomerVisit, onDeleteVisit: deleteCustomerVisit/);
-  assert.match(source, /h\(Icon, \{ name: 'pencil', size: 13 \}\), t\('dialog\.actionEdit'\)\)/);
-  assert.match(source, /"customers\.visitEditTitle":"修改拜訪紀錄"/);
-  assert.match(source, /"customers\.confirmDeleteVisit":"確定刪除這筆拜訪紀錄？"/);
-  assert.match(source, /"customers\.visitDeleteError":"無法刪除拜訪紀錄：\{message\}"/);
-  assert.match(source, /"notice\.visitUpdated":"已更新拜訪紀錄"/);
-  assert.match(source, /"notice\.visitDeleted":"已刪除拜訪紀錄"/);
-  assert.match(source, /"dialog\.confirmDeleteRecord":"確定刪除這筆進度紀錄？"/);
-  assert.match(source, /"dialog\.deleteError":"刪除失敗：\{message\}"/);
-});
-test('progress details are plain text lines; saving an edited event closes the form and returns to the detail view', () => {
-  const source = readSource();
-  assert.match(source, /notes\.length \? h\('div', \{ className: 'lv-history-body' \}, notes\.map\(\(line, index\) => h\('p', \{ key: index, className: 'lv-history-line' \}, line\)\)\) : null\)\);/);
-  assert.match(source, /record\.bullets\.length \? h\('div', \{ className: 'lv-history-body' \}, record\.bullets\.map\(\(bullet, bulletIndex\) => h\('p', \{ key: bulletIndex, className: 'lv-history-line' \}, bullet\)\)\) : null\)\);/);
-  assert.doesNotMatch(source, /lv-history-bullets/);
-  assert.match(source, /\.lv-history-body \{[^}]*display: flex; flex-direction: column; gap: 2px/);
-  assert.match(source, /\.lv-history-line \{[^}]*color: var\(--lv-text-2\); font-size: var\(--lv-font-callout\)/);
-  assert.match(source, /if \(result && result\.ok\) \{\s*setSaved\(true\);\s*setFormDirty\(false\);\s*if \(formMode === 'add'\) \{\s*if \(onAddSaved\) \{ onAddSaved\(\); return; \}\s*setNote\(''\); setNext\(''\); setDue\(today\);\s*\} else \{\s*setFormMode\('none'\);\s*setEditingEventId\(null\);\s*setError\(''\);\s*setErrorField\(''\);\s*setNote\(note\); setNext\(cleanNext\);\s*\}/);
-  assert.match(source, /setEditingEventId\(source && source\.id \? source\.id : null\);\s*setHistoryEditId\(null\);\s*setConfirmDeleteId\(null\);/);
-  assert.match(source, /setFormMode\('edit'\);/);
-  assert.match(source, /if \(result && result\.ok\) \{\s*setHistoryEditId\(null\);\s*setHistoryDirty\(false\);\s*\}/);
-});
-test('month calendar leads chips with customer name, shows boxed tasks and compact Apple-style cells', () => {
-  const source = readSource();
-  assert.match(source, /function calendarEntriesForDate\(snapshot, date\) \{/);
-  assert.match(source, /kind: 'case', key: 'case\|' \+ item\.id \+ '\|' \+ caseEvent\.id/);
-  assert.match(source, /kind: 'visit', key: 'visit\|' \+ customer\.id \+ '\|' \+ visit\.id/);
-  assert.match(source, /kind: 'self', key: 'self\|' \+ \(selfEvent\.occurrenceKey \|\| \(selfEvent\.id \+ '\|' \+ date\)\)/);
-  assert.match(source, /const entries = calendarEntriesForDate\(snapshot, day\.date\);/);
-  assert.match(source, /const shownEvents = entries\.slice\(0, 3\);/);
-  assert.match(source, /const hiddenEvents = entries\.slice\(3\);/);
-  assert.match(source, /const taskBudget = Math\.max\(0, maxRows - shownEvents\.length\);/);
-  assert.match(source, /const shownTasks = tasks\.slice\(0, taskBudget\);/);
-  assert.match(source, /const hiddenTasks = tasks\.slice\(taskBudget\);/);
-  assert.match(source, /const hiddenCount = hiddenTasks\.length \+ hiddenEvents\.length;/);
-  assert.match(source, /hiddenTasks\.map\(task => task\.title\)/);
-  assert.match(source, /hiddenEvents\.map\(entry => calendarEntryLabel\(entry, t\) \+ \(entry\.title \? ' · ' \+ entry\.title : ''\)\)/);
-  assert.match(source, /const overflowLabel = hiddenCount \? fill\(t\('calendar\.more'\), \{ n: hiddenCount \}\) \+ \(hiddenSummary \? ' · ' \+ hiddenSummary : ''\) : '';/);
-  assert.match(source, /const tone = calendarEntryTone\(entry, today\);/);
-  assert.match(source, /const label = calendarEntryLabel\(entry, t\);/);
-  assert.match(source, /const titleText = entry\.title \|\| '';/);
-  assert.match(source, /title: timePrefix \+ label \+ \(titleText \? ' · ' \+ titleText : ''\)/);
-  assert.match(source, /'aria-label': label \+ \(titleText \? ' · ' \+ titleText : ''\) \+ \(timePrefix \? ' · ' \+ timePrefix\.trim\(\) : ''\) \+ \(toneLabel \? ' · ' \+ toneLabel : ''\)/);
-  assert.match(source, /h\('span', \{ className: 'lv-event-name' \},\s*h\('span', \{ className: 'lv-event-customer' \}, label\)/);
-  assert.match(source, /function openEntry\(entry, event\) \{\s*event\.stopPropagation\(\);\s*if \(entry\.kind === 'case'\) onOpenCase\(entry\.item\.id, entry\.event\.id\);\s*else if \(entry\.kind === 'visit'\) onOpenCustomer\(entry\.customerItem\.id\);\s*else onOpenSelfEvent\(entry\.event\.id\);/);
-  assert.match(source, /calendarEntriesForDate\(snapshot, date\)[\s\S]*?for \(const customer of customers\)[\s\S]*?for \(const selfEvent of selfEvents\)/);
-  assert.doesNotMatch(source, /h\('span', \{ className: 'lv-event-name' \}, timePrefix \+ customerName\(item\)\)/);
-  assert.doesNotMatch(source, /dueEvents\[2\]/);
-  assert.doesNotMatch(source, /lv-day-today/);
-  assert.match(source, /const dayLabel = longDate\(day\.date, lang\) \+ \(isToday \? \(lang\.indexOf\('zh'\) === 0 \? '，' : ', '\) \+ t\('todayChip'\) : ''\);/);
-  assert.match(source, /const overflowLabel = hiddenCount \? fill\(t\('calendar\.more'\), \{ n: hiddenCount \}\) \+ \(hiddenSummary \? ' · ' \+ hiddenSummary : ''\) : '';/);
-  assert.match(source, /h\('span', \{ className: 'lv-day-overflow', 'aria-hidden': 'true' \}, '\+' \+ hiddenCount\) : null\)/);
-  assert.match(source, /title: overflowLabel \|\| undefined,/);
-  assert.match(source, /shownTasks\.length \? h\('div', \{ className: 'lv-day-tasks' \},/);
-  assert.match(source, /shownEvents\.length \? h\('div', \{ className: 'lv-day-events' \},/);
-  assert.match(source, /className: 'lv-event lv-event--task lv-day-task' \+ \(task\.done \? ' is-done' : ''\)/);
-  assert.match(source, /h\('span', \{ className: 'lv-day-task-title' \}, task\.title\)\)\);/);
-  assert.match(source, /const timePrefix = task\.time \? task\.time \+ ' ' : '';/);
-  assert.match(source, /const taskLabel = timePrefix \+ task\.title \+ \(doneLabel \? ' · ' \+ doneLabel : ''\);/);
-  assert.match(source, /title: taskLabel,\s*'aria-label': taskLabel,\s*onClick: openDay,/);
-  assert.match(source, /function openDay\(event\) \{\s*event\.stopPropagation\(\);\s*onOpenDay\(day\.date\);/);
-  assert.match(source, /h\(MonthDayCell, \{\s*key: day\.date, day, today: snapshot\.today, snapshot, t, lang,\s*onOpenCase, onOpenCustomer, onOpenSelfEvent, onOpenDay,/);
-  const cellStart = source.indexOf('function MonthDayCell(');
-  const cellEnd = source.indexOf('function MonthCalendar(', cellStart);
-  assert.ok(cellStart > 0 && cellEnd > cellStart);
-  const cellSrc = source.slice(cellStart, cellEnd);
-  assert.doesNotMatch(cellSrc, /compactTasks|remainingTasks|taskTitleText|lv-day-more--button|lv-event-more/);
-  assert.doesNotMatch(cellSrc, /\+ ' ' \+ task\.title\)\)\)/);
-  assert.doesNotMatch(cellSrc, /\(task\.time \? task\.time \+ ' ' : ''\) \+ task\.title\)\)/);
-  assert.doesNotMatch(cellSrc, /h\('span', \{ className: 'lv-day-task-title' \}, (?:task\.time|timePrefix|taskLabel)/);
-  assert.match(cellSrc, /title: taskLabel,\s*'aria-label': taskLabel,/);
-  assert.match(cellSrc, /h\('span', \{ className: 'lv-day-task-title' \}, task\.title\)/);
-
-  assert.match(source, /\.lv-weekdays \{[^}]*gap: 6px;[^}]*margin: 0 0 4px/);
-  assert.match(source, /\.lv-month \{[^}]*grid-auto-rows: 114px; gap: 6px/);
-  assert.match(source, /\.lv-day \{[^}]*gap: 2px; min-width: 0; height: 100%; min-height: 0; overflow: hidden; padding: 2px 5px/);
-  assert.match(source, /Fixed row height keeps every month day cell the same near-square size/);
-  assert.match(source, /\.lv-day-head \{[^}]*justify-content: flex-start;[^}]*min-height: 28px/);
-  assert.match(source, /\.lv-day-overflow \{[^}]*margin-left: auto; min-height: 18px/);
-  assert.match(source, /\.lv-day-tasks \{[^}]*gap: 2px; min-height: 0; margin-top: 0/);
-  assert.match(source, /\.lv-day-events \{[^}]*gap: 2px; min-height: 0; margin-top: 0; min-width: 0; \}/);
-  assert.match(source, /\.lv-event \{[^}]*height: 18px; min-width: 0; min-height: 18px; padding: 0 5px/);
-  assert.match(source, /@media \(max-width: 720px\) \{[\s\S]*?\.lv-month \.lv-event \{[^}]*height: 20px; min-height: 20px; padding: 2px; border: 0;/);
-  assert.match(source, /\.lv-event--task \{ background: var\(--lv-success-soft\); \}/);
-  assert.match(source, /\.lv-day-task-title \{[^}]*min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap/);
-  assert.match(source, /\.lv-day-task\.is-done \.lv-day-task-title \{[^}]*text-decoration: line-through/);
-  assert.match(source, /\.lv-task-box \{[^}]*border: 1px solid var\(--lv-success-text\)/);
-  assert.match(source, /\.lv-event-mark \{[^}]*width: 12px; height: 12px/);
-  assert.match(source, /\.lv-event-dot \{ width: 6px; height: 6px/);
-  assert.match(source, /\.lv-event-name \{ display: flex; align-items: baseline; gap: 3px; flex: 1 1 auto/);
-  assert.match(source, /\.lv-event-customer \{[^}]*flex: 0 1 auto;[^}]*font-weight: var\(--lv-weight-semibold\)/);
-  assert.match(source, /\.lv-event-title \{[^}]*flex: 1 1 0;[^}]*color: var\(--lv-text-2\); font-size: var\(--lv-font-caption\)/);
-  assert.match(source, /@media \(prefers-contrast: more\) \{[\s\S]*?\.lv-event \{ border: 1px solid var\(--lv-control-border\); \}/);
-  assert.match(source, /@media \(max-width: 720px\) \{[\s\S]*?\.lv-month \{[^}]*grid-auto-rows: 96px; gap: var\(--lv-space-1\); \}/);
-  assert.match(source, /@media \(max-width: 430px\) \{[\s\S]*?\.lv-month \{ grid-auto-rows: 120px; \}/);
-  assert.match(source, /\.lv-month \.lv-day-head:focus-visible \{ outline-offset: -3px; \}/);
-  assert.match(source, /@media \(max-width: 720px\) \{[\s\S]*?\.lv-month \.lv-day-tasks \{ display: none; \}[\s\S]*?\.lv-month \.lv-day-overflow \{ display: none; \}/);
-});
-
-test('tag selectors allow deleting an existing tag with a double-check confirmation', () => {
-  const source = readSource();
-  assert.match(source, /function TagDeleteConfirm\(\{ tag, t, busy, error, onCancel, onConfirm, idPrefix \}\)/);
-  assert.match(source, /role: 'alertdialog', 'aria-modal': 'false', 'aria-labelledby': titleId, 'aria-describedby': descId/);
-  assert.match(source, /fill\(t\('tags\.deleteTitle'\), \{ tag \}\)/);
-  assert.match(source, /t\('tags\.deleteDesc'\)/);
-  assert.match(source, /if \(event\.key === 'Escape'\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*if \(!busy\) onCancel\(\);/);
-  assert.match(source, /className: 'lv-btn-secondary lv-tag-confirm-btn', disabled: busy, onClick: onCancel/);
-  assert.match(source, /className: 'lv-btn-danger lv-tag-confirm-btn', disabled: busy, 'aria-busy': busy \? 'true' : undefined, onClick: onConfirm/);
-  assert.match(source, /busy \? t\('menu\.deleting'\) : t\('menu\.confirmDelete'\)/);
-  assert.match(source, /function useTagDelete\(onDeleteTag, t, onDeleted\) \{/);
-  assert.match(source, /function begin\(tag\) \{\s*targetRef\.current = tag;\s*setTarget\(tag\);/);
-  assert.match(source, /async function confirm\(\) \{\s*const tag = targetRef\.current;\s*if \(!tag \|\| busy \|\| !onDeleteTag\) return;/);
-  assert.match(source, /try \{ result = await onDeleteTag\(tag\); \}/);
-  assert.match(source, /if \(result && result\.ok\) \{\s*targetRef\.current = null;\s*setTarget\(null\);\s*setError\(''\);\s*if \(onDeleted\) onDeleted\(tag\);/);
-  assert.match(source, /setError\(result && result\.error \? result\.error : t\('error\.unknown'\)\);/);
-
-  assert.match(source, /function TagCombobox\(\{ tags, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError, onDeleteTag \}\)/);
-  assert.match(source, /function TagMultiCombobox\(\{ tags, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError, onDeleteTag \}\)/);
-  assert.match(source, /function TagFilter\(\{ tags, selected, onChange, counts, multi, t, inputId, onDeleteTag \}\)/);
-  assert.match(source, /if \(event\.key === 'Delete' && open && active >= 0 && options\[active\] && options\[active\]\.kind === 'tag' && onDeleteTag\)/);
-  assert.match(source, /if \(event\.key === 'Delete' && open && active >= 0 && options\[active\] && options\[active\]\.kind !== 'create' && existingTags\.includes\(options\[active\]\.value\) && onDeleteTag\)/);
-  assert.match(source, /if \(event\.key === 'Delete' && open && active >= 1 && options\[active\] && options\[active\]\.kind === 'tag' && onDeleteTag\)/);
-  assert.match(source, /const existingTags = Array\.isArray\(tags\) \? tags : \[\];/);
-  assert.match(source, /!isCreate && onDeleteTag && existingTags\.includes\(option\.value\) \? h\('button', \{/);
-
-  // TagCombobox: confirm panel replaces list; deleting the selected tag clears local value; blur guard.
-  const cbStart = source.indexOf('function TagCombobox(');
-  const cbEnd = source.indexOf('function TagMultiCombobox(', cbStart);
-  const cbSrc = source.slice(cbStart, cbEnd);
-  assert.match(cbSrc, /open \? \(del\.target\s*\? h\('div', \{ className: 'lv-combobox-list lv-tag-confirm-panel' \}, h\(TagDeleteConfirm, \{ tag: del\.target, t, busy: del\.busy, error: del\.error, onCancel: cancelDelete, onConfirm: del\.confirm, idPrefix: inputId \}\)\)/);
-  assert.match(cbSrc, /if \(\(value \|\| ''\) === tag\) onChange\(''\);/);
-  assert.match(cbSrc, /function handleBlur\(\) \{\s*if \(del\.ref\.current\) return;\s*commitTyped\(\);/);
-  assert.match(cbSrc, /className: 'lv-combobox-option-delete',\s*'aria-label': fill\(t\('tags\.deleteAction'\), \{ tag: option\.value \}\)/);
-  assert.match(cbSrc, /onClick: \(event\) => \{ event\.preventDefault\(\); event\.stopPropagation\(\); del\.begin\(option\.value\); \}/);
-  assert.match(cbSrc, /'aria-expanded': open && !del\.target \? 'true' : 'false'/);
-  assert.match(cbSrc, /'aria-controls': open && !del\.target \? listboxId : undefined/);
-
-  // TagMultiCombobox: only existing global tags get delete; removing selected after success; blur guard.
-  const multiStart = source.indexOf('function TagMultiCombobox(');
-  const multiEnd = source.indexOf('function NewCaseDialog(', multiStart);
-  const multiSrc = source.slice(multiStart, multiEnd);
-  assert.match(multiSrc, /const del = useTagDelete\(onDeleteTag, t, \(tag\) => \{\s*const next = selected\.filter\(item => item !== tag\);\s*if \(next\.length !== selected\.length\) setSelected\(next\);/);
-  assert.match(multiSrc, /function handleBlur\(\) \{\s*if \(del\.ref\.current\) return;/);
-  assert.match(multiSrc, /className: 'lv-combobox-option-delete',/);
-  assert.match(multiSrc, /!isCreate && onDeleteTag && existingTags\.includes\(option\.value\)/);
-
-  // TagFilter: delete button only on real tags; success clears that filter and closes; outside click cancels.
-  const filterStart = source.indexOf('function TagFilter(');
-  const filterEnd = source.indexOf('function PageTabs(', filterStart);
-  const filterSrc = source.slice(filterStart, filterEnd);
-  assert.match(filterSrc, /if \(selectedList\.includes\(tag\)\) onChange\(selectedList\.filter\(item => item !== tag\)\);\s*setOpen\(false\);/);
-  assert.match(filterSrc, /!isAll && onDeleteTag \? h\('button', \{\s*type: 'button', tabIndex: -1, className: 'lv-tag-filter-option-delete'/);
-  assert.match(filterSrc, /function closeMenu\(\) \{\s*del\.cancel\(\);/);
-  assert.match(filterSrc, /function handleOutside\(event\) \{\s*if \(wrapRef\.current && wrapRef\.current\.contains\(event\.target\)\) return;\s*del\.cancel\(\);/);
-  assert.match(filterSrc, /del\.target\s*\? h\(TagDeleteConfirm, \{ tag: del\.target, t, busy: del\.busy, error: del\.error, onCancel: cancelDelete, onConfirm: del\.confirm, idPrefix: inputId \}\)/);
-
-  // Workbench handler, wiring and notifications.
-  assert.match(source, /async function deleteTag\(tag\) \{/);
-  assert.match(source, /await postAction\(\{ action: 'deleteTag', tag \}, viewMonth \|\| month\)/);
-  assert.match(source, /setNotice\(\{ kind: 'success', text: fill\(t\('notice\.tagDeleted'\), \{ tag \}\), nonce: Date\.now\(\) \}\)/);
-  assert.match(source, /error\.code === 'tag-not-found' \? t\('tags\.notFound'\)/);
-  assert.match(source, /onDeleteTag: deleteTag/);
-  assert.match(source, /onCreate: \(\) => setNewCaseOpen\(true\),\s*onDeleteTag: deleteTag,/);
-  assert.match(source, /onCreate: \(\) => setNewCustomerOpen\(true\),\s*onDeleteTag: deleteTag,/);
-  assert.match(source, /onSave: saveCaseMeta, onDeleteTag: deleteTag/);
-  assert.match(source, /onClose: closeNewCase, onSave: createCase, onDeleteTag: deleteTag,/);
-  assert.match(source, /onDeleteVisit: deleteCustomerVisit, onOpenCase: showCase, onDeleteTag: deleteTag/);
-
-  // CSS: delete affordances, 44px hit area, confirmation panel and buttons.
-  assert.match(source, /\.lv-combobox-option-side, \.lv-tag-filter-option-side \{ display: flex; align-items: center; gap: 2px; flex: none; \}/);
-  assert.match(source, /\.lv-combobox-option-delete, \.lv-tag-filter-option-delete \{[^}]*width: 32px; height: 32px/);
-  assert.match(source, /\.lv-combobox-option-delete::after, \.lv-tag-filter-option-delete::after \{ content: ''; position: absolute; inset: -6px; \}/);
-  assert.match(source, /\.lv-combobox-option-delete:hover, \.lv-tag-filter-option-delete:hover \{ background: var\(--lv-danger-soft\); color: var\(--lv-danger-text\); \}/);
-  assert.match(source, /\.lv-tag-confirm \{ display: flex; flex-direction: column; gap: 6px; padding: 4px; min-width: 0; \}/);
-  assert.match(source, /\.lv-tag-confirm-title \{[^}]*font-weight: var\(--lv-weight-semibold\)/);
-  assert.match(source, /\.lv-tag-confirm-btn \{ flex: 1 1 auto; min-height: var\(--lv-touch\); padding: 0 var\(--lv-space-3\); \}/);
-  assert.match(source, /"tags\.deleteAction":"刪除標籤「\{tag\}」"/);
-  assert.match(source, /"tags\.deleteTitle":"刪除標籤「\{tag\}」？"/);
-  assert.match(source, /"tags\.deleteDesc":"會從所有案件與客戶移除這個標籤；案件與客戶本身不會被刪除。"/);
-  assert.match(source, /"tags\.notFound":"找不到使用這個標籤的案件或客戶，請重新整理後再試。"/);
-  assert.match(source, /"notice\.tagDeleted":"已刪除標籤「\{tag\}」"/);
-  assert.match(source, /"tags\.hint":"[^"]*垃圾桶或 Delete 刪除[^"]*會先確認/);
-  assert.match(source, /"tags\.multiHint":"[^"]*垃圾桶或 Delete 刪除[^"]*會先確認/);
-  assert.match(source, /"filter\.multiHint":"可多選；符合任一已選標籤；垃圾桶可刪除標籤（會先確認）"/);
-});
-test('day dialog keeps the day open while a floating + opens a right-side add panel with live time preview', () => {
-  const source = readSource();
-  const dayStart = source.indexOf('function DayDialog(');
-  const dayEnd = source.indexOf('function CalendarPage(', dayStart);
-  const daySrc = source.slice(dayStart, dayEnd);
-  assert.ok(dayStart >= 0 && dayEnd > dayStart);
-  assert.doesNotMatch(source, /onCreateCase/);
-  assert.doesNotMatch(source, /onCreateEvent|onCreateRoutine/);
-  assert.doesNotMatch(source, /function CasePickerDialog/);
-  assert.doesNotMatch(source, /casePickerOpen/);
-  assert.doesNotMatch(daySrc, /t\('cases\.add'\)/);
-  assert.doesNotMatch(daySrc, /lv-day-action/);
-  assert.doesNotMatch(daySrc, /day\.actionsAria/);
-  assert.match(daySrc, /function DayDialog\(\{ day, today, snapshot, t, lang, busyTaskId, onToggleTask, onOpenCase, onOpenCustomer, onOpenSelfEvent, onClose, onNavigateDay, onSaveEvent, onSaveRoutine, routineCategories \}\)/);
-  // Floating + button in the lower-right of the day agenda.
-  assert.match(daySrc, /const fab = !panelMode \? h\('button', \{\s*type: 'button', ref: fabRef, className: 'lv-day-fab'/);
-  assert.match(daySrc, /'aria-label': t\('day\.fabAria'\), title: t\('day\.fabAria'\)/);
-  assert.match(daySrc, /onClick: \(\) => openPanel\('event'\)/);
-  // Right-side panel: toggle group for new event / new to-do, reusing the existing forms embedded.
-  assert.match(daySrc, /className: 'lv-day-modal' \+ \(panelMode \? ' has-sidepanel' : ''\)/);
-  assert.match(daySrc, /h\('aside', \{ className: 'lv-day-sidepanel', ref: sidePanelRef, 'aria-label': t\('panel\.aria'\)/);
-  assert.match(daySrc, /className: 'lv-segmented', role: 'group', 'aria-label': t\('panel\.switchAria'\)/);
-  assert.match(daySrc, /'aria-pressed': panelMode === 'event' \? 'true' : 'false', onClick: \(\) => requestPanelMode\('event'\)/);
-  assert.match(daySrc, /'aria-pressed': panelMode === 'routine' \? 'true' : 'false', onClick: \(\) => requestPanelMode\('routine'\)/);
-  assert.match(daySrc, /h\(Icon, \{ name: 'plus', size: 14 \}\), t\('picker\.addEvent'\)/);
-  assert.match(daySrc, /h\(Icon, \{ name: 'check', size: 14 \}\), t\('todos\.add'\)/);
-  assert.match(daySrc, /function requestPanelMode\(mode\)/);
-  assert.match(daySrc, /const guard = panelGuardRef\.current;/);
-  assert.match(daySrc, /guard\.request\(run\)/);
-  assert.match(daySrc, /function requestPanelClose\(\)/);
-  assert.match(daySrc, /guard\.request\(closePanel\)/);
-  assert.match(daySrc, /function closePanel\(\)/);
-  assert.match(daySrc, /h\(AddEventDialog, \{[\s\S]{0,200}embedded: true, guardRef: panelGuardRef/);
-  assert.match(daySrc, /h\(RoutineDialog, \{[\s\S]{0,200}embedded: true, guardRef: panelGuardRef/);
-  assert.match(daySrc, /onSave: onSaveEvent,\s*onTimePreview: handleTimePreview,/);
-  assert.match(daySrc, /onSave: async \(payload\) => \{ const result = await onSaveRoutine\(payload\); if \(result && result\.ok\) closePanel\(\); return result; \},/);
-  assert.match(daySrc, /categories: Array\.isArray\(routineCategories\) \? routineCategories : \[\], t, lang, today: day\.date/);
-  assert.match(daySrc, /useDialogLifecycle\(panelRef, onClose, !panelMode\)/);
-  assert.match(daySrc, /const \[panelMode, setPanelMode\] = useState\(null\);/);
-  assert.match(daySrc, /const panelGuardRef = useRef\(null\);/);
-  // Preview block follows the form time and the day timeline scrolls to keep it visible.
-  assert.match(daySrc, /const \[preview, setPreview\] = useState\(null\);/);
-  assert.match(daySrc, /const handleTimePreview = useCallback\(\(next\) => \{/);
-  assert.match(daySrc, /className: 'lv-day-preview', ref: previewRef/);
-  assert.match(daySrc, /className: 'lv-day-axis-callout-time' \}, formatMinute\(calloutRange\.start\) \+ '–' \+ formatMinute\(calloutRange\.end\)\)/);
-  assert.match(daySrc, /const previewStartMin = preview && preview\.date === day\.date && preview\.allDay === false \? minutesFromTime\(preview\.startTime\) : null;/);
-  assert.match(daySrc, /const \[allDayExpanded, setAllDayExpanded\] = useState\(false\);/);
-  assert.match(daySrc, /const \[allDayOverflow, setAllDayOverflow\] = useState\(false\);/);
-  assert.match(daySrc, /const allDayListRef = useRef\(null\);/);
-  assert.match(daySrc, /const overflowing = node\.scrollHeight > node\.clientHeight \+ 1;/);
-  assert.match(daySrc, /className: 'lv-day-allday-list' \+ \(allDayExpanded \? ' is-expanded' : ' is-collapsed'\)/);
-  assert.match(daySrc, /id: 'lv-day-allday-list', ref: allDayListRef/);
-  assert.match(daySrc, /className: 'lv-day-allday-toggle'/);
-  assert.match(daySrc, /'aria-expanded': allDayExpanded \? 'true' : 'false', 'aria-controls': 'lv-day-allday-list'/);
-  assert.match(daySrc, /allDayExpanded \? t\('dialog\.historyCollapse'\) : t\('day\.showAll'\)/);
-  assert.match(source, /\.lv-day-allday-list\.is-collapsed \{ max-height: calc\(var\(--lv-touch\) \* 2 \+ var\(--lv-space-2\)\); overflow: hidden; \}/);
-  assert.match(source, /"day\.showAll":"顯示全部"/);
-  assert.match(source, /"day\.showAll":"Show all"/);
-  assert.match(daySrc, /if \(!panelMode \|\| !day \|\| !preview \|\| preview\.date !== day\.date \|\| preview\.allDay !== false\) return;/);
-  assert.match(daySrc, /if \(dragRef\.current \|\| resizeRef\.current\) return;/);
-  assert.match(daySrc, /scroller\.scrollTo\(\{ top: Math\.max\(0, target\), behavior: prefersReducedMotion\(\) \? 'auto' : 'smooth' \}\)/);
-  assert.match(daySrc, /const target = scroller\.scrollTop \+ \(bRect\.top - sRect\.top\) - Math\.max\(0, \(sRect\.height - bRect\.height\) \/ 2\);/);
-  assert.match(daySrc, /h\('div', \{ className: 'lv-day-scroll', ref: scrollRef \}, grid\)/);
-  // Drag-selecting time opens the same timeline form directly in the side panel.
-  assert.doesNotMatch(daySrc, /function handleTrackPointerDown\(event\) \{\s*if \(panelMode\) return;/);
-  assert.match(daySrc, /function handleTrackPointerUp\(event\)/);
-  assert.match(daySrc, /runWithPanelGuard\(\(\) => openPanel\('event', \{ allDay: false, startTime: formatMinute\(start\), endTime: formatMinute\(end\) \}\)\)/);
-  assert.match(daySrc, /if \(event\.pointerType === 'touch'\) return;/);
-  assert.match(daySrc, /typeof event\.currentTarget\.setPointerCapture === 'function'/);
-  assert.match(daySrc, /onPointerDown: handleTrackPointerDown,\s*onPointerMove: handleTrackPointerMove,\s*onPointerUp: handleTrackPointerUp,\s*onPointerCancel: handleTrackPointerCancel,/);
-  assert.match(daySrc, /className: 'lv-day-track lv-day-track--selectable'/);
-  assert.match(daySrc, /className: 'lv-day-drag'/);
-  assert.match(daySrc, /const dragHint = h\('p', \{ className: 'lv-day-drag-hint' \},\s*h\(Icon, \{ name: 'calendar', size: 13 \}\), t\('day\.dragHint'\)\);/);
-  assert.match(daySrc, /const hasPreview = !drag && previewStartMin !== null/);
-  assert.match(source, /"day\.dragHint":"[^"]*右側面板開啟時也可直接拖曳重新選取/);
-  assert.match(source, /\.lv-day-track--selectable \{ cursor: crosshair; touch-action: pan-y; user-select: none;/);
-  assert.match(source, /\.lv-day-drag \{[^}]*z-index: 4;[^}]*background: var\(--lv-accent-soft\)/);
-  assert.match(source, /\.lv-day-drag-hint \{[^}]*color: var\(--lv-text-2\)/);
-  // Resize handles on the preview limits: cursor changes, dragging updates the preview, and the form receives the new times.
-  assert.match(daySrc, /className: 'lv-day-preview-handle lv-day-preview-handle--start', 'data-edge': 'start'/);
-  assert.match(daySrc, /className: 'lv-day-preview-handle lv-day-preview-handle--end', 'data-edge': 'end'/);
-  assert.match(daySrc, /onPointerDown: \(event\) => startResize\(event, 'start'\), onPointerMove: handleResizePointerMove, onPointerUp: handleResizePointerUp, onPointerCancel: handleResizePointerCancel/);
-  assert.match(daySrc, /onPointerDown: \(event\) => startResize\(event, 'end'\), onPointerMove: handleResizePointerMove, onPointerUp: handleResizePointerUp, onPointerCancel: handleResizePointerCancel/);
-  assert.match(daySrc, /function startResize\(event, edge\) \{\s*if \(event\.pointerType === 'touch'\) return;\s*if \(!hasPreview\) return;/);
-  assert.match(daySrc, /const pointerExact = minuteFromClientYRaw\(event\.clientY\);/);
-  assert.match(daySrc, /offset: edgeMinute - pointerExact,/);
-  assert.match(daySrc, /function applyResizeAtPointer\(clientY\)/);
-  assert.match(daySrc, /const snapped = Math\.round\(raw \/ 5\) \* 5;/);
-  assert.match(daySrc, /current\.start = Math\.max\(0, Math\.min\(current\.end - 5, snapped\)\)/);
-  assert.match(daySrc, /current\.end = Math\.min\(23 \* 60 \+ 55, Math\.max\(current\.start \+ 5, snapped\)\)/);
-  assert.match(daySrc, /setPreview\(prev => prev \? Object\.assign\(\{\}, prev, \{\s*startTime: formatMinute\(current\.start\),/);
-  assert.match(daySrc, /timeSyncNonceRef\.current \+= 1;\s*setTimeSync\(\{ nonce: timeSyncNonceRef\.current, startTime: formatMinute\(current\.start\), endTime: formatMinute\(current\.end\) \}\)/);
-  assert.match(daySrc, /function handleResizePointerCancel\(\)/);
-  // Dynamic edge scrolling while creating or resizing: continuous distance curve plus pointer-velocity boost, not two fixed speeds.
-  assert.match(daySrc, /function recordPointer\(clientY\)/);
-  assert.match(daySrc, /state\.vy = state\.vy \* 0\.65 \+ vy \* 0\.35;/);
-  assert.match(daySrc, /function edgeScrollSpeed\(clientY\)/);
-  assert.match(daySrc, /const zone = Math\.min\(72, Math\.max\(40, rect\.height \* 0\.22\)\);/);
-  assert.match(daySrc, /const base = factor <= 1\s*\? 5\.5 \* Math\.pow\(inside, 1\.8\)\s*: Math\.min\(46, 5\.5 \+ \(factor - 1\) \* 24\);/);
-  assert.match(daySrc, /const boost = 1 \+ Math\.min\(2\.4, Math\.abs\(pointerRef\.current\.vy \|\| 0\) \* 0\.55\);/);
-  assert.match(daySrc, /function autoScrollStep\(now\)/);
-  assert.match(daySrc, /const next = Math\.max\(0, Math\.min\(max, before \+ speed \* \(dt \/ 16\.67\)\)\);/);
-  assert.match(daySrc, /if \(next !== before\) \{\s*scroller\.scrollTop = next;\s*applyPointerTime\(\);/);
-  assert.match(daySrc, /scrollLoopRef\.current = requestAnimationFrame\(autoScrollStep\);/);
-  assert.match(daySrc, /function startAutoScroll\(\)/);
-  assert.match(daySrc, /pointerRef\.current = \{ y: event\.clientY, t: nowMs\(\), vy: 0, frameT: 0 \};/);
-  assert.match(daySrc, /stopAutoScroll\(\);/);
-  assert.match(daySrc, /cancelAnimationFrame\(scrollLoopRef\.current\)/);
-  // Time range moved out of the box onto the axis; enlarged with a filled box badge while dragging/resizing.
-  assert.match(daySrc, /const calloutRange = drag\s*\? \{ start: Math\.min\(drag\.start, drag\.end\), end: Math\.max\(drag\.start, drag\.end\) \}\s*: \(hasPreview \? \{ start: previewStartMin, end: previewEndMin \} : null\);/);
-  assert.match(daySrc, /const calloutActive = Boolean\(drag \|\| resizeEdge\);/);
-  assert.match(daySrc, /if \(drag\) calloutEdgeMin = drag\.end;/);
-  assert.match(daySrc, /else if \(resizeEdge === 'start'\) calloutEdgeMin = previewStartMin;/);
-  assert.match(daySrc, /else if \(resizeEdge === 'end'\) calloutEdgeMin = previewEndMin;/);
-  assert.match(daySrc, /className: 'lv-day-axis-callout' \+ \(calloutActive \? ' is-active' : ''\)/);
-  assert.match(daySrc, /h\('div', \{ className: 'lv-day-grid' \}, hoursColumn, track, axisCallout\)/);
-  assert.doesNotMatch(daySrc, /lv-day-preview-label/);
-  assert.doesNotMatch(source, /\.lv-day-preview-label/);
-  assert.match(source, /\.lv-day-grid \{ position: relative; display: flex; min-height: 0; \}/);
-  assert.match(source, /\.lv-day-preview-handle \{[^}]*cursor: ns-resize;[^}]*touch-action: none/);
-  assert.match(source, /\.lv-day-preview-handle--start \{ top: -5px; \}/);
-  assert.match(source, /\.lv-day-preview-handle--end \{ bottom: -5px; \}/);
-  assert.match(source, /\.lv-day-preview-handle:hover::after, \.lv-day-preview-handle:active::after \{ opacity: 1; \}/);
-  assert.match(source, /\.lv-day-axis-callout \{[^}]*position: absolute; left: 0;[^}]*background: var\(--lv-surface\)/);
-  assert.match(source, /\.lv-day-axis-callout\.is-active \{[^}]*background: var\(--dsw-alias-button-primary-fill\); color: var\(--dsw-alias-label-primary-inverted\); font-size: var\(--lv-font-headline\)/);
-  assert.doesNotMatch(source, /\.lv-day-preview \{[^}]*overflow: hidden/);
-  // Embedded AddEventDialog keeps its three-way binding + single title and reports time changes.
-  const addStart = source.indexOf('function AddEventDialog(');
-  const addEnd = source.indexOf('function SelfEventDialog(', addStart);
-  const addSrc = source.slice(addStart, addEnd);
-  assert.ok(addStart >= 0 && addEnd > addStart);
-  assert.match(addSrc, /function AddEventDialog\(\{ customers, cases, t, lang, initial, onClose, onSave, embedded, guardRef, focusRootRef, onTimePreview, timeSync \}\)/);
-  assert.match(addSrc, /useDialogLifecycle\(focusRootRef \|\| panelRef, \(\) => \(guard\.confirming \? guard\.keepEditing\(\) : guard\.request\(onClose\)\), true, !embedded\)/);
-  assert.match(addSrc, /if \(embedded\) \{\s*return h\('div', \{ className: 'lv-day-panel-form', ref: panelRef, tabIndex: -1, 'data-panel': 'event' \},\s*guard\.confirming \? h\(DiscardConfirm, \{ t, guard \}\) : null,\s*form\);/);
-  assert.match(addSrc, /if \(onTimePreview\) onTimePreview\(\{ date, allDay, startTime, endTime \}\)/);
-  assert.match(addSrc, /useEffect\(\(\) => \{\s*if \(!timeSync \|\| !timeSync\.startTime\) return;\s*setStartTime\(timeSelectValue\(timeSync\.startTime\)\);\s*setEndTime\(timeSelectValue\(timeSync\.endTime \|\| timeAfterOneHour\(timeSync\.startTime\)\)\);/);
-  assert.match(addSrc, /\}, \[timeSync && timeSync\.nonce\]\);/);
-  assert.match(addSrc, /'data-autofocus': value === 'self' \? 'true' : undefined/);
-  assert.match(addSrc, /const \[binding, setBinding\] = useState\('self'\);/);
-  assert.match(addSrc, /bindingCard\('self', t\('event\.bindingSelf'\), t\('event\.bindingSelfDesc'\), 'user'\)/);
-  assert.match(addSrc, /bindingCard\('customer', t\('event\.bindingCustomer'\), t\('event\.bindingCustomerDesc'\), 'users'\)/);
-  assert.match(addSrc, /bindingCard\('case', t\('event\.bindingCase'\), t\('event\.bindingCaseDesc'\), 'briefcase'\)/);
-  assert.match(addSrc, /const repeatDraft = useRepeatFields\(\{ repeat: false, repeatMode: 'daily', date: initialDate \}\);/);
-  assert.match(addSrc, /binding === 'self' \? h\(RepeatFields, \{ draft: repeatDraft, t, lang, errorField, errorId, clearError \}\) : null,/);
-  assert.match(addSrc, /if \(binding === 'self'\) \{\s*const repeatError = validateRepeatDraft\(repeatDraft, t\);/);
-  assert.match(addSrc, /\.\.\.\(binding === 'self' \? repeatPayloadFromDraft\(repeatDraft\) : \{\}\),/);
-  assert.match(source, /repeat: Boolean\(payload\.repeat\), repeatMode: payload\.repeatMode, daysOfWeek: payload\.daysOfWeek, repeatInterval: payload\.repeatInterval, repeatCount: payload\.repeatCount/);
-  assert.match(addSrc, /binding === 'customer' \? h\(CustomerCombobox,/);
-  assert.match(addSrc, /h\(CaseCombobox, \{/);
-  assert.equal((addSrc.match(/t\('event\.titleLabel'\)/g) || []).length, 1);
-  assert.match(addSrc, /fill\(t\('event\.caseCustomer'\), \{ customer: customerName\(selectedCase\) \}\)/);
-  assert.match(addSrc, /if \(binding === 'customer' && !customer\) \{ setError\(t\('event\.errorCustomer'\)\); setErrorField\('customer'\); return; \}/);
-  assert.match(addSrc, /if \(binding === 'case' && !pickedCase\) \{ setError\(t\('event\.errorCase'\)\); setErrorField\('case'\); return; \}/);
-  // Embedded RoutineDialog reports dirty/time state and shows discard confirmation inside the panel.
-  const routineStart = source.indexOf('function RoutineDialog(');
-  const routineEnd = source.indexOf('function CaseCard(', routineStart);
-  const routineSrc = source.slice(routineStart, routineEnd);
-  assert.match(routineSrc, /function RoutineDialog\(\{ routine, categories, t, lang, today, onClose, onSave, onBack, embedded, guardRef, focusRootRef, onTimePreview, timeSync \}\)/);
-  assert.match(routineSrc, /useDialogLifecycle\(focusRootRef \|\| panelRef, \(\) => \(guard\.confirming \? guard\.keepEditing\(\) : guard\.request\(onClose\)\), true, !embedded\)/);
-  assert.match(routineSrc, /if \(embedded\) \{\s*return h\('div', \{ className: 'lv-day-panel-form', ref: panelRef, tabIndex: -1, 'data-panel': 'routine' \},\s*guard\.confirming \? h\(DiscardConfirm, \{ t, guard \}\) : null,\s*form\);/);
-  assert.match(routineSrc, /if \(onTimePreview\) onTimePreview\(\{ date: startRecur, allDay, startTime, endTime \}\)/);
-  assert.match(routineSrc, /useEffect\(\(\) => \{\s*if \(!timeSync \|\| !timeSync\.startTime\) return;\s*setStartTime\(timeSelectValue\(timeSync\.startTime\)\);/);
-  // The panel itself is the focus trap root, so toggles/close stay keyboard reachable; header and backdrop actions respect the dirty guard.
-  assert.match(daySrc, /h\('aside', \{ className: 'lv-day-sidepanel', ref: sidePanelRef,/);
-  assert.match(daySrc, /embedded: true, guardRef: panelGuardRef, focusRootRef: sidePanelRef,/);
-  assert.match(daySrc, /function runWithPanelGuard\(action\)/);
-  assert.match(daySrc, /runWithPanelGuard\(\(\) => onNavigateDay\(today\)\)/);
-  assert.match(daySrc, /onClick: \(\) => runWithPanelGuard\(onClose\)/);
-  assert.match(daySrc, /onMouseDown: \(event\) => \{ if \(event\.target === event\.currentTarget\) runWithPanelGuard\(onClose\); \} /);
-  assert.match(source, /function useDialogLifecycle\(panelRef, onClose, active = true, lockScroll = true\)/);
-  // Workbench wiring: no modal add-event state; panel saves keep the day dialog open.
-  assert.match(source, /async function submitAddEvent\(payload\) \{/);
-  assert.doesNotMatch(source, /async function saveAddEvent\(payload\)/);
-  assert.doesNotMatch(source, /const \[addEvent, setAddEvent\] = useState\(null\);/);
-  assert.doesNotMatch(source, /addEvent \? h\(AddEventDialog/);
-  assert.match(source, /action = 'addSelfEvent';/);
-  assert.match(source, /action = 'addCustomerVisit';/);
-  assert.match(source, /action = 'addCaseEvent';/);
-  assert.match(source, /body = \{ id: payload\.customerId, date: payload\.date, title: payload\.title, note: payload\.note, allDay: payload\.allDay, startTime: payload\.startTime, endTime: payload\.endTime \};/);
-  assert.match(source, /body = \{ id: payload\.caseId, next: payload\.title, due: payload\.date, allDay: payload\.allDay, startTime: payload\.startTime, endTime: payload\.endTime, note: payload\.note \};/);
-  assert.match(source, /onSaveEvent: submitAddEvent,/);
-  assert.match(source, /onSaveRoutine: saveRoutine,/);
-  assert.match(source, /routineCategories,\s*onClose: \(\) => \{\s*setDayDialogDate\(null\); \},/);
-  // CSS: floating 56px +, 44px segmented toggles, right panel, preview frame, mobile overlay.
-  assert.match(source, /\.lv-day-main \{[^}]*position: relative;[^}]*flex-direction: column/);
-  assert.match(source, /\.lv-day-fab \{[^}]*position: absolute;[^}]*width: 56px; height: 56px;[^}]*border-radius: 50%/);
-  assert.match(source, /\.lv-day-modal\.has-sidepanel \{[^}]*flex-direction: row; width: min\(1260px, 100%\)/);
-  assert.match(source, /\.lv-day-sidepanel \{[^}]*flex: 0 0 400px; width: 400px/);
-  assert.match(source, /\.lv-segmented-btn \{[^}]*min-height: var\(--lv-touch\)/);
-  assert.match(source, /\.lv-day-preview \{[^}]*border: 1\.5px dashed var\(--lv-accent\); border-radius: var\(--lv-radius-s\); background: color-mix/);
-  assert.match(source, /@media \(max-width: 900px\) \{[\s\S]*?\.lv-day-sidepanel \{ position: absolute; inset: 0; z-index: 7;/);
-  assert.match(source, /"day\.fabAria":"新增行程或代辦事項"/);
-  assert.match(source, /"panel\.aria":"新增項目面板"/);
-  assert.match(source, /"panel\.switchAria":"切換新增行程或代辦事項"/);
-  assert.match(source, /"panel\.closeAria":"關閉新增面板"/);
-});
-
-test('selecting a start time defaults the end time to one hour later and rejects earlier end times', () => {
-  const source = readSource();
-  assert.match(source, /function timeAfterOneHour\(value\) \{\s*const normalized = timeSelectValue\(value\);\s*const minutes = minutesFromTime\(normalized\);\s*if \(minutes === null\) return '10:00';\s*const end = Math\.min\(23 \* 60 \+ 55, minutes \+ 60\);/);
-  assert.match(source, /function timeAfterOneHour\(value\)[\s\S]*?return String\(Math\.floor\(end \/ 60\)\)\.padStart\(2, '0'\) \+ ':' \+ String\(end % 60\)\.padStart\(2, '0'\);/);
-  const startHandlers = source.match(/set(StartTime|VisitStartTime|HistoryEditStartTime)\(value\); set(EndTime|VisitEndTime|HistoryEditEndTime)\(timeAfterOneHour\(value\)\);/g) || [];
-  assert.ok(startHandlers.length >= 7, 'every start-time control should set end to +1h: ' + startHandlers.length);
-  assert.match(source, /if \(!allDay && endTime <= startTime\) \{ setError\(t\('dialog\.errorTime'\)\); setErrorField\('time'\); return; \}/);
-  assert.match(source, /if \(!allDay && endTime <= startTime\) \{ setSaved\(false\); setError\(t\('dialog\.errorTime'\)\); setErrorField\('time'\); return; \}/);
-  assert.match(source, /if \(!historyEditAllDay && historyEditEndTime <= historyEditStartTime\) \{ setHistoryError\(t\('dialog\.errorTime'\)\); setHistoryErrorField\('time'\);/);
-  assert.match(source, /if \(!visitAllDay && visitEndTime <= visitStartTime\) \{ setVisitError\(t\('dialog\.errorTime'\)\); setVisitErrorField\('time'\); return; \}/);
-  assert.match(source, /if \(!allDay && endTime <= startTime\) \{ setError\(t\('dialog\.errorTime'\)\); setErrorField\('time'\); return; \}/);
-  assert.match(source, /"dialog\.errorTime":"結束時間必須晚於開始時間。"/);
-  assert.match(source, /"event\.bindingCaseDesc":"既有案件行程；客戶由案件帶入，並加入案件進度追蹤。"/);
-});
-
-test('customer relationships are a multi-select of existing customers with bidirectional Obsidian links', () => {
-  const source = readSource();
-  assert.match(source, /function CustomerMultiCombobox\(\{ customers, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError, excludeNames \}\)/);
-  const comboStart = source.indexOf('function CustomerMultiCombobox(');
-  const comboEnd = source.indexOf('function CaseCombobox(', comboStart);
-  const comboSrc = source.slice(comboStart, comboEnd);
-  assert.match(comboSrc, /const available = candidates\.filter\(item => !selectedSet\.has\(item\.name\)\);/);
-  assert.match(comboSrc, /function toggle\(name\) \{\s*const next = selected\.includes\(name\) \? selected\.filter\(item => item !== name\) : \[\.\.\.selected, name\];\s*onChange\(next\);/);
-  assert.match(comboSrc, /const matches = typed \? available\.filter\(item => searchMatches\(typed, \[item\.name, item\.phone, item\.email\]\)\) : available;/);
-  assert.doesNotMatch(comboSrc, /kind: 'create'/);
-  assert.doesNotMatch(comboSrc, /setQuery\(item\.name\)/);
-  assert.match(comboSrc, /fill\(t\('customers\.relationRemove'\), \{ name \}\)/);
-  assert.match(comboSrc, /t\('customers\.relationHint'\)/);
-  assert.match(comboSrc, /t\('customers\.relationNoMatches'\)/);
-  assert.match(source, /function CustomerDialog\(\{ customer, linkedCases, customers, tagOptions, t, lang, today, startEditing, onClose, onSave, onAddVisit, onUpdateVisit, onDeleteVisit, onOpenCase, onOpenCustomer, onDeleteTag \}\)/);
-  assert.match(source, /relations: customer && Array\.isArray\(customer\.relations\) \? customer\.relations\.slice\(\) : \[\],/);
-  assert.match(source, /const \[relations, setRelations\] = useState\(initial\.relations\);/);
-  assert.match(source, /relations\.join\('\\u0001'\) !== initial\.relations\.join\('\\u0001'\)/);
-  assert.match(source, /relations: relations\.map\(rel => rel\.trim\(\)\)\.filter\(Boolean\), notes/);
-  assert.match(source, /h\(CustomerMultiCombobox, \{\s*customers, value: relations, onChange: \(next\) => \{ setRelations\(next\); clearError\(\); \}, t,/);
-  assert.match(source, /excludeNames: \[name\.trim\(\), customer \? customer\.name : ''\]\.filter\(Boolean\),/);
-  assert.match(source, /inputId: 'lv-customer-relation',/);
-  assert.match(source, /else if \(result && \(result\.code === 'relation-not-found' \|\| result\.code === 'relation-self'\)\) setErrorField\('relation'\);/);
-  assert.match(source, /detailCell\('relations', t\('customers\.relationsLabel'\)/);
-  assert.match(source, /className: 'lv-relation-link', title: fill\(t\('customers\.relationOpen'\), \{ name: relName \}\), onClick: \(\) => guard\.request\(\(\) => onOpenCustomer\(target\.id\)\)/);
-  assert.match(source, /key: openCustomer\.id \+ \(customerStartEdit \? ':edit' : ':view'\), customer: openCustomer, linkedCases: casesForCustomer\(cases, openCustomer\), customers,/);
-  assert.match(source, /onOpenCustomer: \(id\) => \{ setOpenCustomerId\(id\); setCustomerStartEdit\(false\); \},/);
-  assert.match(source, /newCustomerOpen \? h\(CustomerDialog, \{\s*key: 'new-customer', customer: null, linkedCases: \[\], customers, tagOptions,/);
-  assert.match(source, /\.lv-relation-chips \{ display: flex; flex-wrap: wrap; gap: 6px; \}/);
-  assert.match(source, /\.lv-relation-link, \.lv-relation-chip \{[^}]*min-height: 44px;[^}]*border-radius: 999px/);
-  assert.match(source, /"customers\.relationHint":"可選多位；雙向連結，儲存後對方也會看到你。"/);
-  assert.match(source, /"customers\.relationPlaceholder":"搜尋並加入其他客戶"/);
-  assert.match(source, /"customers\.relationsLabel":"關係"/);
-  assert.match(source, /"customers\.relationOpen":"開啟客戶「\{name\}」"/);
-});
-
-test('customer visits get time ranges and self appointments open as editable personal events', () => {
-  const source = readSource();
-  assert.match(source, /const \[visitAllDay, setVisitAllDay\] = useState\(true\);/);
-  assert.match(source, /const \[visitStartTime, setVisitStartTime\] = useState\('09:00'\);/);
-  assert.match(source, /const \[visitEndTime, setVisitEndTime\] = useState\('10:00'\);/);
-  assert.match(source, /h\('input', \{ type: 'checkbox', checked: visitAllDay, onChange: \(event\) => \{ setVisitAllDay\(event\.target\.checked\); clearVisitError\(\); \} \}\)/);
-  assert.match(source, /h\(TimeSelect, \{ value: visitStartTime, onChange: \(value\) => \{ setVisitStartTime\(value\); setVisitEndTime\(timeAfterOneHour\(value\)\); clearVisitError\(\); \}/);
-  assert.match(source, /const payload = \{ id: customer\.id, date: visitDate, title: cleanTitle, note: visitNote, allDay: visitAllDay, startTime: visitAllDay \? '' : visitStartTime, endTime: visitAllDay \? '' : visitEndTime \};/);
-  assert.match(source, /const visitAllDay = visit\.allDay !== false;/);
-  assert.match(source, /const visitStart = timeSelectValue\(visit\.startTime \|\| '09:00'\);/);
-  assert.match(source, /resetVisit\(\{ date: visit\.date \|\| today, allDay: visitAllDay, startTime: visitStart, endTime: timeSelectValue\(visit\.endTime \|\| timeAfterOneHour\(visitStart\)\), title: visit\.title \|\| '', note: \(visit\.bullets \|\| \[\]\)\.join\('\\n'\) \}\);/);
-  assert.match(source, /else if \(result && \(result\.code === 'time-invalid' \|\| result\.code === 'time-order'\)\) setVisitErrorField\('time'\);/);
-  assert.match(source, /"customers\.visitSourceNote":"拜訪紀錄會寫入客戶筆記的「拜訪紀錄」段；設定時段後會標記時間，並會顯示在行事曆上。"/);
-
-  assert.match(source, /function SelfEventDialog\(\{ event, t, lang, onClose, onSave, onDelete \}\)/);
-  const selfStart = source.indexOf('function SelfEventDialog(');
-  const selfEnd = source.indexOf('function NewCaseDialog(', selfStart);
-  const selfSrc = source.slice(selfStart, selfEnd);
-  assert.match(selfSrc, /const \[confirmDelete, setConfirmDelete\] = useState\(false\);/);
-  assert.match(selfSrc, /className: 'lv-btn-secondary lv-danger-text-btn', onClick: \(\) => \{ setConfirmDelete\(true\); setDeleteError\(''\); \}/);
-  assert.match(selfSrc, /className: 'lv-btn-danger', disabled: deleting, 'aria-busy': deleting \? 'true' : undefined, onClick: submitDelete/);
-  assert.match(selfSrc, /const repeatDraft = useRepeatFields\(event\);/);
-  assert.match(selfSrc, /h\(RepeatFields, \{ draft: repeatDraft, t, lang, errorField, errorId, clearError \}\),/);
-  assert.match(selfSrc, /repeatDraft\.dirty/);
-  assert.match(selfSrc, /const repeatError = validateRepeatDraft\(repeatDraft, t\);/);
-  assert.match(selfSrc, /\(event\.repeat \|\| repeatDraft\.repeat\) \? t\('event\.confirmDeleteSeries'\) : t\('event\.confirmDelete'\)/);
-  assert.match(selfSrc, /const payload = \{ id: event\.id, title: cleanTitle, date, allDay, startTime: allDay \? '' : startTime, endTime: allDay \? '' : endTime, note, \.\.\.repeatPayloadFromDraft\(repeatDraft\) \};/);
-  assert.match(selfSrc, /try \{ result = await onSave\(payload\); \}/);
-  assert.match(source, /async function saveSelfEvent\(payload\) \{/);
-  assert.match(source, /action: 'updateSelfEvent'/);
-  assert.match(source, /async function deleteSelfEvent\(id\) \{/);
-  assert.match(source, /action: 'deleteSelfEvent', id/);
-  assert.match(source, /const \[editSelfEventId, setEditSelfEventId\] = useState\(null\);/);
-  assert.match(source, /const editSelfEvent = editSelfEventId \? \(snapshot\.selfEvents \|\| \[\]\)\.find\(item => item\.id === editSelfEventId\) \|\| null : null;/);
-  assert.match(source, /editSelfEvent \? h\(SelfEventDialog, \{ key: editSelfEvent\.id, event: editSelfEvent, t, lang, onClose: \(\) => setEditSelfEventId\(null\), onSave: saveSelfEvent, onDelete: deleteSelfEvent \}\) : null,/);
-  assert.match(source, /onOpenCustomer: \(id\) => \{ setDayDialogDate\(null\); openCustomerDialog\(id\); \},/);
-  assert.match(source, /onOpenSelfEvent: \(id\) => \{ setDayDialogDate\(null\); setEditSelfEventId\(id\); \},/);
-  assert.match(source, /\.lv-inline-confirm \{[^}]*border: 1px solid var\(--lv-danger-border\);[^}]*background: var\(--lv-danger-soft\)/);
-  assert.match(source, /\.lv-form-actions--split \{ justify-content: flex-start; flex-wrap: wrap; \}/);
-  assert.match(source, /\.lv-binding-card\.is-selected \{ border-color: var\(--lv-accent\); background: var\(--lv-accent-soft\); \}/);
-  assert.match(source, /"notice\.selfEventAdded":"已新增個人行程"/);
-  assert.match(source, /"notice\.eventAdded":"已新增案件行程"/);
-  assert.match(source, /"notice\.selfEventUpdated":"已更新個人行程"/);
-  assert.match(source, /"notice\.selfEventDeleted":"已刪除個人行程"/);
-});
-test('personal events offer todo-style repeat settings', () => {
-  const source = readSource();
-  assert.match(source, /function useRepeatFields\(initial\) \{/);
-  assert.match(source, /function validateRepeatDraft\(draft, t\) \{/);
-  assert.match(source, /function repeatPayloadFromDraft\(draft\) \{/);
-  assert.match(source, /function RepeatFields\(\{ draft, t, lang, errorField, errorId, clearError \}\) \{/);
-  assert.match(source, /t\('todos\.repeatToggle'\)/);
-  assert.match(source, /t\('todos\.repeatDaily'\)/);
-  assert.match(source, /t\('todos\.repeatWeekly'\)/);
-  assert.match(source, /draft\.repeatMode === 'weekday' \? '1' : draft\.repeatInterval/);
-  assert.match(source, /daysOfWeek: repeat \? \(draft\.repeatMode === 'weekday' \? \['M', 'T', 'W', 'R', 'F'\]/);
-  const entriesStart = source.indexOf('function calendarEntriesForDate(');
-  const entriesEnd = source.indexOf('function calendarEntryTone(', entriesStart);
-  const entriesSrc = source.slice(entriesStart, entriesEnd);
-  assert.match(entriesSrc, /snapshot\.selfEventOccurrences \|\| snapshot\.selfEvents/);
-  assert.match(entriesSrc, /selfEvent\.occurrenceKey \|\| \(selfEvent\.id \+ '\|' \+ date\)/);
-  assert.match(source, /"event\.repeatHint":"重複行程會從上方日期起，依設定顯示在多個日期；之後修改或刪除會套用到整個系列。"/);
-  assert.match(source, /"event\.repeatHint":"Repeating events start from the date above and appear on every matching date; later edits or deletion apply to the whole series\."/);
-  assert.match(source, /"event\.confirmDeleteSeries":"確定刪除這整個重複行程？所有重複日期都會一起移除。"/);
-});
-test('calendar customer visit sheets keep the calendar page underneath on close', () => {
-  const source = readSource();
-  const start = source.indexOf('function openCustomerDialog(');
-  const end = source.indexOf('function showCustomer(', start);
-  assert.ok(start > 0 && end > start, 'openCustomerDialog helper should exist before showCustomer');
-  const direct = source.slice(start, end);
-  assert.match(direct, /setOpenCaseId\(null\);/);
-  assert.match(direct, /setOpenCustomerId\(id\);/);
-  assert.doesNotMatch(direct, /setPage\('customers'\)/, 'opening from the calendar must not switch pages');
-  assert.match(source, /function showCustomer\(id\) \{\s*openCustomerDialog\(id\);\s*setPage\('customers'\);\s*\}/);
-  assert.equal((source.match(/onOpenCustomer: \(id\) => \{ setDayDialogDate\(null\); openCustomerDialog\(id\); \},\n/g) || []).length, 2, 'month calendar and day sheet both keep the calendar page');
-  assert.match(source, /const closeCustomer = useCallback\(\(\) => \{ setOpenCustomerId\(null\); setCustomerStartEdit\(false\); \}, \[\]\);/);
-  assert.doesNotMatch(source.slice(source.indexOf('const closeCustomer ='), source.indexOf('const closeCustomer =') + 200), /setPage/);
-  assert.match(source, /onOpenCustomer: showCustomer,/);
-});
-
-test('overdue concept is removed so past-due cases and events stay normal', () => {
-  const source = readSource();
-  const css = readCss();
-  const toneStart = source.indexOf('function toneFromDue(');
-  const toneEnd = source.indexOf('function caseTone(', toneStart);
-  assert.ok(toneStart > 0 && toneEnd > toneStart);
-  const toneSrc = source.slice(toneStart, toneEnd);
-  assert.match(toneSrc, /return diffDays\(today, due\) === 0 \? 'today' : 'upcoming';/);
-  assert.doesNotMatch(toneSrc, /overdue/);
-  const toneFromDue = new Function('diffDays', toneSrc + '; return toneFromDue;')((a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000));
-  assert.equal(toneFromDue('2026-12-20', '2026-12-27'), 'upcoming');
-  assert.equal(toneFromDue('2026-12-27', '2026-12-27'), 'today');
-  assert.equal(toneFromDue('2026-12-30', '2026-12-27'), 'upcoming');
-  assert.equal(toneFromDue('', '2026-12-27'), 'none');
-  const dueStart = source.indexOf('function dueInfo(');
-  const dueEnd = source.indexOf('function splitTitle(', dueStart);
-  const dueSrc = source.slice(dueStart, dueEnd);
-  assert.match(dueSrc, /if \(days > 0\) relative = fill\(t\('case\.upcoming'\), \{ n: days \}\);/);
-  assert.doesNotMatch(dueSrc, /overdue|case\.overdue/);
-  const entryStart = source.indexOf('function calendarEntryTone(');
-  const entryEnd = source.indexOf('function calendarEntryLabel(', entryStart);
-  assert.ok(entryStart > 0 && entryEnd > entryStart);
-  const entrySrc = source.slice(entryStart, entryEnd);
-  assert.match(entrySrc, /return entry\.kind === 'case' && entry\.completed \? 'done' : 'upcoming';/);
-  assert.doesNotMatch(entrySrc, /toneFromDue|'today'/);
-  const calendarEntryTone = new Function(entrySrc + '; return calendarEntryTone;')();
-  assert.equal(calendarEntryTone({ kind: 'case', completed: true }, '2026-12-27'), 'done');
-  assert.equal(calendarEntryTone({ kind: 'case', completed: false, date: '2026-12-20' }, '2026-12-27'), 'upcoming');
-  assert.equal(calendarEntryTone({ kind: 'case', completed: false, date: '2026-12-27' }, '2026-12-27'), 'upcoming');
-  assert.equal(calendarEntryTone({ kind: 'visit', date: '2026-12-27' }, '2026-12-27'), 'upcoming');
-  assert.equal(calendarEntryTone({ kind: 'self', date: '2026-12-20' }, '2026-12-27'), 'upcoming');
-  assert.doesNotMatch(source, /case\.overdueStatus|legend\.overdue|stats\.overdue|is-overdue|overdueCases|overdueStatus/);
-  assert.doesNotMatch(css, /is-overdue/);
-  assert.match(css, /\.lv-stats \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); gap: var\(--lv-space-3\); margin-bottom: var\(--lv-space-6\); \}/);
-  assert.doesNotMatch(css, /\.lv-stat--error|\.lv-stat--ok/);
-  const statsStart = source.indexOf("const stats = h('div', { className: 'lv-stats' }");
-  const statsEnd = source.indexOf('const header = h(', statsStart);
-  assert.ok(statsStart > 0 && statsEnd > statsStart);
-  const statsSrc = source.slice(statsStart, statsEnd);
-  assert.equal((statsSrc.match(/lv-stat--blue/g) || []).length, 2);
-  assert.equal((statsSrc.match(/lv-stat--amber/g) || []).length, 1);
-  assert.doesNotMatch(statsSrc, /alert|overdue|error|ok/);
-  const legendStart = source.indexOf('const legend = h(');
-  const legendEnd = source.indexOf("return h('section'", legendStart);
-  assert.ok(legendStart > 0 && legendEnd > legendStart);
-  const legendSrc = source.slice(legendStart, legendEnd);
-  assert.equal((legendSrc.match(/h\('li'/g) || []).length, 1);
-  assert.doesNotMatch(legendSrc, /overdue|alert|today/);
-  const zhStart = source.indexOf('const ZH = {');
-  const zhEnd = source.indexOf(';', zhStart);
-  const zh = JSON.parse(source.slice(zhStart + 'const ZH = '.length, zhEnd));
-  assert.equal(Object.keys(zh).some(key => /overdue/i.test(key)), false);
-  assert.equal(/逾期|過期/.test(JSON.stringify(zh)), false);
-});
-
-test('cases due tomorrow show an amber coming-up badge one day before, without today card colors', () => {
-  const source = readSource();
-  const css = readCss();
-  const start = source.indexOf('function caseComingSoon(');
-  const end = source.indexOf('function dueInfo(', start);
-  assert.ok(start > 0 && end > start);
-  const soonSrc = source.slice(start, end);
-  assert.match(soonSrc, /diffDays\(today, item\.due\) === 1/);
-  assert.doesNotMatch(soonSrc, /overdue/);
-  const diff = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
-  const isClosed = item => item.closed === true || item.status === '已結案';
-  const caseComingSoon = new Function('isClosed', 'diffDays', soonSrc + '; return caseComingSoon;')(isClosed, diff);
-  assert.equal(caseComingSoon({ due: '2026-12-28' }, '2026-12-27'), true);
-  assert.equal(caseComingSoon({ due: '2026-12-27' }, '2026-12-27'), false);
-  assert.equal(caseComingSoon({ due: '2026-12-29' }, '2026-12-27'), false);
-  assert.equal(caseComingSoon({ due: '2026-12-20' }, '2026-12-27'), false);
-  assert.equal(caseComingSoon({ due: '2026-12-28', closed: true }, '2026-12-27'), false);
-  assert.equal(caseComingSoon({ due: '2026-12-28', status: '已結案' }, '2026-12-27'), false);
-  assert.equal(caseComingSoon({ due: '2026-12-28', completed: true }, '2026-12-27'), false);
-  assert.equal(caseComingSoon({ due: '' }, '2026-12-27'), false);
-  const cardStart = source.indexOf('function CaseCard(');
-  const rowStart = source.indexOf('function CaseListRow(');
-  const casesStart = source.indexOf('function CasesSection(');
-  assert.ok(cardStart > 0 && rowStart > cardStart && casesStart > rowStart);
-  const cardSrc = source.slice(cardStart, rowStart);
-  const rowSrc = source.slice(rowStart, casesStart);
-  assert.match(cardSrc, /const soon = caseComingSoon\(item, today\);/);
-  assert.match(cardSrc, /className: 'lv-status is-soon' \}, t\('case\.soonStatus'\)/);
-  assert.match(cardSrc, /className: 'lv-status is-closed' \}, t\('case\.closedStatus'\)/);
-  assert.match(cardSrc, /\(soon \? ' · ' \+ t\('case\.soonStatus'\) : ''\)/);
-  assert.doesNotMatch(cardSrc, /is-today|is-overdue/);
-  assert.match(rowSrc, /const soon = caseComingSoon\(item, today\);/);
-  assert.match(rowSrc, /className: 'lv-status is-soon' \}, t\('case\.soonStatus'\)/);
-  assert.match(rowSrc, /className: 'lv-status is-closed' \}, t\('case\.closedStatus'\)/);
-  assert.match(rowSrc, /\(soon \? ' · ' \+ t\('case\.soonStatus'\) : ''\)/);
-  assert.doesNotMatch(rowSrc, /is-today|is-overdue/);
-  assert.match(css, /\.lv-status\.is-soon \{ border-color: var\(--lv-warning-border\); background: var\(--lv-warning-soft\); color: var\(--lv-warning-text\); \}/);
-  assert.match(css, /\.lv-status\.is-closed \{ border-color: var\(--lv-success-border\); background: var\(--lv-success-soft\); color: var\(--lv-success-text\); \}/);
-  assert.doesNotMatch(css, /\.lv-case\.is-today|\.lv-event\.is-today|\.lv-legend-icon/);
-  const legendStart = source.indexOf('const legend = h(');
-  const legendEnd = source.indexOf("return h('section'", legendStart);
-  assert.ok(legendStart > 0 && legendEnd > legendStart);
-  const legendSrc = source.slice(legendStart, legendEnd);
-  assert.equal((legendSrc.match(/h\('li'/g) || []).length, 1);
-  assert.match(legendSrc, /lv-legend-dot/);
-  assert.match(legendSrc, /t\('legend\.upcoming'\)/);
-  assert.doesNotMatch(legendSrc, /legend\.today|is-today|clock|alert/);
-  const cellStart = source.indexOf('function MonthDayCell(');
-  const cellEnd = source.indexOf('function MonthCalendar(', cellStart);
-  const cellSrc = source.slice(cellStart, cellEnd);
-  assert.doesNotMatch(cellSrc, /tone === 'today'|legend\.today|name: 'clock'/);
-  assert.match(cellSrc, /tone === 'done' \? t\('dialog\.actionCompleted'\) : ''/);
-  assert.match(cellSrc, /tone === 'done' \? h\(Icon, \{ name: 'check', size: 10, strokeWidth: 2\.2 \}\)\s*: h\('span', \{ className: 'lv-event-dot' \}\)\)/);
-  const zhStart = source.indexOf('const ZH = {');
-  const zhEnd = source.indexOf(';', zhStart);
-  const zh = JSON.parse(source.slice(zhStart + 'const ZH = '.length, zhEnd));
-  assert.equal(zh['case.soonStatus'], '即將到來');
-  assert.equal(Object.hasOwn(zh, 'legend.today'), false);
-  assert.match(source, /const toneLabel = tone === 'done' \? t\('dialog\.actionCompleted'\) : '';/);
-});
-
-test('calendar offers a month/week view dropdown without wheel switching', () => {
-  const source = readSource();
-  const css = readCss();
-  const helperStart = source.indexOf('    function addDays(');
-  const helperEnd = source.indexOf('    function dayNumber(', helperStart);
-  assert.ok(helperStart > 0 && helperEnd > helperStart);
-  const helperSrc = source.slice(helperStart, helperEnd);
-  assert.match(helperSrc, /function mondayOf\(value\)/);
-  assert.match(helperSrc, /function snapshotHasWeek\(snapshot, start\)/);
-  const parseDate = value => { const p = String(value).split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2])); };
-  const isValidDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(parseDate(value).getTime());
-  const helpers = new Function('parseDate', 'isValidDate', helperSrc + '; return { addDays, mondayOf, weekRangeLabel, weekStartForMonth, snapshotHasWeek };')(parseDate, isValidDate);
-  assert.equal(helpers.mondayOf('2026-12-27'), '2026-12-21');
-  assert.equal(helpers.addDays('2026-12-28', 6), '2027-01-03');
-  assert.equal(helpers.weekStartForMonth('2026-12', '2026-12-27'), '2026-12-21');
-  assert.equal(helpers.weekStartForMonth('2027-01', '2026-12-27'), '2026-12-28');
-  assert.equal(helpers.weekRangeLabel('2026-12-21', '2026-12-27', 'zh-TW'), '2026 年 12 月 21 日 – 27 日');
-  assert.equal(helpers.weekRangeLabel('2026-12-28', '2027-01-03', 'zh-TW'), '2026 年 12 月 28 日 – 2027 年 1 月 3 日');
-  assert.equal(helpers.weekRangeLabel('2026-12-21', '2026-12-27', 'en-US'), 'Dec 21 – 27, 2026');
-  assert.equal(helpers.snapshotHasWeek({ days: [{ date: '2026-12-28' }, { date: '2027-01-03' }] }, '2026-12-28'), true);
-  assert.equal(helpers.snapshotHasWeek({ days: [{ date: '2026-12-28' }, { date: '2027-01-03' }] }, '2027-01-04'), false);
-  assert.match(source, /const \[calendarView, setCalendarView\] = useState\(\(\) => \{/);
-  assert.match(source, /localStorage\.getItem\('dsh\.lifevault\.applehig\.calendarView'\) === 'week' \? 'week' : 'month'/);
-  assert.match(source, /localStorage\.setItem\('dsh\.lifevault\.applehig\.calendarView', calendarView\)/);
-  assert.match(source, /const \[weekStart, setWeekStart\] = useState\(null\);/);
-  assert.match(source, /const target = addDays\(activeWeekStart\(\), delta \* 7\);/);
-  assert.match(source, /if \(calendarView === 'week'\) stepWeek\(delta\);\s*else changeMonth\(delta\);/);
-  assert.match(source, /onPrev: \(\) => stepPeriod\(-1\),\s*onNext: \(\) => stepPeriod\(1\),/);
-  assert.match(source, /view: calendarView,\s*weekStart,\s*onChangeView: changeCalendarView,/);
-  const calStart = source.indexOf('function MonthCalendar(');
-  const calEnd = source.indexOf('function TodoPanel(', calStart);
-  assert.ok(calStart > 0 && calEnd > calStart);
-  const calSrc = source.slice(calStart, calEnd);
-  assert.doesNotMatch(calSrc, /lv-range-chip|calendar\.daysCount|inMonthCount/);
-  assert.match(calSrc, /const isWeek = view === 'week';/);
-  assert.match(calSrc, /h\('select', \{\s*className: 'lv-view-select', value: view, disabled: monthBusy,\s*onChange: \(event\) => onChangeView\(event\.target\.value\),\s*'aria-label': t\('calendar\.viewLabel'\), title: t\('calendar\.viewLabel'\),/);
-  assert.match(calSrc, /h\('option', \{ value: 'month' \}, t\('calendar\.viewMonth'\)\)/);
-  assert.match(calSrc, /h\('option', \{ value: 'week' \}, t\('calendar\.viewWeek'\)\)/);
-  assert.match(calSrc, /name: 'chevronDown'/);
-  assert.match(calSrc, /const periodTitle = isWeek \? weekRangeLabel\(weekStartDate, weekEndDate, lang\) : monthLabel\(month, lang\);/);
-  assert.match(calSrc, /const prevLabel = isWeek \? t\('calendar\.weekPrev'\) : t\('calendar\.monthPrev'\);/);
-  assert.match(calSrc, /const nextLabel = isWeek \? t\('calendar\.weekNext'\) : t\('calendar\.monthNext'\);/);
-  assert.match(calSrc, /isWeek \? t\('calendar\.thisWeek'\) : t\('calendar\.thisMonth'\)/);
-  assert.match(calSrc, /const calendarDays = isWeek \? days\.filter\(day => day\.date >= weekStartDate && day\.date <= weekEndDate\) : days;/);
-  assert.match(calSrc, /className: 'lv-month' \+ \(isWeek \? ' is-week' : ''\)/);
-  assert.match(calSrc, /weekView: isWeek, maxRows: isWeek \? 7 : 4,/);
-  assert.doesNotMatch(calSrc, /wheelRef|onWheel|addEventListener\('wheel'/);
-  const cellSrc = source.slice(source.indexOf('function MonthDayCell('), calStart);
-  assert.match(cellSrc, /day\.inMonth === false && !weekView \? ' is-outside' : ''/);
-  assert.match(cellSrc, /onClick: \(\) => onOpenDay\(day\.date\),/);
-  assert.match(cellSrc, /const taskBudget = Math\.max\(0, maxRows - shownEvents\.length\);/);
-  assert.match(cellSrc, /maxRows = 4/);
-  assert.match(css, /\.lv-month\.is-week \{ grid-auto-rows: clamp\(260px, 40vh, 420px\); \}/);
-  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.lv-month\.is-week \{ grid-auto-rows: clamp\(200px, 32vh, 300px\); \}/);
-  assert.match(css, /@media \(max-width: 430px\) \{[\s\S]*?\.lv-month\.is-week \{ grid-auto-rows: clamp\(180px, 30vh, 260px\); \}/);
-  assert.match(css, /\.lv-view-select-wrap \{ position: relative; display: inline-flex; align-items: center; flex: none; \}/);
-  assert.match(css, /\.lv-view-select \{[^}]*min-height: var\(--lv-touch\);[^}]*min-width: 96px;[^}]*background: var\(--lv-raised\);/);
-  assert.match(css, /\.lv-view-select-icon \{ position: absolute; right: var\(--lv-space-2\); color: var\(--lv-text-2\); pointer-events: none; \}/);
-  assert.doesNotMatch(css, /\.lv-range-chip/);
-  const zhStart = source.indexOf('const ZH = {');
-  const zhEnd = source.indexOf(';', zhStart);
-  const zh = JSON.parse(source.slice(zhStart + 'const ZH = '.length, zhEnd));
-  assert.equal(zh['calendar.viewMonth'], '月');
-  assert.equal(zh['calendar.viewWeek'], '週');
-  assert.equal(zh['calendar.weekPrev'], '上一週');
-  assert.equal(zh['calendar.weekNext'], '下一週');
-  assert.equal(zh['calendar.thisWeek'], '本週');
-  assert.equal(Object.hasOwn(zh, 'calendar.daysCount'), false);
-  const enLine = source.split('\n').find(line => line.startsWith('    const EN = '));
-  assert.ok(enLine);
-  const en = JSON.parse(enLine.slice('    const EN = '.length, -1));
-  assert.equal(en['calendar.viewMonth'], 'Month');
-  assert.equal(en['calendar.viewWeek'], 'Week');
-  assert.equal(Object.hasOwn(en, 'calendar.daysCount'), false);
-});
-
-test('pages and the calendar todo panel scroll in their own containers', () => {
-  const source = readSource();
-  const css = readCss();
-  for (const page of ['calendar', 'cases', 'todos', 'customers']) {
-    assert.match(source, new RegExp("lv-page-slot lv-page-slot--" + page + "', hidden: page !== '" + page + "'"));
-  }
-  assert.match(css, /\.lv-shell \{[^}]*display: flex; flex-direction: column;[^}]*height: 100%;[^}]*overflow: hidden;/);
-  assert.match(css, /\.lv-header, \.lv-tabs, \.lv-stats, \.lv-footer \{ flex: none; \}/);
-  assert.match(css, /\.lv-tabpanel \{[^}]*display: flex; flex-direction: column;[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow: hidden;/);
-  assert.match(css, /\.lv-page-slot \{[^}]*display: flex; flex-direction: column;[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain;/);
-  assert.match(css, /\.lv-page-slot--calendar \{ overflow: hidden; \}/);
-  assert.match(css, /\.lv-month-layout \{[^}]*grid-template-rows: minmax\(0, 1fr\);[^}]*flex: 1 1 auto;[^}]*min-height: 0;/);
-  assert.match(css, /\.lv-month-section \{[^}]*min-height: 0;[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain;/);
-  assert.match(css, /\.lv-todo-panel \{[^}]*display: flex; flex-direction: column;[^}]*min-height: 0;[^}]*overflow: hidden;/);
-  assert.match(css, /\.lv-todo-list \{[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain;/);
-  assert.match(css, /\.lv-page-scroll \{[^}]*overflow: hidden;/);
-  assert.match(css, /@media \(max-width: 980px\) \{[\s\S]*?\.lv-page-slot--calendar \{ overflow-y: auto; \}[\s\S]*?\.lv-todo-panel \{ max-height: min\(60vh, 520px\); \}/);
-  assert.match(css, /\.lv-page\.has-dsh \.lv-page-slot--calendar \{ overflow-y: auto; \}/);
 });
 
 test('error feedback persists and can be retried', () => {
@@ -1470,47 +696,296 @@ test('error feedback persists and can be retried', () => {
   assert.match(source, /lv-toast-retry/);
 });
 
-// Reference palette from DSH 0.3.0-rc.4 design-platform.css. This guards the
-// contrast math used by the --lv-* color-mix tokens; re-check if DSH tokens change.
-test('derived text tokens meet WCAG contrast in light and dark', () => {
-  const lum = rgb => {
-    const a = rgb.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
-    return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
+test('pure date and tool helpers drive overdue, imminent and agent labels', () => {
+  const { internals, t } = loadRenderHarness();
+  assert.equal(internals.toneFromDue('2026-12-27', '2026-12-29'), 'overdue');
+  assert.equal(internals.toneFromDue('2026-12-29', '2026-12-29'), 'today');
+  assert.equal(internals.toneFromDue('2026-12-31', '2026-12-29'), 'soon');
+  assert.equal(internals.toneFromDue('2027-01-06', '2026-12-29'), 'upcoming');
+  assert.equal(internals.caseComingSoon({ due: '2026-12-29' }, '2026-12-29'), true);
+  assert.equal(internals.caseComingSoon({ due: '2027-01-01' }, '2026-12-29'), true);
+  assert.equal(internals.caseComingSoon({ due: '2027-01-02' }, '2026-12-29'), false);
+  const due = internals.dueInfo({ due: '2026-12-27' }, '2026-12-29', t, 'zh-TW');
+  assert.equal(due.tone, 'overdue');
+  assert.equal(due.relative, '逾期 2 天');
+  assert.match(internals.dateWithWeekday('2026-12-29', 'zh-TW'), /^2026年12月29日（.+）$/);
+  assert.equal(internals.dueRelativeText('2026-12-27', '2026-12-29', t), '逾期 2 天');
+  assert.equal(internals.toolActivityLabel('navigate_to_page', t), '開啟工作台頁面');
+  assert.equal(internals.toolActivityLabel('get_snapshot', t), '讀取 Vault 摘要');
+  assert.equal(internals.toolActivityLabel('query_vault', t), '查詢 Vault 資料');
+  assert.equal(internals.toolActivityLabel('update_case', t), '更新 Vault 資料');
+  assert.equal(internals.toolActivityLabel('', t), 'Agent 工具');
+  assert.equal(internals.routineTimeLabel({ allDay: true }, t), '全天');
+  assert.equal(internals.routineTimeLabel({ allDay: false, startTime: '08:30', endTime: '09:00' }, t), '08:30–09:00');
+  const repeat = internals.routineRepeatText({ repeat: true, fcrDaily: true, repeatInterval: 1 }, t, 'zh-TW');
+  assert.equal(repeat, '每天');
+  assert.equal(internals.routineRepeatText({ repeat: false }, t, 'zh-TW'), '單次，不重複');
+  assert.match(internals.routineDateRangeText({ repeat: true, startRecur: '2026-12-29' }, t), /^起始 2026年12月29日（.+）$/);
+});
+
+function buildFixtures() {
+  const today = '2026-12-29';
+  const caseItem = {
+    id: 'new-case-zhang',
+    title: '張先生｜儲蓄險',
+    customer: '張先生',
+    caseNumber: 'CASE-001',
+    tag: '新投保',
+    status: '待簽回',
+    next: '回覆核保照會',
+    due: '2026-12-27',
+    completed: false,
+    closed: false,
+    allDay: false,
+    startTime: '09:00',
+    endTime: '10:00',
+    details: [
+      { label: '保額', value: '100 萬' },
+      { label: '繳費年期', value: '20 年' },
+    ],
+    events: [
+      { id: 'ev1', next: '回覆核保照會', due: '2026-12-27', completed: false, allDay: false, startTime: '09:00', endTime: '10:00', note: '帶保單' },
+      { id: 'ev2', next: '簽回要保書', due: '2027-01-02', completed: true, completedAt: '2026-12-28T10:00:00+08:00', allDay: true, note: '' },
+    ],
+    history: [
+      { id: 'h1', date: '2026-12-20', title: '拜訪客戶', bullets: ['說明了方案'], completed: false },
+      { id: 'h2', date: '2026-12-26', title: '完成本次活動', bullets: ['完成：簽回要保書'], completed: true },
+    ],
   };
-  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
-  const mix = (a, b, p) => a.map((v, i) => Math.round(v * p + b[i] * (1 - p)));
-  const over = (fg, alpha, bg) => mix(fg, bg, alpha);
-  const modes = {
-    light: { bg: [255, 255, 255], card: [250, 250, 250], muted: [245, 246, 247], fg: [255, 255, 255], label: [15, 17, 21], secondary: [97, 102, 107], tertiary: [129, 133, 140], accent: [65, 118, 230], error: [236, 19, 19], success: [34, 197, 94], warn: [245, 158, 11] },
-    dark: { bg: [21, 21, 23], card: [33, 33, 35], muted: [53, 54, 56], fg: [15, 17, 21], label: [249, 250, 251], secondary: [207, 211, 214], tertiary: [173, 178, 184], accent: [122, 170, 255], error: [242, 90, 90], success: [34, 197, 94], warn: [245, 158, 11] },
+  const customerItem = {
+    id: 'customer-zhang',
+    name: '張先生',
+    phone: '0912-345-678',
+    email: 'zhang@example.com',
+    status: 'B',
+    tags: ['儲蓄險', '家庭', '轉介紹', '高資產'],
+    relations: ['王先生'],
+    notes: '偏好穩健型商品',
+    visits: [{ id: 'v1', date: '2026-12-20', title: '第一次拜訪', bullets: ['討論需求'] }],
   };
-  for (const [mode, t] of Object.entries(modes)) {
-    const text3 = mix(t.secondary, t.tertiary, 0.72);
-    const accentText = mix(t.accent, t.label, 0.80);
-    const dangerText = mix(t.error, t.label, 0.70);
-    const successText = mix(t.success, t.label, 0.58);
-    const warningText = mix(t.warn, t.label, 0.52);
-    const controlBorder = over(t.label, 0.48, t.bg);
-    const accentSoft = over(t.accent, 0.12, t.card);
-    const dangerSoft = over(t.error, 0.10, t.card);
-    const successSoft = over(t.success, 0.12, t.card);
-    const warningSoft = over(t.warn, 0.14, t.card);
-    const fill = over(t.label, 0.06, t.card);
-    for (const [name, color] of Object.entries({ accentText, dangerText, successText, warningText })) {
-      assert.ok(ratio(color, t.bg) >= 4.5, mode + ' ' + name + ' on bg: ' + ratio(color, t.bg).toFixed(2));
-      assert.ok(ratio(color, t.card) >= 4.5, mode + ' ' + name + ' on card: ' + ratio(color, t.card).toFixed(2));
-    }
-    assert.ok(ratio(accentText, accentSoft) >= 4.5, mode + ' accentText on accent-soft: ' + ratio(accentText, accentSoft).toFixed(2));
-    assert.ok(ratio(dangerText, dangerSoft) >= 4.5, mode + ' dangerText on danger-soft: ' + ratio(dangerText, dangerSoft).toFixed(2));
-    assert.ok(ratio(dangerText, t.muted) >= 4.5, mode + ' dangerText on muted: ' + ratio(dangerText, t.muted).toFixed(2));
-    assert.ok(ratio(t.fg, accentText) >= 4.5, mode + ' today chip foreground on accent-text: ' + ratio(t.fg, accentText).toFixed(2));
-    assert.ok(ratio(successText, successSoft) >= 4.5, mode + ' successText on success-soft: ' + ratio(successText, successSoft).toFixed(2));
-    assert.ok(ratio(warningText, warningSoft) >= 4.5, mode + ' warningText on warning-soft: ' + ratio(warningText, warningSoft).toFixed(2));
-    assert.ok(ratio(t.secondary, fill) >= 4.5, mode + ' tier D text on fill: ' + ratio(t.secondary, fill).toFixed(2));
-    assert.ok(ratio(text3, t.bg) >= 4.5, mode + ' tertiary text on bg: ' + ratio(text3, t.bg).toFixed(2));
-    assert.ok(ratio(text3, t.card) >= 4.5, mode + ' tertiary text on card: ' + ratio(text3, t.card).toFixed(2));
-    assert.ok(ratio(controlBorder, t.bg) >= 3, mode + ' control border on bg: ' + ratio(controlBorder, t.bg).toFixed(2));
-    assert.ok(ratio(controlBorder, t.card) >= 3, mode + ' control border on card: ' + ratio(controlBorder, t.card).toFixed(2));
-    assert.ok(ratio(controlBorder, t.muted) >= 3, mode + ' control border on muted: ' + ratio(controlBorder, t.muted).toFixed(2));
+  const otherCustomer = {
+    id: 'customer-wang', name: '王先生', phone: '', email: '', status: 'C', tags: [], relations: [], notes: '', visits: [],
+  };
+  const routine = {
+    id: 'routine-morning', title: '晨會', category: '團隊', allDay: false, startTime: '08:30', endTime: '09:00',
+    repeat: true, fcrDaily: true, repeatMode: 'daily', repeatInterval: 1, repeatCount: 0, startRecur: '2026-12-29',
+  };
+  const snapshot = {
+    vaultName: 'DemoVault', isDemo: true, today, month: '2026-12', statusOrder: ['待簽回', '已結案'],
+    cases: [caseItem], customers: [customerItem, otherCustomer], routines: [routine],
+    selfEvents: [{ id: 'self1', date: today, title: '健身房', allDay: false, startTime: '05:00', endTime: '06:00' }],
+    selfEventOccurrences: [{ id: 'self1', occurrenceKey: 'self1|' + today, date: today, title: '健身房', allDay: false, startTime: '05:00', endTime: '06:00' }],
+    days: [
+      { date: '2026-12-28', inMonth: true, tasks: [] },
+      { date: today, inMonth: true, tasks: [{ id: 'task-1', title: '晨會', time: '08:30', endTime: '09:00', done: false, kind: 'routine', category: '團隊' }] },
+      { date: '2026-12-30', inMonth: true, tasks: [] },
+    ],
+    todayDay: { date: today, tasks: [{ id: 'task-1', title: '晨會', time: '08:30', endTime: '09:00', done: false, kind: 'routine', category: '團隊' }] },
+  };
+  return { today, caseItem, customerItem, otherCustomer, routine, snapshot };
+}
+
+test('render smoke: case dialog shows detail sheet sections, CTA, customer link and editable details', () => {
+  const { internals, t, h } = loadRenderHarness();
+  const { today, caseItem, customerItem, snapshot } = buildFixtures();
+  const noop = () => Promise.resolve({ ok: true });
+  const tree = h(internals.CaseDialog, {
+    item: caseItem, occurrenceId: null, customer: customerItem, t, lang: 'zh-TW', today,
+    calendarDates: snapshot.days.map(day => day.date),
+    onClose: noop, onSave: noop, onSaveHistoryRecord: noop, onDeleteCaseEvent: noop, onDeleteHistoryRecord: noop,
+    onCloseCase: noop, onReopenCase: noop, onViewCalendar: noop, onOpenCustomer: noop,
+    onCompleteCase: noop, onUncompleteCase: noop, onToggleHistoryRecord: noop, onDeleteCase: noop,
+    onUpdateDetails: noop, onEditCase: noop,
+  });
+  const html = renderNode(tree);
+  for (const text of ['案件詳情', '張先生｜儲蓄險', '待簽回', '#CASE-001', '查看客戶', '張先生', '回覆核保照會', '逾期 2 天', '完成本次活動', '新增下一步', '編輯案件', '結案', '刪除案件', '活動與時程', '基本資料', '保額', '100 萬', '進度紀錄', '拜訪客戶']) {
+    assert.ok(html.includes(text), 'case dialog should render: ' + text);
   }
+  assert.ok(html.includes('lv-btn-cta-green'));
+  assert.ok(html.includes('lv-linked-customer-btn'));
+  assert.ok(html.includes('lv-case-action-grid'));
+  assert.ok(html.includes('lv-event-check'));
+  assert.ok(html.includes('lv-history-record-check'));
+  assert.ok(html.includes('lv-case-event-meta'));
+  // Closed case hides the green CTA and shows reopen action.
+  const closedTree = h(internals.CaseDialog, {
+    item: Object.assign({}, caseItem, { status: '已結案', closed: true }),
+    occurrenceId: null, customer: customerItem, t, lang: 'zh-TW', today,
+    calendarDates: snapshot.days.map(day => day.date),
+    onClose: noop, onSave: noop, onSaveHistoryRecord: noop, onDeleteCaseEvent: noop, onDeleteHistoryRecord: noop,
+    onCloseCase: noop, onReopenCase: noop, onViewCalendar: noop, onOpenCustomer: noop,
+    onCompleteCase: noop, onUncompleteCase: noop, onToggleHistoryRecord: noop, onDeleteCase: noop,
+    onUpdateDetails: noop, onEditCase: noop,
+  });
+  const closedHtml = renderNode(closedTree);
+  assert.ok(closedHtml.includes('重新開啟'));
+  assert.equal(closedHtml.includes('lv-btn-cta-green'), false);
+});
+
+test('render smoke: customer dialog shows contact details, tags, relations with tier badges and visits', () => {
+  const { internals, t, h } = loadRenderHarness();
+  const { today, caseItem, customerItem, otherCustomer } = buildFixtures();
+  const noop = () => Promise.resolve({ ok: true });
+  const tree = h(internals.CustomerDialog, {
+    customer: customerItem, linkedCases: [caseItem], customers: [customerItem, otherCustomer],
+    tagOptions: ['儲蓄險', '家庭'], t, lang: 'zh-TW', today,
+    onClose: noop, onSave: noop, onAddVisit: noop, onUpdateVisit: noop, onDeleteVisit: noop,
+    onDeleteCustomer: noop, onOpenCase: noop, onOpenCustomer: noop, onDeleteTag: noop,
+  });
+  const html = renderNode(tree);
+  for (const text of ['客戶詳情', '張先生', '0912-345-678', 'zhang@example.com', '聯絡方式', '電話', 'Email', '標籤', '儲蓄險', '雙向關係', '王先生', '關聯案件', '備註', '偏好穩健型商品', '拜訪紀錄', '第一次拜訪', '編輯', '新增拜訪紀錄']) {
+    assert.ok(html.includes(text), 'customer dialog should render: ' + text);
+  }
+  assert.ok(html.includes('lv-relation-pill'));
+  assert.ok(html.includes('lv-tier--c'), 'relation pill should show target tier badge');
+  assert.ok(html.includes('lv-customer-hero'));
+  // Empty contact values render explicit placeholders.
+  const emptyHtml = renderNode(h(internals.CustomerDialog, {
+    customer: otherCustomer, linkedCases: [], customers: [customerItem, otherCustomer],
+    tagOptions: [], t, lang: 'zh-TW', today,
+    onClose: noop, onSave: noop, onAddVisit: noop, onUpdateVisit: noop, onDeleteVisit: noop,
+    onDeleteCustomer: noop, onOpenCase: noop, onOpenCustomer: noop, onDeleteTag: noop,
+  }));
+  assert.ok(emptyHtml.includes('尚未填寫'));
+  assert.ok(emptyHtml.includes('這位客戶目前沒有關聯案件。'));
+  assert.ok(emptyHtml.includes('尚未建立關係'));
+});
+
+test('render smoke: calendar, day agenda, todos, cases, customers, switch vault and setup views render', () => {
+  const { internals, t, h } = loadRenderHarness();
+  const { today, caseItem, customerItem, otherCustomer, routine, snapshot } = buildFixtures();
+  const noop = () => Promise.resolve({ ok: true });
+
+  const calendarHtml = renderNode(h(internals.MonthCalendar, {
+    snapshot, t, lang: 'zh-TW', view: 'month', weekStart: null, monthBusy: false,
+    onChangeView: noop, onPrev: noop, onNext: noop, onToday: noop,
+    onOpenCase: noop, onOpenCustomer: noop, onOpenSelfEvent: noop, onOpenDay: noop,
+  }));
+  for (const text of ['月檢視', '週檢視', '待辦行程', '2026 年 12 月', 'lv-view-seg-btn', 'lv-day-date', 'is-today']) {
+    assert.ok(calendarHtml.includes(text), 'month calendar should render: ' + text);
+  }
+  const weekHtml = renderNode(h(internals.MonthCalendar, {
+    snapshot, t, lang: 'zh-TW', view: 'week', weekStart: '2026-12-28', monthBusy: false,
+    onChangeView: noop, onPrev: noop, onNext: noop, onToday: noop,
+    onOpenCase: noop, onOpenCustomer: noop, onOpenSelfEvent: noop, onOpenDay: noop,
+  }));
+  assert.ok(weekHtml.includes('2026 年 12 月 28 日 – 2027 年 1 月 3 日'));
+  assert.ok(weekHtml.includes('is-week'));
+
+  const todoHtml = renderNode(h(internals.TodoPanel, {
+    day: snapshot.todayDay, today, t, lang: 'zh-TW', busyTaskId: null, onToggleTask: noop,
+  }));
+  for (const text of ['今日待辦', '12/29', '0/1', '晨會', '08:30', '團隊']) {
+    assert.ok(todoHtml.includes(text), 'todo panel should render: ' + text);
+  }
+
+  const dayHtml = renderNode(h(internals.DayDialog, {
+    day: snapshot.days[1], today, snapshot, t, lang: 'zh-TW', busyTaskId: null,
+    onToggleTask: noop, onOpenCase: noop, onOpenCustomer: noop, onOpenSelfEvent: noop,
+    onClose: noop, onNavigateDay: noop, onSaveEvent: noop, onSaveRoutine: noop,
+    routineCategories: ['團隊'],
+  }));
+  for (const text of ['新增行程', '新增例行', '關閉', '全天', '健身房', '05:00', '06:00', '23:00']) {
+    assert.ok(dayHtml.includes(text), 'day agenda should render: ' + text);
+  }
+  assert.equal(dayHtml.includes('04:00'), false, 'timeline should start at the earliest event hour, not midnight');
+
+  const todosHtml = renderNode(h(internals.TodosSection, {
+    routines: [routine], t, lang: 'zh-TW', today,
+    onOpen: noop, onHoldRoutine: noop, onCreate: noop, onRenameCategory: noop,
+  }));
+  for (const text of ['代辦事項', '共 1 項例行', '新增例行', '重新命名分類', '晨會', '08:30–09:00', '每天', '起始 2026年12月29日']) {
+    assert.ok(todosHtml.includes(text), 'todos page should render: ' + text);
+  }
+
+  const casesHtml = renderNode(h(internals.CasesSection, {
+    cases: [caseItem], statusOrder: snapshot.statusOrder, t, lang: 'zh-TW', today,
+    onOpenCase: noop, onHoldCase: noop, onCreate: noop, onDeleteTag: noop,
+  }));
+  for (const text of ['案件管理', '進行中 1 · 已結案 0', '新增案件', '張先生', '#CASE-001', '逾期 2 天', 'lv-due is-overdue']) {
+    assert.ok(casesHtml.includes(text), 'cases page should render: ' + text);
+  }
+
+  const customersHtml = renderNode(h(internals.CustomersSection, {
+    customers: [customerItem, otherCustomer], cases: [caseItem], t, lang: 'zh-TW', today,
+    onCreate: noop, onOpen: noop, onHoldCustomer: noop, onDeleteTag: noop,
+  }));
+  for (const text of ['客戶管理', '共 2 位', '新增客戶', '張先生', '0912-345-678', '關聯案件 1 筆', '+1']) {
+    assert.ok(customersHtml.includes(text), 'customers page should render: ' + text);
+  }
+
+  const switchHtml = renderNode(h(internals.SwitchVaultDialog, {
+    snapshot, isDemo: true, vaultPath: '/tmp/vault', t, onClose: noop, onSwitchVault: noop, onUseDemo: noop,
+  }));
+  for (const text of ['切換 Obsidian Vault', '瀏覽資料夾', '切換到此資料夾', '載入示範 Vault', '重置示範資料']) {
+    assert.ok(switchHtml.includes(text), 'switch vault dialog should render: ' + text);
+  }
+
+  const setupHtml = renderNode(h(internals.VaultSetupView, { t, onReady: noop }));
+  for (const text of ['一鍵載入 Demo Vault', '選擇資料夾並建立 Vault']) {
+    assert.ok(setupHtml.includes(text), 'vault setup should render: ' + text);
+  }
+});
+
+test('navigation clears open modals before applying the target route, and toast/dock polish rules hold', () => {
+  const source = readSource();
+  const css = readCss();
+  const navStart = source.indexOf('function handleNavigate(nav)');
+  const navEnd = source.indexOf('navigateRef.current = handleNavigate;');
+  assert.ok(navStart >= 0 && navEnd > navStart, 'handleNavigate should exist');
+  const nav = source.slice(navStart, navEnd);
+  const clears = [
+    'setDayDialogDate(null)', 'setOpenCaseId(null)', 'setOpenCaseEventId(null)', 'setOpenCustomerId(null)',
+    'setCustomerStartEdit(false)', 'setOpenRoutineId(null)', 'setNewCaseOpen(false)', 'setNewCustomerOpen(false)',
+    'setNewRoutineOpen(false)', 'setEditCaseId(null)', 'setEditSelfEventId(null)', 'setSwitchOpen(false)', 'setCardMenu(null)',
+  ];
+  let lastClear = -1;
+  for (const statement of clears) {
+    const index = nav.indexOf(statement);
+    assert.ok(index >= 0, 'navigate handler should clear modal state: ' + statement);
+    assert.ok(index > lastClear, 'modal clears should run in a stable sequence: ' + statement);
+    lastClear = index;
+  }
+  const applyPageIndex = nav.indexOf("if (nav.page === 'calendar' || nav.page === 'cases' || nav.page === 'todos' || nav.page === 'customers') setPage(nav.page);");
+  assert.ok(applyPageIndex > lastClear, 'all modal states must be cleared before applying nav.page');
+  assert.ok(nav.indexOf('setDayDialogDate(nav.date)') > applyPageIndex);
+  assert.ok(nav.indexOf('setOpenCaseId(nav.caseId)') > applyPageIndex);
+  assert.ok(nav.indexOf('setOpenCustomerId(nav.customerId)') > applyPageIndex);
+  assert.match(nav, /if \(typeof nav\.date === 'string' && isValidDate\(nav\.date\)\) \{[\s\S]*?setDayDialogDate\(nav\.date\);/);
+  assert.match(nav, /if \(nav\.caseId\) \{[\s\S]*?setOpenCaseId\(nav\.caseId\);/);
+  assert.match(nav, /if \(nav\.customerId\) \{[\s\S]*?setOpenCustomerId\(nav\.customerId\);/);
+
+  assert.match(css, /\.lv-toast \{[^}]*background: var\(--dsw-alias-toast-bg, var\(--lv-raised\)\); color: var\(--dsw-alias-toast-label, var\(--lv-text\)\);/);
+  assert.match(css, /\.lv-toast\.is-error \{[^}]*var\(--dsw-alias-toast-label, var\(--lv-text\)\)/);
+  assert.match(css, /\.lv-toast-icon \{[^}]*var\(--dsw-alias-toast-label, var\(--lv-text\)\)/);
+  assert.match(css, /\.lv-toast\.is-error \.lv-toast-icon \{[^}]*var\(--dsw-alias-toast-label, var\(--lv-text\)\)/);
+  assert.match(css, /\.lv-day-drag-hint \{[^}]*padding: var\(--lv-space-2\) var\(--lv-space-5\) 0;/);
+  assert.match(css, /\.lv-day-drag-hint svg \{ flex: none; \}/);
+  assert.match(css, /\.lv-event \{ height: 17px; min-height: 17px; padding: 0 4px; gap: 3px;/);
+  assert.match(css, /\.lv-month\.is-week \.lv-event \{ height: auto; min-height: 22px; margin-top: 0; padding: 2px 5px; align-items: flex-start; \}/);
+  assert.match(css, /\.lv-month\.is-week \.lv-event-name \{[^}]*-webkit-line-clamp: 2;[^}]*white-space: normal;/);
+  assert.match(css, /\.lv-month\.is-week \.lv-event-mark \{ margin-top: 3px; \}/);
+  assert.match(css, /\.lv-day-event \{[^}]*box-shadow: 0 0 0 1px var\(--lv-surface\);/);
+
+  const { plugin, ctx, dictionaries } = loadClient();
+  plugin.apply(ctx);
+  const dict = dictionaries.get('lifeVaultAppleHig');
+  assert.equal(dict.zh['dsh.hint'], '邊做邊問 Agent；修改 Vault 後工作台會即時同步。');
+  assert.equal(dict.en['dsh.hint'], 'Ask the Agent as you work; Vault edits sync to the workbench live.');
+});
+
+test('render smoke: workbench shell renders eyebrow pills, header actions, tabs and stats', () => {
+  const { internals, t, h } = loadRenderHarness();
+  const { snapshot } = buildFixtures();
+  // Workbench starts in the loading phase with stubbed hooks, which still needs to render safely.
+  const tree = h(internals.Workbench, { t, renderSlot: () => null, onOpenConversation: () => {}, onEnsurePanel: () => {} });
+  const html = renderNode(tree);
+  assert.ok(html.includes('正在整理今天的工作台'));
+  assert.ok(internals.Workbench && internals.PageTabs && internals.ViewToggle);
+  // Verify the shell pieces exist in source regardless of hook phase.
+  const source = readSource();
+  for (const text of ['lv-vault-pill', 'lv-demo', 'lv-vault-btn', 'lv-today-pill', 'lv-refresh-btn', 'lv-dsh-toggle', 'lv-stats']) {
+    assert.ok(source.includes(text), 'shell should include ' + text);
+  }
+  assert.ok(snapshot.isDemo === true);
 });

@@ -1,43 +1,41 @@
 /**
  * Host half of the life-vault workbench.
  *
- * The browser half cannot read local files, so this half exposes a small
- * same-origin JSON endpoint backed by the Obsidian life-insurance vault.
- * Reads produce a normalized snapshot; two narrow write operations update
- * case notes and Full Calendar routine task instances in place.
+ * The browser half cannot read local files, so this half exposes small
+ * same-origin JSON endpoints plus an SSE stream backed by an Obsidian
+ * life-insurance vault. The host service owns vault discovery, mutations,
+ * config/prefs persistence and live sync events; DSH agent tools are
+ * registered from the same service.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { createVaultStore, VaultError, initializeVault } from './lib/vault.js';
+import { VaultError, initializeVault } from './lib/vault.js';
 import { ensureVaultAgents } from './lib/vault-agents.js';
 import { seedVaultFiles } from './lib/vault-seeds.js';
+import { createHostService } from './lib/host-service.js';
+import { registerLifeVaultTools } from './lib/agent-tools.js';
 
 const ROUTE = '/api/life-vault-apple-hig';
+const EVENTS_ROUTE = '/api/life-vault-apple-hig/events';
 const CONFIG_FILE = process.env.DSH_LIFE_VAULT_APPLE_HIG_CONFIG
   || path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'life-vault-apple-hig.json');
 const LEGACY_CONFIG_FILE = process.env.DSH_LIFE_VAULT_CONFIG
   || path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'life-vault.json');
+const MAX_BODY_BYTES = 128 * 1024;
+const SSE_HEARTBEAT_MS = 25000;
 
 function isDirectory(target) {
   try { return fs.statSync(target).isDirectory(); } catch { return false; }
 }
 
-function readSavedVaultPath() {
-  for (const file of [CONFIG_FILE, LEGACY_CONFIG_FILE]) {
-    try {
-      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (data && typeof data.vaultPath === 'string' && data.vaultPath.trim()) return data.vaultPath.trim();
-    } catch {}
-  }
-  return '';
-}
-
-function saveVaultPath(vaultPath) {
-  fs.mkdirSync(path.dirname(CONFIG_FILE), { recursive: true });
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify({ vaultPath }, null, 2) + '\n', 'utf8');
+/** Kept for first-run parity; the host service performs the same sequence. */
+function prepareNewVault(target) {
+  const initialized = initializeVault(target);
+  seedVaultFiles(initialized);
+  ensureVaultAgents(initialized);
+  return initialized;
 }
 
 function expandHomePath(value) {
@@ -133,7 +131,7 @@ async function pickFolderDialog() {
   return picked;
 }
 
-/** DSH starts this plugin only when its webserver is available. */
+/** DSH starts this plugin when its webserver is available. */
 export const inject = ['webServer'];
 
 function sendJson(res, status, payload) {
@@ -149,7 +147,17 @@ function failure(res, status, code, message) {
   sendJson(res, status, { ok: false, error: { code, message } });
 }
 
-async function readJsonBody(req, maximum = 32768) {
+function statusForErrorCode(code) {
+  if (!code) return 400;
+  if (code === 'internal') return 500;
+  if (code === 'payload-too-large') return 413;
+  if (code === 'forbidden') return 403;
+  if (code === 'vault-not-configured' || code === 'vault-already-configured' || code === 'demo-vault-missing') return 409;
+  if (code.endsWith('-not-found')) return 404;
+  return 400;
+}
+
+async function readJsonBody(req, maximum = MAX_BODY_BYTES) {
   const chunks = [];
   let total = 0;
   for await (const chunk of req) {
@@ -167,28 +175,43 @@ async function readJsonBody(req, maximum = 32768) {
   catch { throw new VaultError('bad-request', '請求內容不是有效的 JSON。'); }
 }
 
+function isOwner(peer) {
+  return Boolean(peer && peer.principal && peer.principal.kind === 'owner');
+}
+
 /**
- * @param ctx Host context carrying webServer.
- * @param config Optional row config: { vaultPath?: string }.
+ * @param ctx Host context carrying webServer (and optionally tools).
+ * @param config Optional row config:
+ *   { vaultPath?, isDemo?, configFile?, legacyConfigFile?, demoVaultDir?, demoTargetDir?, clock?, discoverEnv? }.
  */
 export function apply(ctx, config) {
-  const configuredPath = (config && typeof config.vaultPath === 'string' && config.vaultPath.trim())
-    ? config.vaultPath.trim()
+  const cfg = config && typeof config === 'object' ? config : {};
+  const configuredPath = (typeof cfg.vaultPath === 'string' && cfg.vaultPath.trim())
+    ? cfg.vaultPath.trim()
     : ((process.env.DSH_LIFE_VAULT_APPLE_HIG_PATH || process.env.DSH_LIFE_VAULT_PATH || '').trim());
-  let vaultPath = configuredPath;
-  if (!vaultPath) {
-    const saved = readSavedVaultPath();
-    if (saved && isDirectory(saved)) vaultPath = saved;
-  }
-  let store = vaultPath ? createVaultStore({ root: path.resolve(vaultPath) }) : null;
+  const vaultPath = configuredPath;
+  const store = vaultPath && isDirectory(vaultPath) ? vaultPath : null;
   if (store) ensureVaultAgents(path.resolve(vaultPath));
+
+  const hostService = createHostService({
+    vaultPath: configuredPath || undefined,
+    isDemo: Boolean(cfg.isDemo),
+    configFile: typeof cfg.configFile === 'string' && cfg.configFile.trim() ? cfg.configFile.trim() : CONFIG_FILE,
+    legacyConfigFile: typeof cfg.legacyConfigFile === 'string' && cfg.legacyConfigFile.trim()
+      ? cfg.legacyConfigFile.trim()
+      : LEGACY_CONFIG_FILE,
+    demoVaultDir: typeof cfg.demoVaultDir === 'string' && cfg.demoVaultDir.trim() ? cfg.demoVaultDir.trim() : undefined,
+    demoTargetDir: typeof cfg.demoTargetDir === 'string' && cfg.demoTargetDir.trim() ? cfg.demoTargetDir.trim() : undefined,
+    clock: typeof cfg.clock === 'function' ? cfg.clock : undefined,
+    discoverEnv: cfg.discoverEnv === undefined ? undefined : Boolean(cfg.discoverEnv),
+  });
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: ROUTE,
     auth: 'required',
     handler: async (req, res, peer) => {
-      if (!peer || peer.principal.kind !== 'owner') {
+      if (!isOwner(peer)) {
         failure(res, 403, 'forbidden', '只有本機工作台擁有者可以存取資料。');
         return;
       }
@@ -196,15 +219,19 @@ export function apply(ctx, config) {
         if (req.method === 'GET') {
           const url = new URL(req.url || ROUTE, 'http://localhost');
           if (url.searchParams.get('setup') === '1') {
-            sendJson(res, 200, { ok: true, configured: Boolean(store), vaultPath: store ? vaultPath : null });
-            return;
-          }
-          if (!store) {
-            failure(res, 409, 'vault-not-configured', '尚未設定 Obsidian Vault。');
+            sendJson(res, 200, hostService.getSetup());
             return;
           }
           const month = url.searchParams.get('month') || undefined;
-          sendJson(res, 200, { ok: true, snapshot: store.snapshot({ month }) });
+          if (url.searchParams.get('summary') === '1') {
+            const summary = hostService.getSummary({ month });
+            const status = summary && summary.ok === false
+              ? statusForErrorCode(summary.error && summary.error.code)
+              : 200;
+            sendJson(res, status, summary);
+            return;
+          }
+          sendJson(res, 200, hostService.getSnapshot(month));
           return;
         }
         if (req.method === 'POST') {
@@ -234,179 +261,26 @@ export function apply(ctx, config) {
             return;
           }
           if (body.action === 'setupVault') {
-            if (store) {
-              failure(res, 409, 'vault-already-configured', '已經設定過 Obsidian Vault。');
-              return;
-            }
             const requested = typeof body.path === 'string' ? expandHomePath(body.path) : '';
             if (!requested) {
               failure(res, 400, 'path-required', '請選擇要建立 Vault 的資料夾路徑。');
               return;
             }
-            const resolved = path.isAbsolute(requested) ? path.resolve(requested) : path.resolve(os.homedir(), requested);
-            const initialized = initializeVault(resolved);
-            seedVaultFiles(initialized);
-            ensureVaultAgents(initialized);
-            saveVaultPath(initialized);
-            vaultPath = initialized;
-            store = createVaultStore({ root: initialized });
-            sendJson(res, 200, { ok: true, vaultPath: initialized, snapshot: store.snapshot() });
+          }
+          const result = await hostService.dispatchMutation(body.action, body);
+          if (result && result.ok === false) {
+            const code = result.error && result.error.code ? result.error.code : 'bad-request';
+            sendJson(res, statusForErrorCode(code), result);
             return;
           }
-          if (!store) {
-            failure(res, 409, 'vault-not-configured', '尚未設定 Obsidian Vault。');
-            return;
-          }
-          if (body.action === 'updateCase') {
-            const snapshot = await store.updateCase(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'updateCaseMeta') {
-            const snapshot = await store.updateCaseMeta(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'deleteCase') {
-            const snapshot = await store.deleteCase(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'deleteCustomer') {
-            const snapshot = await store.deleteCustomer(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'deleteTag') {
-            const snapshot = await store.deleteTag(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'deleteRoutine') {
-            const snapshot = await store.deleteRoutine(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'deleteCaseEvent') {
-            const snapshot = await store.deleteCaseEvent(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'addCaseEvent') {
-            const snapshot = await store.addCaseEvent(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'completeCase') {
-            const snapshot = await store.completeCase(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'uncompleteCase') {
-            const snapshot = await store.uncompleteCase(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'updateHistoryRecord') {
-            const snapshot = await store.updateHistoryRecord(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'deleteHistoryRecord') {
-            const snapshot = await store.deleteHistoryRecord(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'toggleHistoryRecord') {
-            const snapshot = await store.toggleHistoryRecord(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'closeCase') {
-            const snapshot = await store.closeCase(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'reopenCase') {
-            const snapshot = await store.reopenCase(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'toggleTask') {
-            const snapshot = await store.toggleTask(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'createCustomer') {
-            const snapshot = await store.createCustomer(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'updateCustomer') {
-            const snapshot = await store.updateCustomer(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'addCustomerVisit') {
-            const snapshot = await store.addCustomerVisit(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'updateCustomerVisit') {
-            const snapshot = await store.updateCustomerVisit(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'deleteCustomerVisit') {
-            const snapshot = await store.deleteCustomerVisit(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'addSelfEvent') {
-            const snapshot = await store.addSelfEvent(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'updateSelfEvent') {
-            const snapshot = await store.updateSelfEvent(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'deleteSelfEvent') {
-            const snapshot = await store.deleteSelfEvent(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'createCase') {
-            const snapshot = await store.createCase(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'createRoutine') {
-            const snapshot = await store.createRoutine(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'updateRoutine') {
-            const snapshot = await store.updateRoutine(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          if (body.action === 'renameRoutineCategory') {
-            const snapshot = await store.renameRoutineCategory(body);
-            sendJson(res, 200, { ok: true, snapshot });
-            return;
-          }
-          failure(res, 400, 'bad-request', '不支援的操作。');
+          sendJson(res, 200, result);
           return;
         }
         res.setHeader('allow', 'GET, POST');
         failure(res, 405, 'method-not-allowed', '只支援 GET 與 POST。');
       } catch (error) {
         if (error instanceof VaultError) {
-          const notFound = error.code === 'case-not-found' || error.code === 'task-not-found'
-            || error.code === 'customer-not-found';
-          failure(res, notFound ? 404 : 400, error.code, error.message);
+          failure(res, statusForErrorCode(error.code), error.code, error.message);
           return;
         }
         if (ctx.logger && typeof ctx.logger.error === 'function') {
@@ -416,4 +290,63 @@ export function apply(ctx, config) {
       }
     },
   }), 'life-vault-apple-hig: vault API');
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: EVENTS_ROUTE,
+    auth: 'required',
+    handler: (req, res, peer) => {
+      if (!isOwner(peer)) {
+        failure(res, 403, 'forbidden', '只有本機工作台擁有者可以存取資料。');
+        return;
+      }
+      if (req.method !== 'GET') {
+        res.setHeader('allow', 'GET');
+        failure(res, 405, 'method-not-allowed', '只支援 GET。');
+        return;
+      }
+      res.statusCode = 200;
+      res.setHeader('content-type', 'text/event-stream; charset=utf-8');
+      res.setHeader('cache-control', 'no-cache');
+      res.setHeader('connection', 'keep-alive');
+      res.setHeader('x-accel-buffering', 'no');
+      res.write(': connected\n\n');
+      if (typeof res.flushHeaders === 'function') {
+        try { res.flushHeaders(); } catch {}
+      }
+
+      let closed = false;
+      const send = event => {
+        if (closed) return;
+        try {
+          res.write('event: ' + event.type + '\ndata: ' + JSON.stringify(event) + '\n\n');
+        } catch {}
+      };
+      const unsubscribe = hostService.subscribe(send);
+      const timer = setInterval(() => {
+        if (closed) return;
+        try { res.write(': ping\n\n'); } catch {}
+      }, SSE_HEARTBEAT_MS);
+      if (timer && typeof timer.unref === 'function') timer.unref();
+
+      const cleanup = () => {
+        if (closed) return;
+        closed = true;
+        unsubscribe();
+        clearInterval(timer);
+      };
+      if (req && typeof req.on === 'function') req.on('close', cleanup);
+      if (res && typeof res.on === 'function') res.on('close', cleanup);
+    },
+  }), 'life-vault-apple-hig: vault events');
+
+  // Register the agent tools in a child fiber so profiles without the tools
+  // service still activate the workbench.
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['tools'], toolCtx => registerLifeVaultTools(toolCtx, hostService));
+  } else {
+    registerLifeVaultTools(ctx, hostService);
+  }
+
+  return hostService;
 }
