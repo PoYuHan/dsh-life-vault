@@ -124,7 +124,7 @@ function renderNode(node) {
   }
   if (node.type === 'fragment') return node.children.map(renderNode).join('');
   const attrs = Object.keys(node.props || {})
-    .filter(key => key === 'class' || key === 'className' || key === 'title' || key === 'aria-label' || key === 'aria-pressed' || key === 'role')
+    .filter(key => key === 'class' || key === 'className' || key === 'id' || key === 'title' || key === 'aria-label' || key === 'aria-pressed' || key === 'aria-expanded' || key === 'aria-controls' || key === 'role')
     .map(key => {
       const value = key === 'className' ? node.props[key] : node.props[key];
       if (typeof value === 'boolean') return value ? ' ' + key : '';
@@ -155,7 +155,7 @@ test('client bundle registers the main panel and sidebar entry with both locales
   assert.equal(dict.zh.title, '客戶管理工作台');
   assert.equal(dict.zh['page.calendar'], '行事曆');
   assert.equal(dict.zh['page.cases'], '案件');
-  assert.equal(dict.zh['page.todos'], '代辦事項');
+  assert.equal(dict.zh['page.todos'], '待辦事項');
   assert.equal(dict.zh['page.customers'], '客戶');
   assert.ok(dict.en['customers.add'] && dict.en['calendar.monthNext']);
   assert.equal(effects.length, 1);
@@ -203,6 +203,7 @@ test('locale dictionaries keep parity and cover every t() key used by the client
     'settings.dshWidthLabel', 'settings.dshWidthNarrow', 'settings.dshWidthMedium', 'settings.dshWidthWide',
     'settings.displayModeDefault', 'settings.syncSection', 'settings.refreshNow', 'settings.close', 'event.syncToCustomer',
     'event.syncToCustomerCase', 'customers.visitCaseBadge', 'customers.editButton',
+    'customers.linkedExpand', 'customers.linkedCollapse',
   ]) {
     assert.ok(dict.zh[key], 'zh key missing: ' + key);
     assert.ok(dict.en[key], 'en key missing: ' + key);
@@ -211,8 +212,14 @@ test('locale dictionaries keep parity and cover every t() key used by the client
   assert.equal(dict.zh['calendar.viewWeek'], '週檢視');
   assert.equal(dict.zh['legend.events'], '行程');
   assert.equal(dict.en['legend.events'], 'Events');
-  assert.equal(dict.zh['legend.tasks'], '代辦');
+  assert.equal(dict.zh['legend.tasks'], '待辦');
   assert.equal(dict.en['legend.tasks'], 'To-dos');
+  assert.equal(source.includes('代辦'), false, 'no 代辦 typo anywhere in client.js');
+  assert.equal(Object.values(dict.zh).some(value => typeof value === 'string' && value.includes('代辦')), false, 'no ZH locale value may contain 代辦');
+  assert.equal(dict.zh['customers.linkedExpand'], '展開');
+  assert.equal(dict.en['customers.linkedExpand'], 'Expand');
+  assert.equal(dict.zh['customers.linkedCollapse'], '收合');
+  assert.equal(dict.en['customers.linkedCollapse'], 'Collapse');
   assert.equal(dict.zh['settings.open'], '設定');
   assert.equal(dict.zh['customers.editButton'], '編輯客戶');
   assert.equal(dict.en['customers.editButton'], 'Edit customer');
@@ -393,22 +400,29 @@ test('shell header is clean with settings, today pill and refresh plus a bottom-
   assert.equal(header.includes('lv-eyebrow'), false, 'header should not render the grey eyebrow');
   assert.equal(header.includes('t(\'eyebrow\')'), false, 'header should not render the eyebrow text');
   assert.equal(header.includes('lv-dsh-toggle'), false, 'header should not render the AI/DSH toggle button');
-  assert.match(header, /h\('div', \{ className: 'lv-heading' \},\s*h\('h1', \{ className: 'lv-title' \}, t\('title'\)\)\)/);
+  assert.match(header, /h\('div', \{ className: 'lv-heading' \},\s*h\('h1', \{ className: 'lv-title' \}, t\('title'\)\),\s*h\('button', \{/);
   assert.match(header, /className: 'lv-vault-btn lv-settings-btn'/);
   assert.match(header, /onClick: \(\) => setSwitchOpen\(true\), title: t\('settings\.open'\)/);
   assert.match(header, /h\(Icon, \{ name: 'settings', size: 15 \}\), t\('settings\.open'\)\)/);
   assert.match(source, /settings: \[\s*\['circle', \{ cx: 12, cy: 12, r: 3\.2 \}\]/);
   assert.match(header, /className: 'lv-today-pill'[\s\S]*?t\('todayChip'\) \+ ' · ' \+ monthDay\(snapshot\.today, lang\)/);
   assert.match(header, /className: 'lv-refresh-btn'/);
-  // Floating AI assistant button appears bottom-left when the dock is closed and no modal is open.
-  assert.match(source, /!dshOpen && !modalOpen \? h\('button', \{\s*type: 'button',\s*className: 'lv-ai-fab',\s*onClick: \(\) => setDshOpen\(true\),\s*'aria-expanded': 'false',\s*title: t\('dsh\.open'\),\s*'aria-label': t\('dsh\.open'\),\s*\}, h\(Icon, \{ name: 'chat', size: 16 \}\), h\('span', null, t\('dsh\.open'\)\)\) : null,/);
-  assert.match(css, /\.lv-ai-fab \{ position: absolute; left: 24px; bottom: 52px; z-index: 30; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 18px; border: 1px solid var\(--lv-accent-border\); border-radius: 999px; background: var\(--lv-btn-primary-bg\); color: var\(--lv-btn-primary-fg\)/);
-  assert.equal(/\.lv-ai-fab \{[^}]*position: fixed/.test(css), false, 'AI fab must anchor to .lv-page, not the viewport');
-  assert.match(css, /\.lv-ai-fab:active \{ opacity: \.9; \}/);
-  assert.equal(css.includes('.lv-page.has-workbench:not(.has-dsh) .lv-footer'), false, 'footer must stay left-aligned with the calendar');
+  // AI assistant toggle now sits in .lv-heading right next to the title; no floating fab, no footer.
+  assert.match(header, /h\('div', \{ className: 'lv-heading' \},\s*h\('h1', \{ className: 'lv-title' \}, t\('title'\)\),\s*h\('button', \{\s*type: 'button',\s*className: 'lv-title-ai-btn' \+ \(dshOpen \? ' is-active' : ''\),\s*onClick: \(\) => setDshOpen\(open => !open\),\s*'aria-expanded': dshOpen \? 'true' : 'false',\s*'aria-controls': dshOpen \? 'lv-dsh-dock' : undefined,\s*title: dshOpen \? t\('dsh\.close'\) : t\('dsh\.open'\),\s*'aria-label': dshOpen \? t\('dsh\.close'\) : t\('dsh\.open'\),\s*\}, h\(Icon, \{ name: 'chat', size: 15 \}\), h\('span', null, t\('dsh\.open'\)\)\)\)/);
+  assert.equal(source.includes('lv-ai-fab'), false, 'floating AI fab element and CSS should be removed');
+  assert.equal(css.includes('lv-ai-fab'), false, 'no .lv-ai-fab CSS rules remain');
+  assert.match(css, /\.lv-heading \{ display: flex; align-items: center; gap: 12px; flex-wrap: wrap; \}/);
+  assert.match(css, /\.lv-title-ai-btn \{ display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var\(--lv-accent-border\); border-radius: 999px; background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\); font-size: var\(--lv-font-footnote\); font-weight: var\(--lv-weight-semibold\); white-space: nowrap; cursor: pointer;/);
+  assert.match(css, /\.lv-title-ai-btn:active \{ background: color-mix\(in srgb, var\(--lv-accent\) 20%, transparent\); \}/);
+  assert.match(css, /\.lv-title-ai-btn\.is-active \{ background: var\(--lv-btn-primary-bg\); color: var\(--lv-btn-primary-fg\); border-color: var\(--lv-accent-border\); \}/);
+  const wbStart = source.indexOf('function Workbench(');
+  const wbEnd = source.indexOf('function showStatsForPage(');
+  const workbenchSource = source.slice(wbStart, wbEnd);
+  assert.equal(workbenchSource.includes("h('footer'"), false, 'Workbench footer should be removed');
+  assert.equal(workbenchSource.includes('footer.source'), false);
+  assert.equal(workbenchSource.includes('footer.local'), false);
+  assert.equal(css.includes('.lv-page.has-workbench:not(.has-dsh) .lv-footer'), false);
   assert.equal(/\.lv-footer \{[^}]*padding-left: 136px/.test(css), false);
-  assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?\.lv-ai-fab \{ left: 16px; bottom: 16px; \}/);
-  assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?\.lv-page\.has-workbench \.lv-footer \{ padding-bottom: 60px; \}/);
   assert.match(css, /\.lv-tabs \{ gap: 4px; margin-bottom: 10px; \}/);
   assert.match(css, /\.lv-tab\.is-active \{ background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\); \}/);
   assert.match(css, /\.lv-tab\.is-active::after \{[^}]*height: 3px[^}]*background: var\(--lv-accent\)/);
@@ -730,7 +744,11 @@ test('customer detail shows phone and email, explicit edit button, clickable rel
   const viewStart = dialog.indexOf('} else {', dialog.indexOf('let body;'));
   const viewEnd = dialog.indexOf('let eyebrowIcon', viewStart);
   const viewBody = dialog.slice(viewStart, viewEnd);
-  assert.match(viewBody, /heroCard,\s*customerActionRow,\s*deleteCustomerBlock,\s*linked,\s*notesSection,\s*visitsNode,\s*sourceNote/);
+  assert.match(viewBody, /heroCard,\s*customerActionRow,\s*deleteCustomerBlock,\s*visitsNode,\s*linked,\s*notesSection,\s*sourceNote/);
+  const visitsIdx = viewBody.indexOf('visitsNode,');
+  const linkedIdx = viewBody.indexOf('linked,');
+  const notesIdx = viewBody.indexOf('notesSection,');
+  assert.ok(visitsIdx >= 0 && linkedIdx > visitsIdx && notesIdx > linkedIdx, 'view body order should be visits → linked cases → notes');
   assert.equal(viewBody.includes('contactSection'), false);
   assert.equal(viewBody.includes('tagsSection'), false);
   assert.equal(viewBody.includes('relationsSection'), false);
@@ -740,6 +758,17 @@ test('customer detail shows phone and email, explicit edit button, clickable rel
   assert.match(css, /\.lv-customer-hero-relations \{ border-top: 1px solid var\(--lv-divider\); padding-top: 8px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; \}/);
   assert.match(dialog, /t\('customers\.linkedCasesTitle'\)/);
   assert.match(dialog, /t\('customers\.linkedEmpty'\)/);
+  assert.match(dialog, /const \[linkedCasesOpen, setLinkedCasesOpen\] = useState\(false\);/);
+  assert.match(dialog, /useEffect\(\(\) => \{ setLinkedCasesOpen\(false\); \}, \[customer \? customer\.id : ''\]\);/);
+  assert.match(dialog, /className: 'lv-detail-section lv-collapsible-section', 'aria-labelledby': 'lv-linked-cases-title'/);
+  assert.match(dialog, /h\('h3', \{ className: 'lv-collapse-heading', id: 'lv-linked-cases-title' \},/);
+  assert.match(dialog, /className: 'lv-collapse-toggle',\s*'aria-expanded': linkedCasesOpen \? 'true' : 'false',\s*'aria-controls': 'lv-linked-cases-panel',\s*onClick: \(\) => setLinkedCasesOpen\(open => !open\)/);
+  assert.match(dialog, /linkedCasesOpen \? t\('customers\.linkedCollapse'\) : t\('customers\.linkedExpand'\)/);
+  assert.match(dialog, /h\('span', \{ className: 'lv-count-badge' \}, orderedLinked\.length\)/);
+  assert.match(dialog, /linkedCasesOpen \? h\('div', \{ id: 'lv-linked-cases-panel', className: 'lv-collapse-body' \},/);
+  assert.match(css, /\.lv-collapse-toggle \{ width: 100%; min-height: 44px; padding: 0; border: 0; border-radius: var\(--lv-radius-m\); background: transparent; color: var\(--lv-text\)/);
+  assert.match(css, /\.lv-collapse-state \{ display: inline-flex; align-items: center; gap: 4px; color: var\(--lv-text-2\)/);
+  assert.match(css, /\.lv-collapse-body \{ margin-top: var\(--lv-space-2\); \}/);
   assert.match(dialog, /t\('customers\.notesTitle'\)/);
   assert.match(dialog, /t\('customers\.visitsTitle'\)/);
   assert.match(dialog, /customers\.addVisit/);
@@ -796,7 +825,7 @@ test('todos page exposes explicit rename-category button, routine metadata rows 
   assert.match(todos, /routineTimeLabel\(routine, t\)/);
   assert.match(todos, /h\(Icon, \{ name: 'refresh', size: 12 \}\), routineRepeatText\(routine, t, lang\)/);
   assert.match(todos, /h\(Icon, \{ name: 'calendar', size: 12 \}\), routineDateRangeText\(routine, t\)/);
-  assert.match(todos, /todos\.pageSubtitle/);
+  assert.equal(todos.includes('subtitle:'), false, 'Todos SectionHead should omit subtitle');
   assert.match(todos, /className: 'lv-btn-primary', onClick: onCreate/);
   const routineStart = source.indexOf('function RoutineDialog(');
   const routineEnd = source.indexOf('function caseDueClass(');
@@ -1172,15 +1201,25 @@ test('render smoke: customer dialog shows contact details, tags, relations with 
   assert.ok(html.includes('lv-customer-hero-tags'), 'tags should be integrated in hero');
   const heroIdx = html.indexOf('lv-customer-hero');
   const actionIdx = html.indexOf('lv-customer-action-row');
-  const linkedIdx = html.indexOf('lv-linked-cases');
-  assert.ok(heroIdx >= 0 && actionIdx > heroIdx && linkedIdx > actionIdx, 'hero → action row → linked cases order');
+  const visitsIdx = html.indexOf('lv-visit-section');
+  const linkedHeadingIdx = html.indexOf('lv-collapse-heading');
+  const notesIdx = html.indexOf('lv-customer-notes-title');
+  assert.ok(heroIdx >= 0 && actionIdx > heroIdx && visitsIdx > actionIdx && linkedHeadingIdx > visitsIdx && notesIdx > linkedHeadingIdx, 'view order: hero → action row → visits → linked cases → notes');
   assert.ok(html.indexOf('0912-345-678') > heroIdx && html.indexOf('0912-345-678') < actionIdx, 'phone sits inside hero above action row');
   assert.ok(html.indexOf('家庭關係') > heroIdx && html.indexOf('家庭關係') < actionIdx, '家庭關係 sits inside hero above action row');
   assert.ok(html.indexOf('儲蓄險') > heroIdx && html.indexOf('儲蓄險') < actionIdx, 'tags sit inside hero above action row');
   assert.equal(html.includes('lv-customer-contact-title'), false);
   assert.equal(html.includes('lv-customer-tags-title'), false);
   assert.equal(html.includes('lv-customer-relations-title'), false);
-  assert.ok(html.includes('下一個行程'), 'linked cases show next schedule');
+  // 關聯案件 is collapsed by default: toggle heading shows count + 展開, panel content is absent.
+  assert.ok(html.includes('lv-collapse-toggle'));
+  assert.ok(html.includes('aria-expanded="false"'));
+  assert.ok(html.includes('aria-controls="lv-linked-cases-panel"'));
+  assert.ok(html.includes('展開'));
+  assert.ok(html.includes('關聯案件'));
+  assert.ok(html.includes('lv-collapse-state'));
+  assert.equal(html.includes('id="lv-linked-cases-panel"'), false, 'collapsed panel should not render its body id');
+  assert.equal(html.includes('下一個行程'), false, 'collapsed linked cases should not render linked case rows');
   assert.equal(html.includes('逾期'), false, 'linked cases must not render overdue countdown text');
   // Empty contact values render explicit placeholders.
   const emptyHtml = renderNode(h(internals.CustomerDialog, {
@@ -1190,7 +1229,7 @@ test('render smoke: customer dialog shows contact details, tags, relations with 
     onDeleteCustomer: noop, onOpenCase: noop, onOpenCustomer: noop, onDeleteTag: noop,
   }));
   assert.ok(emptyHtml.includes('尚未填寫'));
-  assert.ok(emptyHtml.includes('這位客戶目前沒有關聯案件。'));
+  assert.equal(emptyHtml.includes('這位客戶目前沒有關聯案件。'), false, 'collapsed linked cases hides the empty message until expanded');
   assert.ok(emptyHtml.includes('尚未建立家庭關係'));
   // Case-synced visits show the compact 案件行程 badge.
   const linkedVisitCustomer = Object.assign({}, customerItem, {
@@ -1219,7 +1258,7 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
     onChangeView: noop, onPrev: noop, onNext: noop, onToday: noop,
     onOpenCase: noop, onOpenCustomer: noop, onOpenSelfEvent: noop, onOpenDay: noop,
   }));
-  for (const text of ['月檢視', '週檢視', '行程', '代辦', 'lv-legend-swatch--event', 'lv-legend-swatch--task', '2026 年 12 月', 'lv-view-seg-btn', 'lv-day-date', 'is-today']) {
+  for (const text of ['月檢視', '週檢視', '行程', '待辦', 'lv-legend-swatch--event', 'lv-legend-swatch--task', '2026 年 12 月', 'lv-view-seg-btn', 'lv-day-date', 'is-today']) {
     assert.ok(calendarHtml.includes(text), 'month calendar should render: ' + text);
   }
   assert.equal(calendarHtml.includes('待辦行程'), false, 'old single legend chip should be replaced');
@@ -1253,20 +1292,23 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
     routines: [routine], t, lang: 'zh-TW', today,
     onOpen: noop, onHoldRoutine: noop, onCreate: noop, onRenameCategory: noop,
   }));
-  for (const text of ['代辦事項', '共 1 項例行', '新增例行', '重新命名分類', '晨會', '08:30–09:00', '每天', '起始 2026年12月29日']) {
+  for (const text of ['待辦事項', '新增例行', '重新命名分類', '晨會', '08:30–09:00', '每天', '起始 2026年12月29日']) {
     assert.ok(todosHtml.includes(text), 'todos page should render: ' + text);
   }
+  assert.equal(todosHtml.includes('lv-sec-sub'), false, 'Todos header should omit the subtitle');
+  assert.equal(todosHtml.includes('共 1 項例行'), false);
 
   const casesHtml = renderNode(h(internals.CasesSection, {
     cases: [caseItem], statusOrder: snapshot.statusOrder, t, lang: 'zh-TW', today,
     onOpenCase: noop, onHoldCase: noop, onCreate: noop, onDeleteTag: noop,
   }));
-  for (const text of ['案件管理', '進行中 1 · 已結案 0', '新增案件', '張先生', '#CASE-001', '12/27', 'lv-due is-past']) {
+  for (const text of ['案件管理', '新增案件', '張先生', '#CASE-001', '12/27', 'lv-due is-past']) {
     assert.ok(casesHtml.includes(text), 'cases page should render: ' + text);
   }
+  assert.equal(casesHtml.includes('lv-sec-sub'), false, 'Cases header should omit the subtitle');
+  assert.equal(casesHtml.includes('進行中 1 · 已結案 0'), false);
   assert.equal(casesHtml.includes('逾期'), false, 'cases page must not render overdue countdown text');
   assert.equal(casesHtml.includes('is-overdue'), false, 'cases page must not render overdue red styling');
-  assert.equal(casesHtml.includes('逾期'), false);
   const casesListHtmlNoOverdue = renderNode(h(internals.CasesSection, {
     cases: [caseItem], statusOrder: snapshot.statusOrder, t, lang: 'zh-TW', today, defaultView: 'list',
     onOpenCase: noop, onHoldCase: noop, onCreate: noop, onDeleteTag: noop,
@@ -1423,9 +1465,10 @@ test('render smoke: workbench shell renders clean header actions, tabs and stats
   assert.ok(internals.SettingsDialog && internals.SwitchVaultDialog === internals.SettingsDialog);
   // Verify the shell pieces exist in source regardless of hook phase.
   const source = readSource();
-  for (const text of ['lv-settings-btn', 'lv-vault-btn', 'lv-today-pill', 'lv-refresh-btn', 'lv-ai-fab', 'lv-stats']) {
+  for (const text of ['lv-settings-btn', 'lv-vault-btn', 'lv-today-pill', 'lv-refresh-btn', 'lv-title-ai-btn', 'lv-stats']) {
     assert.ok(source.includes(text), 'shell should include ' + text);
   }
+  assert.equal(source.includes('lv-ai-fab'), false);
   const workbenchStart = source.indexOf('function Workbench(');
   const headerStart = source.indexOf("const header = h('header'", workbenchStart);
   const headerEnd = source.indexOf('const toolFeedBar =', headerStart);
@@ -1435,8 +1478,13 @@ test('render smoke: workbench shell renders clean header actions, tabs and stats
   assert.equal(header.includes('vault.demoBadge'), false);
   assert.equal(header.includes('lv-eyebrow'), false);
   assert.equal(header.includes('lv-dsh-toggle'), false);
-  // The bottom-left AI fab renders only when the dock is closed and no modal is open.
-  assert.match(source, /!dshOpen && !modalOpen \? h\('button', \{\s*type: 'button',\s*className: 'lv-ai-fab',/);
+  // The AI assistant toggle lives in .lv-heading right after the title; no floating fab or footer.
+  assert.match(header, /h\('div', \{ className: 'lv-heading' \},\s*h\('h1', \{ className: 'lv-title' \}, t\('title'\)\),\s*h\('button', \{\s*type: 'button',\s*className: 'lv-title-ai-btn' \+ \(dshOpen \? ' is-active' : ''\),/);
+  assert.match(header, /h\(Icon, \{ name: 'chat', size: 15 \}\), h\('span', null, t\('dsh\.open'\)\)\)/);
+  const shellStart = source.indexOf('function Workbench(');
+  const shellEnd = source.indexOf('function showStatsForPage(');
+  assert.equal(source.slice(shellStart, shellEnd).includes('lv-ai-fab'), false);
+  assert.equal(source.slice(shellStart, shellEnd).includes('lv-footer'), false);
   assert.ok(snapshot.isDemo === true);
 });
 

@@ -2435,17 +2435,17 @@ test('ROC dates are accepted and normalized by case, history, visit, self-event 
     assert.equal(fs.existsSync(path.join(dir, '行程', '2026-12-29 民國行程.md')), true);
 
     snapshot = await store.createRoutine({
-      title: '民國代辦', allDay: true, fcrDaily: true, startRecur: '115/12/21',
+      title: '民國待辦', allDay: true, fcrDaily: true, startRecur: '115/12/21',
     });
-    let routine = snapshot.routines.find(item => item.title === '民國代辦');
+    let routine = snapshot.routines.find(item => item.title === '民國待辦');
     assert.equal(routine.startRecur, '2026-12-21');
-    assert.equal(snapshot.days.find(day => day.date === '2026-12-21').tasks.some(task => task.title === '民國代辦'), true);
+    assert.equal(snapshot.days.find(day => day.date === '2026-12-21').tasks.some(task => task.title === '民國待辦'), true);
     snapshot = await store.updateRoutine({
-      id: routine.id, title: '民國代辦', allDay: true, fcrDaily: true, startRecur: '民國115年12月23日',
+      id: routine.id, title: '民國待辦', allDay: true, fcrDaily: true, startRecur: '民國115年12月23日',
     });
     routine = snapshot.routines.find(item => item.id === routine.id);
     assert.equal(routine.startRecur, '2026-12-23');
-    assert.equal(snapshot.days.find(day => day.date === '2026-12-22').tasks.some(task => task.title === '民國代辦'), false);
+    assert.equal(snapshot.days.find(day => day.date === '2026-12-22').tasks.some(task => task.title === '民國待辦'), false);
 
     // Invalid ROC/Gregorian dates keep the original error codes.
     await rejectsCode(store.createCase({ customer: '陳小姐', title: '壞日期', next: 'x', due: '115/13/40' }), 'due-invalid');
@@ -2695,7 +2695,7 @@ test('canonical DemoVault snapshot exposes the full expected dataset', () => {
   const markdownFiles = relative => fs.readdirSync(path.join(demoVault, relative)).filter(name => name.endsWith('.md'));
   assert.equal(markdownFiles('每日').length, 10);
   assert.equal(markdownFiles('範本').length, 4);
-  assert.ok(markdownFiles('範本').includes('代辦事項範本.md'));
+  assert.ok(markdownFiles('範本').includes('待辦事項範本.md'));
   assert.equal(markdownFiles('例行').length, 6);
   assert.deepEqual(markdownFiles('例行').filter(name => /^\d{4}-\d{2}-\d{2} /.test(name)), ['2026-12-21 看今天要追的案件.md']);
   assert.equal(markdownFiles('行程').length, 6);

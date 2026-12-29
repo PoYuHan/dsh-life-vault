@@ -2365,8 +2365,8 @@ function createCaseSync(root, input, now) {
 
 function routineInput(root, body, existing, now) {
   const title = typeof body.title === 'string' ? body.title.trim().replace(/\s+/g, ' ') : (existing ? existing.title : '');
-  if (!title) throw new VaultError('title-required', '請填寫代辦事項名稱。');
-  if (title.length > 80) throw new VaultError('title-too-long', '代辦事項名稱最多 80 個字。');
+  if (!title) throw new VaultError('title-required', '請填寫待辦事項名稱。');
+  if (title.length > 80) throw new VaultError('title-too-long', '待辦事項名稱最多 80 個字。');
   const categoryRaw = typeof body.category === 'string' ? body.category.trim().replace(/\s+/g, ' ') : '';
   const category = categoryRaw || (existing ? existing.category : '未分類');
   if (category.length > 40) throw new VaultError('category-too-long', '分類最多 40 個字。');
@@ -2439,7 +2439,7 @@ function createRoutineSync(root, body, now) {
   const data = routineInput(root, body, null, now);
   const directory = path.join(root, ROUTINE_DIR);
   fs.mkdirSync(directory, { recursive: true });
-  const base = safeFileStem(data.title, '代辦事項');
+  const base = safeFileStem(data.title, '待辦事項');
   let fileName = base + '.md';
   let suffix = 2;
   while (fs.existsSync(path.join(directory, fileName))) {
@@ -2487,11 +2487,11 @@ function renameRoutineCategorySync(root, body) {
 function deleteRoutineSync(root, input, now) {
   const body = input && typeof input === 'object' ? input : {};
   const id = typeof body.id === 'string' ? body.id : '';
-  if (!id) throw new VaultError('bad-request', '缺少代辦事項編號。');
+  if (!id) throw new VaultError('bad-request', '缺少待辦事項編號。');
   const directory = path.join(root, ROUTINE_DIR);
   const files = listFiles(directory, '.md');
   const masterFile = files.find(file => file.slice(0, -3) === id);
-  if (!masterFile) throw new VaultError('task-not-found', '找不到這個代辦事項。');
+  if (!masterFile) throw new VaultError('task-not-found', '找不到這個待辦事項。');
   const overrides = [];
   for (const name of files) {
     if (name === masterFile) continue;
@@ -2509,15 +2509,15 @@ function deleteRoutineSync(root, input, now) {
 
 function updateRoutineSync(root, body, now) {
   const id = typeof body.id === 'string' ? body.id : '';
-  if (!id) throw new VaultError('bad-request', '缺少代辦事項編號。');
+  if (!id) throw new VaultError('bad-request', '缺少待辦事項編號。');
   const directory = path.join(root, ROUTINE_DIR);
   const fileName = listFiles(directory, '.md').find(file => file.slice(0, -3) === id);
-  if (!fileName) throw new VaultError('task-not-found', '找不到這個代辦事項。');
+  if (!fileName) throw new VaultError('task-not-found', '找不到這個待辦事項。');
   const file = path.join(directory, fileName);
   const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
   const routines = readRoutines(root);
   const existing = routines.masters.find(master => master.id === id);
-  if (!existing) throw new VaultError('task-not-found', '找不到這個代辦事項。');
+  if (!existing) throw new VaultError('task-not-found', '找不到這個待辦事項。');
   const data = routineInput(root, body, existing, now);
   let raw = setFrontmatterFields(text, {
     title: data.title, 分類: data.category, allDay: data.allDay,

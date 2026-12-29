@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "壽險工作台",
-    "description": "在左側欄開啟「壽險工作台」：依 Apple HIG 的 Web/DSH 替代原則重構的 DSH 工作台，直接讀寫 Obsidian 壽險 Vault。四個頁籤提供整月月曆＋當日行程時間軸＋今日待辦、案件（進度紀錄／完成／結案／重開）、代辦事項與客戶；表單有未儲存變更確認、鍵盤與螢幕閱讀器語意、44px 觸控目標，並支援 Reduce Motion、Reduce Transparency 與 Increase Contrast。此為 Web/DSH 近似實作，非 Apple 原生 App。"
+    "description": "在左側欄開啟「壽險工作台」：依 Apple HIG 的 Web/DSH 替代原則重構的 DSH 工作台，直接讀寫 Obsidian 壽險 Vault。四個頁籤提供整月月曆＋當日行程時間軸＋今日待辦、案件（進度紀錄／完成／結案／重開）、待辦事項與客戶；表單有未儲存變更確認、鍵盤與螢幕閱讀器語意、44px 觸控目標，並支援 Reduce Motion、Reduce Transparency 與 Increase Contrast。此為 Web/DSH 近似實作，非 Apple 原生 App。"
   }
 }

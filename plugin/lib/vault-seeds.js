@@ -9,7 +9,7 @@ export const VAULT_SEED_FILES = [
   '客戶案件.base',
   '範本/案件範本.md',
   '範本/客戶範本.md',
-  '範本/代辦事項範本.md',
+  '範本/待辦事項範本.md',
   '範本/每日筆記範本.md',
 ];
 
