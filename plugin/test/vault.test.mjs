@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createVaultStore, initializeVault, normalizeDateInput, parseFrontmatter, rocToIsoDate, todayInTaipei } from '../lib/vault.js';
+import { computeInsuranceAge, createVaultStore, initializeVault, normalizeDateInput, parseFrontmatter, rocToIsoDate, todayInTaipei } from '../lib/vault.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const demoVault = path.resolve(here, '..', '..', 'demo-vault');
@@ -2890,4 +2890,151 @@ test('deleteCaseEvent removes the mirrored customer visit and preserves unrelate
     const markdown = fs.readFileSync(path.join(dir, '客戶', '郭小妹.md'), 'utf8');
     assert.doesNotMatch(markdown, /會被刪除|要刪的備註/);
   } finally { clean(dir); }
+});
+
+test('computeInsuranceAge follows Taiwan FSC rounding and calendar edge cases', () => {
+  assert.equal(computeInsuranceAge('1990-06-29', '2026-12-28'), 36);
+  assert.equal(computeInsuranceAge('1990-06-29', '2026-12-29'), 36);
+  assert.equal(computeInsuranceAge('1990-06-29', '2026-12-30'), 37);
+  assert.equal(computeInsuranceAge('1996-05-10', '2026-11-11'), 31);
+  assert.equal(computeInsuranceAge('1996-05-10', '2026-11-10'), 30);
+  assert.equal(computeInsuranceAge('1996-05-10', '2026-05-10'), 30);
+  assert.equal(computeInsuranceAge('1996-05-10', '2026-05-09'), 30);
+  assert.equal(computeInsuranceAge('2000-02-29', '2025-08-29'), 25);
+  assert.equal(computeInsuranceAge('2000-02-29', '2026-02-28'), 26);
+  assert.equal(computeInsuranceAge('1990-08-31', '2026-02-28'), 35);
+  assert.equal(computeInsuranceAge('1990-08-31', '2026-03-01'), 36);
+  assert.equal(computeInsuranceAge('1990-08-31', '2024-02-29'), 33);
+  assert.equal(computeInsuranceAge('1990-08-31', '2024-03-01'), 34);
+  assert.equal(computeInsuranceAge('2026-06-01', '2026-12-01'), 0);
+  assert.equal(computeInsuranceAge('2026-06-01', '2026-12-02'), 1);
+  assert.equal(computeInsuranceAge('2026-12-22', '2026-12-22'), 0);
+  assert.equal(computeInsuranceAge('2027-01-01', '2026-12-22'), null);
+  assert.equal(computeInsuranceAge('abc', '2026-12-22'), null);
+  assert.equal(computeInsuranceAge('2026-02-30', '2026-12-22'), null);
+  assert.equal(computeInsuranceAge('1990-06-29', '2026-13-40'), null);
+  assert.equal(computeInsuranceAge('1990-06-29', ''), null);
+  assert.equal(computeInsuranceAge(null, '2026-12-22'), null);
+});
+
+test('customers support gender, birthday, age and address with insurance-age priority and validation', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    let snapshot = await store.createCustomer({
+      name: '新欄位客戶',
+      gender: 'M',
+      birthday: '75/05/12',
+      age: 40,
+      address: '  台北市信義區測試路 1 號  ',
+      phone: '0912-555-666',
+    });
+    let customer = snapshot.customers.find(item => item.name === '新欄位客戶');
+    assert.ok(customer);
+    assert.equal(customer.gender, '男');
+    assert.equal(customer.birthday, '1986-05-12');
+    assert.equal(customer.age, null);
+    assert.equal(customer.insuranceAge, computeInsuranceAge('1986-05-12', '2026-12-22'));
+    assert.equal(customer.address, '台北市信義區測試路 1 號');
+    let file = path.join(dir, '客戶', '新欄位客戶.md');
+    let markdown = fs.readFileSync(file, 'utf8');
+    let attrs = parseFrontmatter(markdown).attrs;
+    assert.equal(attrs.性別, '男');
+    assert.equal(attrs.生日, '1986-05-12');
+    assert.equal(attrs.年齡, '');
+    assert.equal(attrs.地址, '台北市信義區測試路 1 號');
+    assert.ok(markdown.indexOf('姓名:') < markdown.indexOf('性別:'));
+    assert.ok(markdown.indexOf('性別:') < markdown.indexOf('生日:'));
+    assert.ok(markdown.indexOf('生日:') < markdown.indexOf('年齡:'));
+    assert.ok(markdown.indexOf('年齡:') < markdown.indexOf('電話:'));
+    assert.ok(markdown.indexOf('電話:') < markdown.indexOf('地址:'));
+    assert.ok(markdown.indexOf('地址:') < markdown.indexOf('Email:'));
+
+    snapshot = await store.createCustomer({
+      name: '手動年齡客戶',
+      性別: '女性',
+      年齡: '35',
+      地址: '台中市測試區',
+    });
+    let manual = snapshot.customers.find(item => item.name === '手動年齡客戶');
+    assert.ok(manual);
+    assert.equal(manual.gender, '女');
+    assert.equal(manual.birthday, '');
+    assert.equal(manual.age, 35);
+    assert.equal(manual.insuranceAge, 35);
+    assert.equal(manual.address, '台中市測試區');
+    file = path.join(dir, '客戶', '手動年齡客戶.md');
+    assert.equal(parseFrontmatter(fs.readFileSync(file, 'utf8')).attrs.年齡, '35');
+
+    snapshot = await store.updateCustomer({ id: customer.id, address: '新北市板橋區新地址' });
+    customer = snapshot.customers.find(item => item.id === customer.id);
+    assert.equal(customer.gender, '男');
+    assert.equal(customer.birthday, '1986-05-12');
+    assert.equal(customer.age, null);
+    assert.equal(customer.address, '新北市板橋區新地址');
+    assert.equal(customer.insuranceAge, computeInsuranceAge('1986-05-12', '2026-12-22'));
+
+    snapshot = await store.updateCustomer({ id: manual.id, 生日: '80/08/08', 年齡: 99 });
+    manual = snapshot.customers.find(item => item.id === manual.id);
+    assert.equal(manual.birthday, '1991-08-08');
+    assert.equal(manual.age, null);
+    assert.equal(manual.insuranceAge, computeInsuranceAge('1991-08-08', '2026-12-22'));
+    assert.equal(parseFrontmatter(fs.readFileSync(file, 'utf8')).attrs.年齡, '');
+
+    snapshot = await store.updateCustomer({ id: manual.id, birthday: '', age: 42 });
+    manual = snapshot.customers.find(item => item.id === manual.id);
+    assert.equal(manual.birthday, '');
+    assert.equal(manual.age, 42);
+    assert.equal(manual.insuranceAge, 42);
+
+    const beforeFiles = fs.readdirSync(path.join(dir, '客戶')).sort();
+    await rejectsCode(store.createCustomer({ name: '壞性別', gender: '外星人' }), 'gender-invalid');
+    await rejectsCode(store.createCustomer({ name: '壞生日', birthday: '2026-02-30' }), 'birthday-invalid');
+    await rejectsCode(store.createCustomer({ name: '壞生日2', 生日: 'foo' }), 'birthday-invalid');
+    await rejectsCode(store.createCustomer({ name: '壞年齡', age: '35.5' }), 'age-invalid');
+    await rejectsCode(store.createCustomer({ name: '壞年齡2', 年齡: 151 }), 'age-invalid');
+    await rejectsCode(store.createCustomer({ name: '壞地址', address: 'x'.repeat(201) }), 'address-too-long');
+    assert.deepEqual(fs.readdirSync(path.join(dir, '客戶')).sort(), beforeFiles);
+    await rejectsCode(store.updateCustomer({ id: manual.id, gender: 'X' }), 'gender-invalid');
+    await rejectsCode(store.updateCustomer({ id: manual.id, birthday: '1899-01-01' }), 'birthday-invalid');
+    await rejectsCode(store.updateCustomer({ id: manual.id, age: -1 }), 'age-invalid');
+    await rejectsCode(store.updateCustomer({ id: manual.id, address: 'x'.repeat(201) }), 'address-too-long');
+  } finally { clean(dir); }
+});
+
+test('parseCustomer leniently handles malformed customer profile fields', () => {
+  const dir = makeCopy();
+  try {
+    const file = path.join(dir, '客戶', '寬鬆客戶.md');
+    fs.writeFileSync(file, [
+      '---', '姓名: "寬鬆客戶"', '性別: "未知"', '生日: "not-a-date"', '年齡: "999"',
+      '電話: ""', '地址: "  台北市測試路 9 號  "', 'Email: ""', '狀態: "C"', '標籤: []', '關係: []',
+      '---', '', '# 寬鬆客戶', '', '## 備註', '', '## 拜訪紀錄', '', '## 關聯案件', '![[客戶案件.base#客戶案件]]', '',
+    ].join('\n'), 'utf8');
+    const customer = makeStore(dir).snapshot().customers.find(item => item.name === '寬鬆客戶');
+    assert.ok(customer);
+    assert.equal(customer.gender, '');
+    assert.equal(customer.birthday, '');
+    assert.equal(customer.age, null);
+    assert.equal(customer.insuranceAge, null);
+    assert.equal(customer.address, '台北市測試路 9 號');
+  } finally { clean(dir); }
+});
+
+test('all 20 canonical demo customers expose gender, birthday, insuranceAge and address', () => {
+  const snapshot = makeStore(demoVault).snapshot();
+  assert.equal(snapshot.customers.length, 20);
+  for (const customer of snapshot.customers) {
+    assert.ok(['男', '女'].includes(customer.gender), customer.name + ' gender');
+    assert.match(customer.birthday, /^\d{4}-\d{2}-\d{2}$/, customer.name + ' birthday');
+    assert.ok(Number.isInteger(customer.insuranceAge) && customer.insuranceAge >= 0, customer.name + ' insuranceAge');
+    assert.equal(customer.age, null);
+    assert.equal(customer.insuranceAge, computeInsuranceAge(customer.birthday, snapshot.today));
+    assert.ok(typeof customer.address === 'string' && customer.address.length > 0, customer.name + ' address');
+  }
+  const wang = snapshot.customers.find(item => item.name === '王先生');
+  assert.equal(wang.gender, '男');
+  assert.equal(wang.birthday, '1983-05-12');
+  assert.equal(wang.address, '台北市中山區民生東路二段 145 號 6 樓');
+  assert.equal(wang.insuranceAge, computeInsuranceAge('1983-05-12', '2026-12-22'));
 });

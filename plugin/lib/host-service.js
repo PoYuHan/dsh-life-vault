@@ -745,7 +745,8 @@ export function createHostService(options = {}) {
           if (date && !visits.some(visit => visit.date === date)) continue;
           if (month && !visits.some(visit => (visit.date || '').startsWith(month))) continue;
           if (!matchesQuery([
-            item.id, item.name, item.phone, item.email, item.status,
+            item.id, item.name, item.gender, item.birthday, item.address,
+            item.phone, item.email, item.status,
             ...(Array.isArray(item.tags) ? item.tags : []),
             ...(Array.isArray(item.relations) ? item.relations : []),
           ])) continue;
@@ -754,7 +755,12 @@ export function createHostService(options = {}) {
           items.push({
             id: item.id,
             name: item.name,
+            gender: item.gender || '',
+            birthday: item.birthday || '',
+            age: item.age === undefined ? null : item.age,
+            insuranceAge: item.insuranceAge === undefined ? null : item.insuranceAge,
             phone: item.phone || '',
+            address: item.address || '',
             email: item.email || '',
             status: item.status || '',
             tags: Array.isArray(item.tags) ? item.tags : [],

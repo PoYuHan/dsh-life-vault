@@ -91,7 +91,7 @@ function instrumentSource(source) {
     'TodosSection', 'CasesSection', 'CustomersSection', 'RoutineDialog', 'SettingsDialog', 'SwitchVaultDialog',
     'AddEventDialog', 'VaultSetupView',
     'PageTabs', 'ViewToggle',
-    'toneFromDue', 'caseComingSoon', 'dueInfo', 'dateWithWeekday', 'dueRelativeText', 'linkedCaseMeta', 'toolActivityLabel',
+    'toneFromDue', 'caseComingSoon', 'dueInfo', 'dateWithWeekday', 'dueRelativeText', 'linkedCaseMeta', 'computeInsuranceAge', 'daysInMonth', 'formatBirthday', 'toolActivityLabel',
     'routineRepeatText', 'routineDateRangeText', 'routineTimeLabel', 'calendarEntriesForDate', 'monthLabel',
     'weekRangeLabel',
   ];
@@ -204,6 +204,11 @@ test('locale dictionaries keep parity and cover every t() key used by the client
     'settings.displayModeDefault', 'settings.syncSection', 'settings.refreshNow', 'settings.close', 'event.syncToCustomer',
     'event.syncToCustomerCase', 'customers.visitCaseBadge', 'customers.editButton',
     'customers.linkedExpand', 'customers.linkedCollapse',
+    'customers.genderLabel', 'customers.genderUnset', 'customers.genderMale', 'customers.genderFemale',
+    'customers.birthdayLabel', 'customers.birthdayShort', 'customers.ageLabel', 'customers.ageShort',
+    'customers.ageYears', 'customers.insuranceAge', 'customers.birthdayPriorityHint', 'customers.birthdayAgeHint',
+    'customers.addressLabel', 'customers.addressEmpty', 'customers.addressPlaceholder', 'customers.agePlaceholder',
+    'customers.ageInvalid',
   ]) {
     assert.ok(dict.zh[key], 'zh key missing: ' + key);
     assert.ok(dict.en[key], 'en key missing: ' + key);
@@ -220,6 +225,24 @@ test('locale dictionaries keep parity and cover every t() key used by the client
   assert.equal(dict.en['customers.linkedExpand'], 'Expand');
   assert.equal(dict.zh['customers.linkedCollapse'], '收合');
   assert.equal(dict.en['customers.linkedCollapse'], 'Collapse');
+  assert.equal(dict.zh['customers.genderLabel'], '性別');
+  assert.equal(dict.zh['customers.genderUnset'], '未填寫');
+  assert.equal(dict.zh['customers.genderMale'], '男');
+  assert.equal(dict.zh['customers.genderFemale'], '女');
+  assert.equal(dict.zh['customers.birthdayLabel'], '生日（選填）');
+  assert.equal(dict.zh['customers.birthdayShort'], '生日');
+  assert.equal(dict.zh['customers.ageLabel'], '年齡（選填）');
+  assert.equal(dict.zh['customers.ageShort'], '年齡');
+  assert.equal(dict.zh['customers.ageYears'], '{age} 歲');
+  assert.equal(dict.zh['customers.insuranceAge'], '保險年齡 {age} 歲');
+  assert.equal(dict.en['customers.insuranceAge'], 'Ins. Age {age}');
+  assert.equal(dict.zh['customers.birthdayPriorityHint'], '已填生日，優先以生日推算保險年齡（目前：{age} 歲）');
+  assert.equal(dict.zh['customers.birthdayAgeHint'], '填寫生日時將自動依「足歲＋超過 6 個月進 1 歲」推算保險年齡');
+  assert.equal(dict.zh['customers.addressLabel'], '地址');
+  assert.equal(dict.zh['customers.addressEmpty'], '尚未填寫');
+  assert.equal(dict.zh['customers.addressPlaceholder'], '例如：台北市大安區信義路四段 128 號 7 樓');
+  assert.equal(dict.zh['customers.agePlaceholder'], '未填生日時可手動輸入');
+  assert.equal(dict.zh['customers.ageInvalid'], '年齡請填寫 0 到 150 之間的整數。');
   assert.equal(dict.zh['settings.open'], '設定');
   assert.equal(dict.zh['customers.editButton'], '編輯客戶');
   assert.equal(dict.en['customers.editButton'], 'Edit customer');
@@ -741,7 +764,7 @@ test('customer detail shows phone and email, explicit edit button, clickable rel
   assert.equal(dialog.includes('lv-customer-contact-title'), false);
   assert.equal(dialog.includes('lv-customer-tags-title'), false);
   assert.equal(dialog.includes('lv-customer-relations-title'), false);
-  const heroStart = dialog.indexOf('const heroCard = customer ?');
+  const heroStart = dialog.indexOf('const computedInsAge = customer && customer.birthday');
   const heroEnd = dialog.indexOf('const customerActionRow =', heroStart);
   const hero = dialog.slice(heroStart, heroEnd);
   assert.match(hero, /className: 'lv-customer-hero'/);
@@ -751,9 +774,63 @@ test('customer detail shows phone and email, explicit edit button, clickable rel
   assert.match(hero, /className: 'lv-customer-hero-relations'/);
   assert.match(hero, /t\('customers\.phoneLabel'\)/);
   assert.match(hero, /t\('customers\.emailLabel'\)/);
+  assert.match(hero, /t\('customers\.addressLabel'\)/);
+  assert.match(hero, /customer\.address \|\| t\('customers\.addressEmpty'\)/);
   assert.match(hero, /t\('customers\.relationsTitle'\)/);
   assert.match(hero, /t\('customers\.noRelations'\)/);
   assert.match(hero, /className: 'lv-relation-pill'/);
+  assert.match(hero, /className: 'lv-customer-hero-name-row'/);
+  assert.match(hero, /h\('h2', \{ className: 'lv-case-hero-title' \}, customer\.name\),\s*customer\.gender \? h\('span', \{ className: 'lv-gender-pill', 'aria-label': t\('customers\.genderLabel'\) \+ ' ' \+ customer\.gender \}, customer\.gender\) : null/);
+  assert.match(hero, /const computedInsAge = customer && customer\.birthday \? computeInsuranceAge\(customer\.birthday, today\) : null;/);
+  assert.match(hero, /className: 'lv-customer-hero-age'/);
+  assert.match(hero, /t\('customers\.birthdayShort'\) \+ ' ' \+ formatBirthday\(customer\.birthday, lang\)/);
+  assert.match(hero, /fill\(t\('customers\.insuranceAge'\), \{ age: computedInsAge \}\)/);
+  assert.match(hero, /t\('customers\.ageShort'\) \+ ' ' \+ fill\(t\('customers\.ageYears'\), \{ age: manualAge \}\)/);
+  const phoneIdx = hero.indexOf("t('customers.phoneLabel')");
+  const addrIdx = hero.indexOf("t('customers.addressLabel')");
+  const emailIdx = hero.indexOf("t('customers.emailLabel')");
+  assert.ok(phoneIdx >= 0 && emailIdx > phoneIdx && addrIdx > emailIdx, 'contact strip order must be phone → email → address');
+  assert.match(hero, /className: 'lv-customer-hero-meta-item lv-customer-hero-address'/);
+  assert.match(css, /\.lv-customer-hero-address \{ flex: 1 0 100%; \}/);
+  assert.match(css, /\.lv-customer-hero-name-row \{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; \}/);
+  assert.match(css, /\.lv-gender-pill \{ display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 22px; padding: 0 7px; border: 1px solid var\(--lv-control-border\); border-radius: 6px; background: var\(--lv-raised\); color: var\(--lv-text\)/);
+  assert.match(css, /\.lv-customer-hero-age \{ margin-top: 2px; color: var\(--lv-text-2\); font-size: var\(--lv-font-footnote\); font-variant-numeric: tabular-nums; \}/);
+  assert.match(css, /\.lv-customer-name-row \{ display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; \}/);
+  assert.equal(css.includes('.lv-form-row--phone-addr'), false, 'old phone/address split row class should be removed');
+  // Form state + fields order + validation.
+  assert.match(dialog, /gender: customer \? \(customer\.gender \|\| ''\) : ''/);
+  assert.match(dialog, /birthday: customer \? \(customer\.birthday \|\| ''\) : ''/);
+  assert.match(dialog, /address: customer \? \(customer\.address \|\| ''\) : ''/);
+  assert.match(dialog, /const \[gender, setGender\] = useState\(initial\.gender\);/);
+  assert.match(dialog, /const \[birthday, setBirthday\] = useState\(initial\.birthday\);/);
+  assert.match(dialog, /const \[age, setAge\] = useState\(initial\.age\);/);
+  assert.match(dialog, /const \[address, setAddress\] = useState\(initial\.address\);/);
+  assert.match(dialog, /gender !== initial\.gender \|\| birthday !== initial\.birthday \|\| age !== initial\.age \|\| address !== initial\.address/);
+  assert.match(dialog, /setName\(next\.name\); setGender\(next\.gender\); setBirthday\(next\.birthday\); setAge\(next\.age\); setAddress\(next\.address\);/);
+  assert.match(dialog, /if \(!cleanBirthday && cleanAge !== ''\) \{\s*if \(!\/\^\\d\+\$\/\.test\(cleanAge\) \|\| Number\(cleanAge\) < 0 \|\| Number\(cleanAge\) > 150\) \{\s*setError\(t\('customers\.ageInvalid'\)\); setErrorField\('age'\); return;/);
+  assert.match(dialog, /const ageValue = cleanBirthday \|\| cleanAge === '' \? '' : Number\(cleanAge\);/);
+  assert.match(dialog, /gender: gender\.trim\(\), birthday: cleanBirthday, age: ageValue, address: address\.trim\(\)/);
+  const fieldsStart = dialog.indexOf("const fields = h('div', { className: 'lv-form-stack' },");
+  const fieldsEnd = dialog.indexOf("const actions = h('div', { className: 'lv-form-actions' },", fieldsStart);
+  const formFields = dialog.slice(fieldsStart, fieldsEnd);
+  const genderIdx = formFields.indexOf("t('customers.genderLabel')");
+  const birthdayIdx = formFields.indexOf("t('customers.birthdayLabel')");
+  const ageIdx = formFields.indexOf("t('customers.ageLabel')");
+  const tierIdx = formFields.indexOf("t('customers.tierLabel')");
+  const fPhoneIdx = formFields.indexOf("t('customers.phoneLabel')");
+  const fAddrIdx = formFields.indexOf("t('customers.addressLabel')");
+  const fEmailIdx = formFields.indexOf("t('customers.emailLabel')");
+  const notesIdx2 = formFields.indexOf("t('customers.notesLabel')");
+  assert.ok(genderIdx > 0 && birthdayIdx > genderIdx && ageIdx > birthdayIdx && tierIdx > ageIdx && fPhoneIdx > tierIdx && fEmailIdx > fPhoneIdx && fAddrIdx > fEmailIdx && notesIdx2 > fAddrIdx, 'form field order must be name/gender → birthday/age → tier → tags/relations → phone + email → address → notes');
+  assert.match(formFields, /h\('option', \{ value: '' \}, t\('customers\.genderUnset'\)\),\s*h\('option', \{ value: '男' \}, t\('customers\.genderMale'\)\),\s*h\('option', \{ value: '女' \}, t\('customers\.genderFemale'\)\)/);
+  assert.match(formFields, /type: 'date', value: birthday, lang/);
+  assert.match(formFields, /type: 'number', min: 0, max: 150, step: 1, inputMode: 'numeric',\s*value: age, disabled: Boolean\(formBirthday\),/);
+  assert.match(formFields, /placeholder: formInsAge !== null \? fill\(t\('customers\.insuranceAge'\), \{ age: formInsAge \}\) : t\('customers\.agePlaceholder'\)/);
+  assert.match(formFields, /className: 'lv-field-hint' \}, formInsAge !== null \? fill\(t\('customers\.birthdayPriorityHint'\), \{ age: formInsAge \}\) : t\('customers\.birthdayAgeHint'\)/);
+  assert.equal(formFields.includes('lv-form-row--phone-addr'), false, 'phone + email use a standard lv-form-row');
+  assert.match(formFields, /h\('div', \{ className: 'lv-form-row' \},\s*h\('label', \{ className: 'lv-field' \},\s*h\('span', \{ className: 'lv-field-label' \}, t\('customers\.phoneLabel'\)\),/);
+  assert.match(formFields, /t\('customers\.emailLabel'\)[\s\S]*?type: 'email'[\s\S]*?h\('label', \{ className: 'lv-field' \},\s*h\('span', \{ className: 'lv-field-label' \}, t\('customers\.addressLabel'\)\),/);
+  assert.match(formFields, /placeholder: t\('customers\.addressPlaceholder'\)/);
   const viewStart = dialog.indexOf('} else {', dialog.indexOf('let body;'));
   const viewEnd = dialog.indexOf('let eyebrowIcon', viewStart);
   const viewBody = dialog.slice(viewStart, viewEnd);
@@ -1058,6 +1135,35 @@ test('pure date and tool helpers drive overdue, imminent and agent labels', () =
   assert.match(internals.routineDateRangeText({ repeat: true, startRecur: '2026-12-29' }, t), /^起始 2026年12月29日（.+）$/);
 });
 
+test('Taiwan insurance age rounds up when the fractional year exceeds six months', () => {
+  const { internals } = loadRenderHarness();
+  const age = (birthday, reference) => internals.computeInsuranceAge(birthday, reference);
+  // Under six months stays at full years.
+  assert.equal(age('2026-01-01', '2026-06-15'), 0);
+  // Exactly six months (1990-06-29 -> 2026-12-29) is not "over" six months: 36.
+  assert.equal(age('1990-06-29', '2026-12-29'), 36);
+  // Six months plus one day rounds up: 30 full years -> 31.
+  assert.equal(age('1996-05-10', '2026-11-11'), 31);
+  // Exact birthday stays at full years.
+  assert.equal(age('1990-06-15', '2026-06-15'), 36);
+  // Day before birthday drops a year then crosses six months -> rounds back up.
+  assert.equal(age('1990-06-15', '2026-06-14'), 36);
+  // Leap day birthday: 2000-02-29 + 6 months clamps to 2026-08-29.
+  assert.equal(age('2000-02-29', '2026-08-28'), 26);
+  assert.equal(age('2000-02-29', '2026-08-29'), 26);
+  assert.equal(age('2000-02-29', '2026-08-30'), 27);
+  assert.equal(age('2004-02-29', '2024-02-29'), 20);
+  // Month-end clamping: 1990-08-31 + 6 months is 2026-02-28.
+  assert.equal(age('1990-08-31', '2026-02-28'), 35);
+  assert.equal(age('1990-08-31', '2026-03-01'), 36);
+  // Invalid or future dates return null.
+  assert.equal(age('2027-01-01', '2026-12-29'), null);
+  assert.equal(age('2026-02-30', '2026-12-29'), null);
+  assert.equal(age('1990-01-01', '2026-02-30'), null);
+  assert.equal(age('bad-date', '2026-12-29'), null);
+  assert.equal(age('1990-01-01', ''), null);
+});
+
 function buildFixtures() {
   const today = '2026-12-29';
   const caseItem = {
@@ -1090,6 +1196,9 @@ function buildFixtures() {
   const customerItem = {
     id: 'customer-zhang',
     name: '張先生',
+    gender: '男',
+    birthday: '1978-06-15',
+    address: '台北市大安區信義路四段 128 號 7 樓',
     phone: '0912-345-678',
     email: 'zhang@example.com',
     status: 'B',
@@ -1202,7 +1311,7 @@ test('render smoke: customer dialog shows contact details, tags, relations with 
     onDeleteCustomer: noop, onOpenCase: noop, onOpenCustomer: noop, onDeleteTag: noop,
   });
   const html = renderNode(tree);
-  for (const text of ['客戶詳情', '關閉', '編輯客戶', '刪除客戶', '張先生', '0912-345-678', 'zhang@example.com', '電話', 'Email', '儲蓄險', '家庭關係', '王先生', '關聯案件', '備註', '偏好穩健型商品', '拜訪紀錄', '第一次拜訪', '編輯', '新增拜訪紀錄']) {
+  for (const text of ['客戶詳情', '關閉', '編輯客戶', '刪除客戶', '張先生', '男', '生日 1978/06/15 · 保險年齡 49 歲', '0912-345-678', '台北市大安區信義路四段 128 號 7 樓', 'zhang@example.com', '電話', '地址', 'Email', '儲蓄險', '家庭關係', '王先生', '關聯案件', '備註', '偏好穩健型商品', '拜訪紀錄', '第一次拜訪', '編輯', '新增拜訪紀錄']) {
     assert.ok(html.includes(text), 'customer dialog should render: ' + text);
   }
   assert.ok(html.includes('lv-relation-pill'));
@@ -1212,6 +1321,19 @@ test('render smoke: customer dialog shows contact details, tags, relations with 
   assert.ok(html.includes('lv-customer-hero-meta'), 'contact strip should be integrated in hero');
   assert.ok(html.includes('lv-customer-hero-relations'), '家庭關係 strip should be integrated in hero');
   assert.ok(html.includes('lv-customer-hero-tags'), 'tags should be integrated in hero');
+  assert.ok(html.includes('lv-customer-hero-name-row'));
+  assert.ok(html.includes('lv-gender-pill'));
+  assert.ok(html.includes('lv-customer-hero-age'));
+  const nameRowStart = html.indexOf('lv-customer-hero-name-row');
+  const nameRowEnd = html.indexOf('lv-case-hero-pills', nameRowStart);
+  const nameRow = html.slice(nameRowStart, nameRowEnd);
+  assert.ok(nameRow.includes('張先生') && nameRow.includes('lv-gender-pill') && nameRow.includes('男'), 'gender pill sits beside customer name');
+  const metaStart = html.indexOf('lv-customer-hero-meta');
+  const metaEnd = html.indexOf('lv-customer-hero-relations', metaStart);
+  const meta = html.slice(metaStart, metaEnd);
+  assert.ok(meta.indexOf('電話') >= 0 && meta.indexOf('電話') < meta.indexOf('Email') && meta.indexOf('Email') < meta.indexOf('地址'), 'contact strip order must be 電話 → Email → 地址');
+  assert.ok(meta.includes('lv-customer-hero-address'));
+  assert.ok(html.indexOf('生日 1978/06/15 · 保險年齡 49 歲') > html.indexOf('lv-customer-hero') && html.indexOf('生日 1978/06/15 · 保險年齡 49 歲') < html.indexOf('lv-customer-action-row'), 'birthday + insurance age sits inside hero');
   const heroIdx = html.indexOf('lv-customer-hero');
   const actionIdx = html.indexOf('lv-customer-action-row');
   const visitsIdx = html.indexOf('lv-visit-section');
@@ -1259,12 +1381,51 @@ test('render smoke: customer dialog shows contact details, tags, relations with 
   }));
   assert.ok(linkedVisitHtml.includes('案件行程'), 'binding=case visit should show the case badge');
   assert.ok(linkedVisitHtml.includes('lv-visit-badge'));
+  // Manual age fallback when birthday is empty.
+  const manualAgeCustomer = Object.assign({}, customerItem, { birthday: '', age: 45 });
+  const manualAgeHtml = renderNode(h(internals.CustomerDialog, {
+    customer: manualAgeCustomer, linkedCases: [], customers: [manualAgeCustomer, otherCustomer],
+    tagOptions: ['儲蓄險'], t, lang: 'zh-TW', today,
+    onClose: noop, onSave: noop, onAddVisit: noop, onUpdateVisit: noop, onDeleteVisit: noop,
+    onDeleteCustomer: noop, onOpenCase: noop, onOpenCustomer: noop, onDeleteTag: noop,
+  }));
+  assert.ok(manualAgeHtml.includes('年齡 45 歲'), 'manual age fallback renders when birthday is empty');
+  assert.equal(manualAgeHtml.includes('保險年齡'), false);
+  // Birthday takes priority over a supplied manual age.
+  const priorityCustomer = Object.assign({}, customerItem, { birthday: '1978-06-15', age: 99 });
+  const priorityHtml = renderNode(h(internals.CustomerDialog, {
+    customer: priorityCustomer, linkedCases: [], customers: [priorityCustomer, otherCustomer],
+    tagOptions: ['儲蓄險'], t, lang: 'zh-TW', today,
+    onClose: noop, onSave: noop, onAddVisit: noop, onUpdateVisit: noop, onDeleteVisit: noop,
+    onDeleteCustomer: noop, onOpenCase: noop, onOpenCustomer: noop, onDeleteTag: noop,
+  }));
+  assert.ok(priorityHtml.includes('生日 1978/06/15 · 保險年齡 49 歲'));
+  assert.equal(priorityHtml.includes('年齡 99 歲'), false, 'birthday wins over manual age');
+  // Edit mode renders the new fields in order plus the live insurance-age hint.
+  const editHtml = renderNode(h(internals.CustomerDialog, {
+    customer: customerItem, linkedCases: [caseItem], customers: [customerItem, otherCustomer],
+    tagOptions: ['儲蓄險', '家庭'], t, lang: 'zh-TW', today, startEditing: true,
+    onClose: noop, onSave: noop, onAddVisit: noop, onUpdateVisit: noop, onDeleteVisit: noop,
+    onDeleteCustomer: noop, onOpenCase: noop, onOpenCustomer: noop, onDeleteTag: noop,
+  }));
+  for (const text of ['編輯客戶', '性別', '生日（選填）', '年齡（選填）', '電話', '地址', 'Email', '已填生日，優先以生日推算保險年齡（目前：49 歲）']) {
+    assert.ok(editHtml.includes(text), 'edit mode should render: ' + text);
+  }
+  assert.equal(editHtml.includes('lv-form-row--phone-addr'), false);
+  const editGenderIdx = editHtml.indexOf('性別');
+  const editBirthdayIdx = editHtml.indexOf('生日（選填）');
+  const editAgeIdx = editHtml.indexOf('年齡（選填）');
+  const editPhoneIdx = editHtml.indexOf('電話');
+  const editAddrIdx = editHtml.indexOf('地址');
+  const editEmailIdx = editHtml.indexOf('Email');
+  assert.ok(editGenderIdx >= 0 && editBirthdayIdx > editGenderIdx && editAgeIdx > editBirthdayIdx && editPhoneIdx > editAgeIdx && editEmailIdx > editPhoneIdx && editAddrIdx > editEmailIdx, 'edit fields should follow gender → birthday → age → phone → email → address');
 });
 
 test('render smoke: calendar, day agenda, todos, cases, customers, switch vault and setup views render', () => {
   const { internals, t, h } = loadRenderHarness();
   const { today, caseItem, customerItem, otherCustomer, routine, snapshot } = buildFixtures();
   const noop = () => Promise.resolve({ ok: true });
+  const source = readSource();
 
   const calendarHtml = renderNode(h(internals.MonthCalendar, {
     snapshot, t, lang: 'zh-TW', view: 'month', weekStart: null, monthBusy: false,
@@ -1334,9 +1495,10 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
     customers: [customerItem, otherCustomer], cases: [caseItem], t, lang: 'zh-TW', today,
     onCreate: noop, onOpen: noop, onHoldCustomer: noop, onDeleteTag: noop,
   }));
-  for (const text of ['客戶管理', '共 2 位', '新增客戶', '張先生', '0912-345-678', '關聯案件 1 筆', '+1']) {
+  for (const text of ['客戶管理', '共 2 位', '新增客戶', '張先生', '0912-345-678', '關聯案件 1 筆', '+1', 'lv-gender-pill']) {
     assert.ok(customersHtml.includes(text), 'customers page should render: ' + text);
   }
+  assert.match(source, /searchMatches\(query, \[item\.name, item\.phone, item\.email, item\.address, item\.gender, item\.birthday, \.\.\.customerTags\(item\)\]\)/);
 
   // Default display mode ("cards" / "list") is respected by all three sections.
   const casesListHtml = renderNode(h(internals.CasesSection, {

@@ -102,9 +102,20 @@ function formatCaseItem(item) {
 }
 
 function formatCustomerItem(item) {
+  const insuranceAge = item.insuranceAge !== null && item.insuranceAge !== undefined
+    ? '保險年齡 ' + item.insuranceAge + ' 歲'
+    : '';
+  const manualAge = insuranceAge === '' && item.age !== null && item.age !== undefined
+    ? '年齡 ' + item.age + ' 歲'
+    : '';
+  const ageText = insuranceAge || manualAge;
   return `- ${item.name}`
+    + `${item.gender ? '｜' + item.gender : ''}`
+    + `${item.birthday ? '｜生日 ' + item.birthday : ''}`
+    + `${ageText ? '｜' + ageText : ''}`
     + `${item.status ? '｜等級 ' + item.status : ''}`
     + `${item.phone ? '｜' + item.phone : ''}`
+    + `${item.address ? '｜' + item.address : ''}`
     + `${Array.isArray(item.tags) && item.tags.length ? '｜標籤 ' + item.tags.join('、') : ''}`;
 }
 
@@ -461,7 +472,7 @@ export function createLifeVaultTools(hostService) {
         },
         query: {
           type: 'string',
-          description: 'Free-text search term matched against titles, names, tags, next steps, ids, and phones.',
+          description: 'Free-text search term matched against titles, names, tags, next steps, ids, phones, and addresses.',
         },
         status: {
           type: 'string',

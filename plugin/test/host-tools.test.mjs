@@ -16,7 +16,7 @@ import {
 } from '../lib/host-service.js';
 import { createLifeVaultTools, registerLifeVaultTools } from '../lib/agent-tools.js';
 import { apply } from '../index.js';
-import { createVaultStore } from '../lib/vault.js';
+import { computeInsuranceAge, createVaultStore } from '../lib/vault.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const demoVault = path.resolve(here, '..', '..', 'demo-vault');
@@ -1072,5 +1072,86 @@ test('HTTP routes report vault-not-configured until a vault is set up', async ()
     assert.equal(afterDemo.isDemo, true);
   } finally {
     removeDirectory(root);
+  }
+});
+
+test('query_vault_items searches customer addresses and returns gender, birthday, insuranceAge and address', async () => {
+  const ws = makeWorkspace();
+  try {
+    const service = makeService(ws);
+    const tool = createLifeVaultTools(service).find(item => item.name === 'query_vault_items');
+    const family = await tool.execute({ kind: 'customers', query: '南京東路五段' });
+    assert.equal(family.ok, true);
+    assert.equal(family.total, 4);
+    assert.deepEqual(
+      family.items.map(item => item.name).sort(),
+      ['陳父', '陳母', '陳小姐', '陳小弟'].sort(),
+    );
+    for (const item of family.items) {
+      assert.ok(item.gender === '男' || item.gender === '女');
+      assert.match(item.birthday, /^\d{4}-\d{2}-\d{2}$/);
+      assert.equal(item.insuranceAge, computeInsuranceAge(item.birthday, FIXED_TODAY));
+      assert.equal(item.address, '台北市松山區南京東路五段 210 號 4 樓');
+    }
+    const byBirthday = await tool.execute({ kind: 'customers', query: '1983-05-12' });
+    assert.equal(byBirthday.ok, true);
+    assert.ok(byBirthday.items.some(item => item.name === '王先生'));
+    const rendered = tool.output.render({}, family)[0].text;
+    assert.match(rendered, /男/);
+    assert.match(rendered, /保險年齡 \d+ 歲/);
+    assert.match(rendered, /南京東路五段/);
+  } finally {
+    removeDirectory(ws.root);
+  }
+});
+
+test('manage_life_vault createCustomer and updateCustomer persist gender, birthday, age and address', async () => {
+  const ws = makeWorkspace();
+  try {
+    const service = makeService(ws);
+    const tool = createLifeVaultTools(service).find(item => item.name === 'manage_life_vault');
+    const created = await tool.execute({
+      action: 'create_customer',
+      payload: {
+        name: '欄位測試客戶',
+        gender: 'female',
+        birthday: '80/08/08',
+        age: 40,
+        address: '台北市內湖區測試路 8 號',
+        phone: '0912-888-999',
+      },
+    });
+    assert.equal(created.ok, true);
+    let snapshot = service.getSnapshot(FIXED_MONTH).snapshot;
+    let customer = snapshot.customers.find(item => item.name === '欄位測試客戶');
+    assert.ok(customer);
+    assert.equal(customer.gender, '女');
+    assert.equal(customer.birthday, '1991-08-08');
+    assert.equal(customer.age, null);
+    assert.equal(customer.insuranceAge, computeInsuranceAge('1991-08-08', FIXED_TODAY));
+    assert.equal(customer.address, '台北市內湖區測試路 8 號');
+    assert.equal(customer.phone, '0912-888-999');
+
+    const updated = await tool.execute({
+      action: 'update_customer',
+      payload: { id: customer.id, 性別: '男', 生日: '', 年齡: 33, 地址: '新竹市測試路 3 號' },
+    });
+    assert.equal(updated.ok, true);
+    snapshot = service.getSnapshot(FIXED_MONTH).snapshot;
+    customer = snapshot.customers.find(item => item.name === '欄位測試客戶');
+    assert.equal(customer.gender, '男');
+    assert.equal(customer.birthday, '');
+    assert.equal(customer.age, 33);
+    assert.equal(customer.insuranceAge, 33);
+    assert.equal(customer.address, '新竹市測試路 3 號');
+
+    const bad = await tool.execute({
+      action: 'update_customer',
+      payload: { id: customer.id, birthday: '2026-02-30' },
+    });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.error.code, 'birthday-invalid');
+  } finally {
+    removeDirectory(ws.root);
   }
 });

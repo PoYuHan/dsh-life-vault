@@ -149,6 +149,112 @@ export function normalizeDateInput(input) {
   return rocToIsoDate(input);
 }
 
+function daysInMonth(year, month) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/**
+ * Taiwan insurance age (FSC 人壽保險單示範條款):
+ * 「被保險人的投保年齡，以足歲計算，但未滿一歲的零數超過六個月者，加算一歲。」
+ * Exact six months does not round up; strictly beyond six months does.
+ */
+export function computeInsuranceAge(birthday, referenceDate) {
+  if (!isValidDate(birthday) || !isValidDate(referenceDate)) return null;
+  if (birthday > referenceDate) return null;
+  const [by, bm, bd] = birthday.split('-').map(Number);
+  const [ry, rm, rd] = referenceDate.split('-').map(Number);
+  let fullYears = ry - by;
+  if (rm < bm || (rm === bm && rd < bd)) fullYears -= 1;
+  if (fullYears < 0) return null;
+  const lastY = by + fullYears;
+  const totalMonths = lastY * 12 + (bm - 1) + 6;
+  const sixY = Math.floor(totalMonths / 12);
+  const sixM = (totalMonths % 12) + 1;
+  const sixD = Math.min(bd, daysInMonth(sixY, sixM));
+  const beyondSixMonths = ry > sixY
+    || (ry === sixY && (rm > sixM || (rm === sixM && rd > sixD)));
+  return beyondSixMonths ? fullYears + 1 : fullYears;
+}
+
+function normalizeCustomerGender(raw) {
+  if (raw === null || raw === undefined) return '';
+  const text = (typeof raw === 'string' ? raw : String(raw)).trim();
+  if (!text) return '';
+  const key = text.toLowerCase();
+  if (['男', '男性', 'm', 'male'].includes(key) || ['男', '男性', 'M', 'Male'].includes(text)) return '男';
+  if (['女', '女性', 'f', 'female'].includes(key) || ['女', '女性', 'F', 'Female'].includes(text)) return '女';
+  throw new VaultError('gender-invalid', '性別請選擇「男」、「女」或留空。');
+}
+
+function normalizeCustomerBirthday(raw) {
+  if (raw === null || raw === undefined) return '';
+  if (typeof raw === 'string' && !raw.trim()) return '';
+  if (typeof raw !== 'string') {
+    throw new VaultError('birthday-invalid', '生日格式不正確，請使用 YYYY-MM-DD 或民國年日期。');
+  }
+  const iso = rocToIsoDate(raw);
+  if (!iso || !isValidDate(iso)) {
+    throw new VaultError('birthday-invalid', '生日格式不正確，請使用 YYYY-MM-DD 或民國年日期。');
+  }
+  const year = Number(iso.slice(0, 4));
+  if (year < 1900 || year > 2100) {
+    throw new VaultError('birthday-invalid', '生日格式不正確，請使用 YYYY-MM-DD 或民國年日期。');
+  }
+  return iso;
+}
+
+function normalizeCustomerAge(raw) {
+  if (raw === null || raw === undefined) return null;
+  let value;
+  if (typeof raw === 'number') {
+    value = raw;
+  } else if (typeof raw === 'string') {
+    const text = raw.trim();
+    if (!text) return null;
+    if (!/^\d+$/.test(text)) {
+      throw new VaultError('age-invalid', '年齡請填寫 0 到 150 之間的整數。');
+    }
+    value = Number(text);
+  } else {
+    throw new VaultError('age-invalid', '年齡請填寫 0 到 150 之間的整數。');
+  }
+  if (!Number.isInteger(value) || value < 0 || value > 150) {
+    throw new VaultError('age-invalid', '年齡請填寫 0 到 150 之間的整數。');
+  }
+  return value;
+}
+
+function normalizeCustomerAddress(raw) {
+  if (raw === null || raw === undefined) return '';
+  const text = (typeof raw === 'string' ? raw : String(raw)).trim();
+  if (text.length > 200) throw new VaultError('address-too-long', '地址最多 200 個字。');
+  return text;
+}
+
+function parseCustomerGenderLenient(raw) {
+  try {
+    return normalizeCustomerGender(raw);
+  } catch {
+    return '';
+  }
+}
+
+function parseCustomerBirthdayLenient(raw) {
+  try {
+    return normalizeCustomerBirthday(raw);
+  } catch {
+    return '';
+  }
+}
+
+function parseCustomerAgeLenient(raw) {
+  try {
+    return normalizeCustomerAge(raw);
+  } catch {
+    return null;
+  }
+}
+
 function normalizeTimeInput(body) {
   const allDay = body.allDay !== false && body.allDay !== 'false';
   const startTime = typeof body.startTime === 'string' ? body.startTime.trim() : '';
@@ -882,7 +988,11 @@ function parseCustomer(name, text) {
     id,
     file: name,
     name: displayName,
+    gender: parseCustomerGenderLenient(attrs.性別),
+    birthday: parseCustomerBirthdayLenient(attrs.生日),
+    age: parseCustomerAgeLenient(attrs.年齡),
     phone: textValue('電話').trim(),
+    address: textValue('地址').trim(),
     email: textValue('Email').trim() || textValue('email').trim() || textValue('電郵').trim(),
     status: textValue('狀態').trim(),
     tags: parseCustomerTags(attrs.標籤),
@@ -1112,10 +1222,15 @@ function safeFileStem(value, fallback) {
 
 function customerText(data) {
   const notes = data.notes ? String(data.notes).replace(/\s+$/, '') : '';
+  const ageValue = data.birthday || data.age === null || data.age === undefined ? '' : String(data.age);
   const lines = [
     '---',
     '姓名: ' + JSON.stringify(data.name),
+    '性別: ' + JSON.stringify(data.gender || ''),
+    '生日: ' + JSON.stringify(data.birthday || ''),
+    '年齡: ' + (ageValue === '' ? '""' : ageValue),
     '電話: ' + JSON.stringify(data.phone || ''),
+    '地址: ' + JSON.stringify(data.address || ''),
     'Email: ' + JSON.stringify(data.email || ''),
     '狀態: ' + JSON.stringify(data.status || 'C'),
     '標籤: ' + JSON.stringify(data.tags || []),
@@ -1487,7 +1602,12 @@ function buildSnapshot(root, now, requestedMonth) {
     id: customer.id,
     file: customer.file,
     name: customer.name,
+    gender: customer.gender,
+    birthday: customer.birthday,
+    age: customer.age,
+    insuranceAge: customer.birthday ? computeInsuranceAge(customer.birthday, today) : customer.age,
     phone: customer.phone,
+    address: customer.address,
     email: customer.email,
     status: customer.status,
     tags: customer.tags,
@@ -1958,6 +2078,14 @@ function findCheckboxLine(day, wantedIndex) {
 function createCustomerSync(root, input) {
   const body = input && typeof input === 'object' ? input : {};
   const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g, ' ') : '';
+  const rawGender = body.gender !== undefined ? body.gender : body.性別;
+  const rawBirthday = body.birthday !== undefined ? body.birthday : body.生日;
+  const rawAge = body.age !== undefined ? body.age : body.年齡;
+  const rawAddress = body.address !== undefined ? body.address : body.地址;
+  const gender = normalizeCustomerGender(rawGender);
+  const birthday = normalizeCustomerBirthday(rawBirthday);
+  const age = normalizeCustomerAge(rawAge);
+  const address = normalizeCustomerAddress(rawAddress);
   const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
   const email = typeof body.email === 'string' ? body.email.trim() : '';
   const status = typeof body.status === 'string' && body.status.trim() ? body.status.trim() : 'C';
@@ -1979,7 +2107,9 @@ function createCustomerSync(root, input) {
   }
   const relations = normalizeCustomerRelations(name, '', rawRelations, existingCustomers);
   fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(file, customerText({ name, phone, email, status, notes, tags, relations }), 'utf8');
+  fs.writeFileSync(file, customerText({
+    name, gender, birthday, age, phone, address, email, status, notes, tags, relations,
+  }), 'utf8');
   for (const target of relations) {
     updateCustomerRelationFile(root, target, entries => addRelationEntry(entries, name));
   }
@@ -1999,6 +2129,26 @@ function updateCustomerSync(root, input) {
     return raw === undefined ? fallback : (typeof raw === 'string' ? raw : fallback);
   };
   const name = pick('name', existing.name).trim().replace(/\s+/g, ' ');
+  const rawGender = body.gender !== undefined ? body.gender : body.性別;
+  const rawBirthday = body.birthday !== undefined ? body.birthday : body.生日;
+  const rawAge = body.age !== undefined ? body.age : body.年齡;
+  const rawAddress = body.address !== undefined ? body.address : body.地址;
+  const hasGenderInput = rawGender !== undefined;
+  const hasBirthdayInput = rawBirthday !== undefined;
+  const hasAgeInput = rawAge !== undefined;
+  const hasAddressInput = rawAddress !== undefined;
+  const gender = hasGenderInput ? normalizeCustomerGender(rawGender) : existing.gender;
+  const birthday = hasBirthdayInput ? normalizeCustomerBirthday(rawBirthday) : existing.birthday;
+  const address = hasAddressInput ? normalizeCustomerAddress(rawAddress) : existing.address;
+  let age;
+  if (birthday) {
+    if (hasAgeInput) normalizeCustomerAge(rawAge);
+    age = null;
+  } else if (hasAgeInput) {
+    age = normalizeCustomerAge(rawAge);
+  } else {
+    age = existing.age;
+  }
   const phone = pick('phone', existing.phone).trim();
   const email = pick('email', existing.email).trim();
   const status = pick('status', existing.status || 'C').trim() || 'C';
@@ -2047,7 +2197,18 @@ function updateCustomerSync(root, input) {
   }
 
   let raw = targetFile === oldFile ? oldText : fs.readFileSync(targetFile, 'utf8').replace(/\r\n?/g, '\n');
-  raw = setFrontmatterFields(raw, { 姓名: name, 電話: phone, Email: email, 狀態: status, 標籤: tags, 關係: relationLinks(desiredRelations) });
+  raw = setFrontmatterFields(raw, {
+    姓名: name,
+    性別: gender,
+    生日: birthday,
+    年齡: birthday ? '' : (age === null ? '' : age),
+    電話: phone,
+    地址: address,
+    Email: email,
+    狀態: status,
+    標籤: tags,
+    關係: relationLinks(desiredRelations),
+  });
   const doc = parseFrontmatter(raw);
   let nextBody = doc.body.replace(/^# .*$/m, '# ' + name);
   nextBody = replaceSectionText(nextBody, '備註', notes);
