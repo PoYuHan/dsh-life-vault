@@ -18,7 +18,8 @@ const LIB_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(LIB_DIR, '..', '..');
 
 export const CALENDAR_VIEWS = ['month', 'week'];
-export const DEFAULT_PREFS = { calendarView: 'month' };
+export const DISPLAY_MODES = ['cards', 'list'];
+export const DEFAULT_PREFS = { calendarView: 'month', defaultDisplayMode: 'cards' };
 export const QUERY_KINDS = ['all', 'cases', 'customers', 'events', 'todos', 'selfEvents'];
 export const DEMO_VAULT_DIR_NAME = 'life-vault-demo';
 
@@ -127,10 +128,14 @@ function resolveVaultPathInput(value) {
 }
 
 export function normalizePrefs(raw) {
-  const view = isPlainObject(raw) && CALENDAR_VIEWS.includes(raw.calendarView)
-    ? raw.calendarView
+  const input = isPlainObject(raw) ? raw : {};
+  const view = CALENDAR_VIEWS.includes(input.calendarView)
+    ? input.calendarView
     : DEFAULT_PREFS.calendarView;
-  return { calendarView: view };
+  const displayMode = DISPLAY_MODES.includes(input.defaultDisplayMode)
+    ? input.defaultDisplayMode
+    : DEFAULT_PREFS.defaultDisplayMode;
+  return { calendarView: view, defaultDisplayMode: displayMode };
 }
 
 /**
@@ -501,14 +506,23 @@ export function createHostService(options = {}) {
 
   function setPrefs(body = {}) {
     const input = isPlainObject(body) ? body : {};
-    const requested = input.calendarView !== undefined
-      ? input.calendarView
-      : (isPlainObject(input.prefs) ? input.prefs.calendarView : undefined);
-    if (!CALENDAR_VIEWS.includes(requested)) {
-      throw new VaultError('bad-request', 'calendarView 只能是 month 或 week。');
+    const hasCalendarView = input.calendarView !== undefined;
+    const hasDisplayMode = input.defaultDisplayMode !== undefined;
+    if (!hasCalendarView && !hasDisplayMode) {
+      return failure('bad-request', '請提供要更新的設定（calendarView 或 defaultDisplayMode）。');
     }
-    state.prefs = { ...state.prefs, calendarView: requested };
+    if (hasCalendarView && !CALENDAR_VIEWS.includes(input.calendarView)) {
+      return failure('bad-request', 'calendarView 只能是 month 或 week。');
+    }
+    if (hasDisplayMode && !DISPLAY_MODES.includes(input.defaultDisplayMode)) {
+      return failure('bad-request', 'defaultDisplayMode 只能是 cards 或 list。');
+    }
+    const next = { ...state.prefs };
+    if (hasCalendarView) next.calendarView = input.calendarView;
+    if (hasDisplayMode) next.defaultDisplayMode = input.defaultDisplayMode;
+    state.prefs = next;
     saveConfig();
+    emitVaultUpdated('setPrefs', currentSnapshot());
     return { ok: true, prefs: prefsSnapshot() };
   }
 
@@ -1009,6 +1023,7 @@ export function createHostService(options = {}) {
     resolveActionName,
     MUTATION_ACTIONS,
     CALENDAR_VIEWS,
+    DISPLAY_MODES,
     DEFAULT_PREFS,
     normalizeRocOrIsoDate,
     removeDirectory,

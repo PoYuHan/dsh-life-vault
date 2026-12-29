@@ -152,7 +152,7 @@ test('client bundle registers the main panel and sidebar entry with both locales
   const dict = dictionaries.get('lifeVaultAppleHig');
   assert.deepEqual(Object.keys(dict.zh).sort(), Object.keys(dict.en).sort());
   assert.equal(dict.zh.locale, 'zh-TW');
-  assert.equal(dict.zh.title, '壽險工作台');
+  assert.equal(dict.zh.title, '客戶管理工作台');
   assert.equal(dict.zh['page.calendar'], '行事曆');
   assert.equal(dict.zh['page.cases'], '案件');
   assert.equal(dict.zh['page.todos'], '代辦事項');
@@ -172,7 +172,7 @@ test('client bundle registers the main panel and sidebar entry with both locales
   assert.ok(sidebar);
   assert.equal(sidebar.options.id, 'life-vault-apple-hig');
   assert.equal(sidebar.options.locale, 'lifeVaultAppleHig');
-  assert.equal(sidebar.options.label(), '壽險工作台');
+  assert.equal(sidebar.options.label(), '客戶管理工作台');
   assert.equal(sidebar.options.order, 11);
 });
 
@@ -201,7 +201,7 @@ test('locale dictionaries keep parity and cover every t() key used by the client
     'settings.open', 'settings.title', 'settings.lead', 'settings.vaultSection', 'settings.currentVault',
     'settings.pathEmpty', 'settings.displaySection', 'settings.calendarDefault', 'settings.dshToggle',
     'settings.dshWidthLabel', 'settings.dshWidthNarrow', 'settings.dshWidthMedium', 'settings.dshWidthWide',
-    'settings.syncSection', 'settings.refreshNow', 'settings.close', 'event.syncToCustomer',
+    'settings.displayModeDefault', 'settings.syncSection', 'settings.refreshNow', 'settings.close', 'event.syncToCustomer',
     'event.syncToCustomerCase', 'customers.visitCaseBadge', 'customers.editButton',
   ]) {
     assert.ok(dict.zh[key], 'zh key missing: ' + key);
@@ -223,11 +223,27 @@ test('locale dictionaries keep parity and cover every t() key used by the client
   assert.equal(dict.zh['case.completeCta'], '完成本次活動');
   assert.equal(dict.zh['customers.pageTitle'], '客戶管理');
   assert.equal(dict.zh['customers.contactTitle'], '聯絡方式');
-  assert.equal(dict.zh['customers.relationsTitle'], '雙向關係');
+  assert.equal(dict.zh['customers.relationsTitle'], '家庭關係');
+  assert.equal(dict.en['customers.relationsTitle'], 'Family relations');
+  assert.equal(dict.zh['customers.relationLabel'], '家庭關係（選填）');
+  assert.equal(dict.zh['customers.noRelations'], '尚未建立家庭關係');
+  assert.equal(dict.zh['dsh.open'], 'AI 助手');
+  assert.equal(dict.zh['dsh.title'], 'AI 助手');
+  assert.equal(dict.zh['dsh.close'], '收起 AI 助手');
+  assert.equal(dict.zh['dsh.dockAria'], 'AI 助手面板');
+  assert.equal(dict.zh['dsh.resizeAria'], '調整 AI 助手面板寬度');
+  assert.equal(dict.zh['settings.dshToggle'], '顯示左側 AI 助手面板');
+  assert.equal(dict.zh['settings.dshWidthLabel'], 'AI 助手面板寬度');
+  assert.equal(dict.zh['settings.displayModeDefault'], '預設顯示方式');
+  assert.equal(dict.en['settings.displayModeDefault'], 'Default layout');
+  assert.equal(dict.zh['setup.title'], '先選一個資料夾，開始你的客戶管理工作台。');
+  assert.equal(dict.zh['setup.visualTitle'], '我的客戶管理 Vault');
+  assert.equal(dict.zh['nav'], '客戶管理工作台');
+  assert.equal(dict.en['nav'], 'Client Workbench');
   assert.equal(dict.zh['todos.renameCategory'], '重新命名分類');
   assert.equal(dict.zh['todos.deleteRoutine'], '刪除例行工作');
   assert.equal(dict.zh['agent.updated'], '已由 Agent 同步更新');
-  assert.equal(dict.zh['eyebrow'], 'OBSIDIAN 壽險工作台');
+  assert.equal(dict.zh['eyebrow'], '客戶管理工作台');
 });
 
 test('client styles use DSH semantic tokens, no literal colors and never muted foregrounds', () => {
@@ -361,11 +377,11 @@ test('workbench layout uses container queries so 3 stat cards and calendar + tod
   assert.match(source, /function showStatsForPage\(page\) \{\s*return page === 'calendar' \|\| page === 'cases';/);
 });
 
-test('shell header renders clean eyebrow with settings button, today pill, refresh and DSH toggle', () => {
+test('shell header is clean with settings, today pill and refresh plus a bottom-left AI fab', () => {
   const source = readSource();
   const css = readCss();
   assert.match(source, /className: 'lv-page has-workbench' \+ \(dshOpen \? ' has-dsh' : ''\)/);
-  // Header no longer shows the vault name pill or demo badge; those live in SettingsDialog.
+  // Header no longer shows eyebrow, vault pill, demo badge or the AI/DSH toggle; demos live in SettingsDialog.
   const workbenchStart = source.indexOf('function Workbench(');
   const headerStart = source.indexOf("const header = h('header'", workbenchStart);
   const headerEnd = source.indexOf('const toolFeedBar =', headerStart);
@@ -373,15 +389,22 @@ test('shell header renders clean eyebrow with settings button, today pill, refre
   assert.equal(header.includes('lv-vault-pill'), false, 'header should not render the vault name pill');
   assert.equal(header.includes('lv-demo'), false, 'header should not render the demo badge');
   assert.equal(header.includes('vault.demoBadge'), false);
-  assert.match(header, /h\('p', \{ className: 'lv-eyebrow' \}, t\('eyebrow'\)\)/);
-  assert.match(header, /h\('h1', \{ className: 'lv-title' \}, t\('title'\)\)/);
+  assert.equal(header.includes('lv-eyebrow'), false, 'header should not render the grey eyebrow');
+  assert.equal(header.includes('t(\'eyebrow\')'), false, 'header should not render the eyebrow text');
+  assert.equal(header.includes('lv-dsh-toggle'), false, 'header should not render the AI/DSH toggle button');
+  assert.match(header, /h\('div', \{ className: 'lv-heading' \},\s*h\('h1', \{ className: 'lv-title' \}, t\('title'\)\)\)/);
   assert.match(header, /className: 'lv-vault-btn lv-settings-btn'/);
   assert.match(header, /onClick: \(\) => setSwitchOpen\(true\), title: t\('settings\.open'\)/);
   assert.match(header, /h\(Icon, \{ name: 'settings', size: 15 \}\), t\('settings\.open'\)\)/);
   assert.match(source, /settings: \[\s*\['circle', \{ cx: 12, cy: 12, r: 3\.2 \}\]/);
   assert.match(header, /className: 'lv-today-pill'[\s\S]*?t\('todayChip'\) \+ ' · ' \+ monthDay\(snapshot\.today, lang\)/);
   assert.match(header, /className: 'lv-refresh-btn'/);
-  assert.match(header, /className: 'lv-dsh-toggle'/);
+  // Floating AI assistant button appears bottom-left when the dock is closed and no modal is open.
+  assert.match(source, /!dshOpen && !modalOpen \? h\('button', \{\s*type: 'button',\s*className: 'lv-ai-fab',\s*onClick: \(\) => setDshOpen\(true\),\s*'aria-expanded': 'false',\s*title: t\('dsh\.open'\),\s*'aria-label': t\('dsh\.open'\),\s*\}, h\(Icon, \{ name: 'chat', size: 16 \}\), h\('span', null, t\('dsh\.open'\)\)\) : null,/);
+  assert.match(css, /\.lv-ai-fab \{ position: fixed; left: max\(20px, env\(safe-area-inset-left\)\); bottom: max\(14px, env\(safe-area-inset-bottom\)\); z-index: 40; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 18px; border: 1px solid var\(--lv-accent-border\); border-radius: 999px; background: var\(--lv-btn-primary-bg\); color: var\(--lv-btn-primary-fg\)/);
+  assert.match(css, /\.lv-ai-fab:active \{ opacity: \.9; \}/);
+  assert.match(css, /\.lv-page\.has-workbench:not\(\.has-dsh\) \.lv-footer \{ padding-left: 136px; \}/);
+  assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?\.lv-page\.has-workbench \.lv-footer \{ padding-left: 0; padding-bottom: 60px; \}/);
   assert.match(css, /\.lv-tabs \{ gap: 4px; margin-bottom: 10px; \}/);
   assert.match(css, /\.lv-tab\.is-active \{ background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\); \}/);
   assert.match(css, /\.lv-tab\.is-active::after \{[^}]*height: 3px[^}]*background: var\(--lv-accent\)/);
@@ -563,23 +586,36 @@ test('case dialog is a pure progress log with hero customer button, top 進度�
   const heroEnd = dialog.indexOf('closedBlock,', heroStart);
   assert.ok(heroStart >= 0 && heroEnd > heroStart);
   assert.ok(dialog.slice(heroStart, heroEnd).includes('lv-hero-customer-btn'));
-  // Unified timeline remains; no check toggles.
+  // Unified timeline remains as pure progress records: no overdue meta, no selected tint, no check toggles.
+  assert.match(dialog, /const isEditingProgress = formMode === 'edit' \|\| Boolean\(historyEditId\);/);
   assert.match(dialog, /const timelineNodes = \[\.\.\.eventNodes, \.\.\.historyNodes\];/);
   assert.match(dialog, /const HISTORY_LIMIT = 5;/);
   assert.match(dialog, /fill\(t\('dialog\.historyShowMore'\), \{ n: hiddenHistoryCount \}\)/);
   assert.match(dialog, /t\('dialog\.historyCollapse'\)/);
-  assert.match(dialog, /className: 'lv-history-meta'/);
+  assert.equal(dialog.includes('lv-history-meta'), false, 'eventNodes should not render due meta');
+  assert.equal(dialog.includes('eventRelative'), false, 'eventNodes should not render overdue relative text');
+  assert.equal(dialog.includes('eventDueClass'), false, 'eventNodes should not compute due badge classes');
+  assert.equal(dialog.includes('dateWithWeekday'), false, 'eventNodes should not render overdue weekday dates');
+  assert.equal(dialog.includes('is-selected'), false, 'timeline entries should render uniformly without selected tint');
   assert.match(dialog, /h\('h4', \{ className: 'lv-history-title' \},[\s\S]*?caseEvent\.next \|\| t\('case\.noNext'\)/);
   assert.match(dialog, /h\('h4', \{ className: 'lv-history-title' \}, record\.title \|\| t\('case\.historyTitle'\)\)/);
   assert.match(dialog, /historyError && !historyEditId \? h\('p', \{ className: 'lv-form-error', id: historyErrorId, role: 'alert' \}, historyError\) : null,/);
-  assert.match(dialog, /!caseEvent\.completed && caseEvent\.due && isValidDate\(caseEvent\.due\)/);
-  // Action bar.
-  assert.match(dialog, /className: 'lv-case-action-grid' \+ \(closed \? ' is-closed' : ''\)/);
-  assert.match(dialog, /t\('case\.actionNewNext'\)/);
-  assert.match(dialog, /t\('case\.actionEdit'\)/);
-  assert.match(dialog, /t\('case\.actionClose'\)/);
-  assert.match(dialog, /t\('case\.actionDelete'\)/);
-  assert.match(dialog, /t\('case\.reopenCta'\)/);
+  // Action bar: 3 case-level buttons only (no duplicate 新增下一步).
+  const actionStart = dialog.indexOf("const actionGrid = h('div', { className: 'lv-case-action-grid' },");
+  const actionEnd = dialog.indexOf('const deleteCaseBlock =', actionStart);
+  assert.ok(actionStart >= 0 && actionEnd > actionStart);
+  const actionGridSource = dialog.slice(actionStart, actionEnd);
+  assert.match(actionGridSource, /className: 'lv-case-action-grid' \},/);
+  assert.equal(actionGridSource.includes('case.actionNewNext'), false, 'top action bar must not duplicate 新增下一步');
+  assert.equal(actionGridSource.includes('openAddForm'), false, 'top action bar must not open add form');
+  assert.match(actionGridSource, /t\('case\.actionEdit'\)/);
+  assert.match(actionGridSource, /t\('case\.actionClose'\)/);
+  assert.match(actionGridSource, /t\('case\.actionDelete'\)/);
+  assert.match(actionGridSource, /t\('case\.reopenCta'\)/);
+  // 進度紀錄 header keeps the only + 新增下一步 pill and hides it while editing a progress record.
+  assert.match(dialog, /!closed && !isEditingProgress \? h\('button', \{ type: 'button', className: 'lv-pill-btn', disabled: closing, onClick: \(\) => guard\.request\(openAddForm\) \},\s*h\(Icon, \{ name: 'plus', size: 13 \}\), t\('case\.actionNewNext'\)\) : null\)/);
+  const timelineEditButtons = dialog.match(/!isEditingProgress \? h\('button', \{ key: 'edit'/g) || [];
+  assert.equal(timelineEditButtons.length, 2, 'both eventNodes and historyNodes hide the edit button while editing a progress record');
   assert.match(dialog, /case\.deleteConfirm/);
   assert.match(dialog, /detailsList = Array\.isArray\(item\.details\)/);
   assert.match(dialog, /t\('case\.detailsEmpty'\)/);
@@ -589,6 +625,9 @@ test('case dialog is a pure progress log with hero customer button, top 進度�
   assert.match(dialog, /onSubmit: saveDetails/);
   assert.match(dialog, /t\('dialog\.detailsTitle'\)/);
   assert.match(dialog, /t\('dialog\.topTitle'\)/);
+  // Progress form includes a cancel button beside submit.
+  assert.match(dialog, /type: 'button', className: 'lv-btn-secondary lv-btn-small', disabled: busy,\s*onClick: \(\) => guard\.request\(\(\) => \{\s*setFormMode\('none'\); setEditingEventId\(null\); setFormDirty\(false\); setError\(''\); setErrorField\(''\);/);
+  assert.match(dialog, /setFormDirty\(false\); setError\(''\); setErrorField\(''\);/);
   // Dual-sync checkbox in the inline add form.
   assert.match(dialog, /const \[syncToCustomer, setSyncToCustomer\] = useState\(true\);/);
   assert.match(dialog, /payload\.syncToCustomer = syncToCustomer !== false;/);
@@ -604,15 +643,14 @@ test('case dialog is a pure progress log with hero customer button, top 進度�
   assert.match(style, /\.lv-case-hero \{[^}]*flex-wrap: wrap;/);
   assert.match(style, /\.lv-hero-customer-btn \{ flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 12px; border: 1px solid var\(--lv-accent-border\); border-radius: 999px; background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\)/);
   assert.match(style, /\.lv-hero-customer-btn:active \{ background: color-mix\(in srgb, var\(--lv-accent\) 20%, transparent\); \}/);
-  assert.match(style, /\.lv-case-action-grid \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\); gap: 8px; \}/);
-  assert.match(style, /\.lv-case-action-grid\.is-closed \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/);
+  assert.match(style, /\.lv-case-action-grid \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); gap: 8px; \}/);
+  assert.equal(style.includes('.lv-case-action-grid.is-closed'), false);
   assert.match(style, /\.lv-case-action-grid \.lv-btn-secondary, \.lv-case-action-grid \.lv-btn-danger, \.lv-case-action-grid \.lv-btn-primary \{ width: 100%; min-height: 40px; padding: 0 10px; font-size: var\(--lv-font-footnote\); \}/);
-  assert.match(style, /@media \(max-width: 640px\) \{[\s\S]*?\.lv-case-action-grid, \.lv-case-action-grid\.is-closed \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
-  assert.match(style, /@container workbench \(max-width: 640px\) \{[\s\S]*?\.lv-case-action-grid, \.lv-case-action-grid\.is-closed \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
+  assert.match(style, /@media \(max-width: 640px\) \{[\s\S]*?\.lv-case-action-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
+  assert.match(style, /@container workbench \(max-width: 640px\) \{[\s\S]*?\.lv-case-action-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
   assert.match(style, /@media \(max-width: 560px\) \{[\s\S]*?\.lv-hero-customer-btn \{ margin-left: 0; \}/);
   assert.match(style, /@container workbench \(max-width: 520px\) \{[\s\S]*?\.lv-hero-customer-btn \{ margin-left: 0; \}/);
-  assert.match(style, /\.lv-history-item\.is-selected \.lv-history-main \{[^}]*background: color-mix\(in srgb, var\(--dsw-alias-state-business-primary\) 6%, transparent\)/);
-  assert.match(style, /\.lv-history-item\.is-selected \.lv-history-main::before \{ background: var\(--lv-accent\); \}/);
+  assert.equal(style.includes('.lv-history-item.is-selected'), false);
   assert.match(source, /function caseDueClass\(item, today\)/);
 });
 
@@ -622,7 +660,6 @@ test('customer detail shows phone and email, explicit edit button, clickable rel
   const dialogStart = source.indexOf('function CustomerDialog(');
   const dialogEnd = source.indexOf('function Toast(');
   const dialog = source.slice(dialogStart, dialogEnd);
-  assert.match(dialog, /t\('customers\.contactTitle'\)/);
   assert.match(dialog, /t\('customers\.phoneLabel'\)[\s\S]*?customer\.phone \|\| t\('customers\.phoneEmpty'\)/);
   assert.match(dialog, /t\('customers\.emailLabel'\)[\s\S]*?customer\.email \|\| t\('customers\.emailEmpty'\)/);
   assert.equal(/hide.*phone|customer\.phone \? '' : ''/.test(dialog), false);
@@ -633,6 +670,37 @@ test('customer detail shows phone and email, explicit edit button, clickable rel
   assert.match(dialog, /'lv-status lv-tier lv-tier--' \+ targetTier\.toLowerCase\(\)/);
   assert.match(dialog, /customers\.relationPillAria/);
   assert.match(dialog, /onOpenCustomer\(target\.id\)/);
+  // Contact, tags and 家庭關係 are integrated inside the hero card; standalone sections are removed.
+  assert.equal(dialog.includes('contactSection'), false);
+  assert.equal(dialog.includes('tagsSection'), false);
+  assert.equal(dialog.includes('relationsSection'), false);
+  assert.equal(dialog.includes('lv-customer-contact-title'), false);
+  assert.equal(dialog.includes('lv-customer-tags-title'), false);
+  assert.equal(dialog.includes('lv-customer-relations-title'), false);
+  const heroStart = dialog.indexOf('const heroCard = customer ?');
+  const heroEnd = dialog.indexOf('const customerActionRow =', heroStart);
+  const hero = dialog.slice(heroStart, heroEnd);
+  assert.match(hero, /className: 'lv-customer-hero'/);
+  assert.match(hero, /className: 'lv-customer-hero-top'/);
+  assert.match(hero, /className: 'lv-tag-chips lv-customer-hero-tags'/);
+  assert.match(hero, /className: 'lv-customer-hero-meta'/);
+  assert.match(hero, /className: 'lv-customer-hero-relations'/);
+  assert.match(hero, /t\('customers\.phoneLabel'\)/);
+  assert.match(hero, /t\('customers\.emailLabel'\)/);
+  assert.match(hero, /t\('customers\.relationsTitle'\)/);
+  assert.match(hero, /t\('customers\.noRelations'\)/);
+  assert.match(hero, /className: 'lv-relation-pill'/);
+  const viewStart = dialog.indexOf('} else {', dialog.indexOf('let body;'));
+  const viewEnd = dialog.indexOf('let eyebrowIcon', viewStart);
+  const viewBody = dialog.slice(viewStart, viewEnd);
+  assert.match(viewBody, /heroCard,\s*customerActionRow,\s*deleteCustomerBlock,\s*linked,\s*notesSection,\s*visitsNode,\s*sourceNote/);
+  assert.equal(viewBody.includes('contactSection'), false);
+  assert.equal(viewBody.includes('tagsSection'), false);
+  assert.equal(viewBody.includes('relationsSection'), false);
+  assert.match(css, /\.lv-customer-hero \{ display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 14px;/);
+  assert.match(css, /\.lv-customer-hero-top \{ display: flex; align-items: center; gap: 12px; flex-wrap: wrap; \}/);
+  assert.match(css, /\.lv-customer-hero-meta \{ border-top: 1px solid var\(--lv-divider\); padding-top: 8px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var\(--lv-font-footnote\); \}/);
+  assert.match(css, /\.lv-customer-hero-relations \{ border-top: 1px solid var\(--lv-divider\); padding-top: 8px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; \}/);
   assert.match(dialog, /t\('customers\.linkedCasesTitle'\)/);
   assert.match(dialog, /t\('customers\.linkedEmpty'\)/);
   assert.match(dialog, /t\('customers\.notesTitle'\)/);
@@ -663,8 +731,8 @@ test('customer detail shows phone and email, explicit edit button, clickable rel
   assert.match(source, /onDeleteCustomer: deleteCustomerById/);
   assert.match(source, /action: 'deleteCustomer', id/);
   assert.match(css, /\.lv-relation-pill \{[^}]*background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\)/);
-  assert.match(css, /\.lv-contact-row dt \{[^}]*color: var\(--lv-text-2\)/);
-  assert.match(css, /\.lv-contact-row dd \{[^}]*color: var\(--lv-text\)/);
+  assert.match(css, /\.lv-customer-hero-meta-label \{[^}]*color: var\(--lv-text-2\)/);
+  assert.match(css, /\.lv-customer-hero-meta-value \{[^}]*color: var\(--lv-text\)/);
   assert.match(css, /\.lv-customer-hero \.lv-avatar \{ width: 46px; height: 46px;/);
   assert.match(source, /const shownTags = tags\.slice\(0, 3\);/);
   assert.match(source, /extraTags > 0 \? h\('span', \{ className: 'lv-tag-chip', title: tags\.slice\(3\)\.join\('、'\) \}, '\+' \+ extraTags\) : null/);
@@ -739,7 +807,7 @@ test('settings dialog covers vault info, display preferences and sync sections',
   const end = source.indexOf('const SwitchVaultDialog = SettingsDialog;');
   assert.ok(start >= 0 && end > start, 'SettingsDialog should exist');
   const dialog = source.slice(start, end);
-  assert.match(dialog, /function SettingsDialog\(\{ snapshot, isDemo, vaultPath, calendarView, dshOpen, dshWidth, refreshing, t, onClose, onSwitchVault, onUseDemo, onChangeView, onToggleDsh, onChangeDshWidth, onRefresh \}\)/);
+  assert.match(dialog, /function SettingsDialog\(\{ snapshot, isDemo, vaultPath, calendarView, dshOpen, dshWidth, refreshing, defaultDisplayMode, t, onClose, onSwitchVault, onUseDemo, onChangeView, onToggleDsh, onChangeDshWidth, onChangeDisplayMode, onRefresh \}\)/);
   // Section 1: Vault settings, demo badge only inside Settings, path input + browse + switch, demo controls.
   assert.match(dialog, /t\('settings\.vaultSection'\)/);
   assert.match(dialog, /t\('settings\.currentVault'\)/);
@@ -763,6 +831,14 @@ test('settings dialog covers vault info, display preferences and sync sections',
   assert.match(dialog, /t\('calendar\.viewWeek'\)/);
   assert.match(dialog, /onChangeView\('month'\)/);
   assert.match(dialog, /onChangeView\('week'\)/);
+  assert.match(dialog, /t\('settings\.displayModeDefault'\)/);
+  assert.match(dialog, /onChangeDisplayMode\('cards'\)/);
+  assert.match(dialog, /onChangeDisplayMode\('list'\)/);
+  assert.match(dialog, /defaultDisplayMode !== 'list' \? ' is-active' : ''/);
+  assert.match(dialog, /defaultDisplayMode === 'list' \? ' is-active' : ''/);
+  assert.match(dialog, /t\('view\.cards'\)/);
+  assert.match(dialog, /t\('view\.list'\)/);
+  assert.match(dialog, /h\('div', \{ className: 'lv-settings-row' \},\s*h\('span', \{ className: 'lv-settings-row-label' \}, t\('settings\.displayModeDefault'\)\)/);
   assert.match(dialog, /t\('settings\.dshToggle'\)/);
   assert.match(dialog, /checked: Boolean\(dshOpen\)/);
   assert.match(dialog, /onToggleDsh/);
@@ -786,7 +862,8 @@ test('settings dialog covers vault info, display preferences and sync sections',
   assert.match(source, /action: 'switchVault', path/);
   assert.match(source, /action: 'useDemoVault', reset/);
   assert.match(source, /switchOpen \? h\(SettingsDialog, \{/);
-  assert.match(source, /calendarView, dshOpen, dshWidth, refreshing,/);
+  assert.match(source, /calendarView, dshOpen, dshWidth, refreshing,\s*defaultDisplayMode,/);
+  assert.match(source, /onChangeDisplayMode: changeDefaultDisplayMode,/);
   const css = readCss();
   assert.match(css, /\.lv-settings-dialog \{ width: min\(640px, 100%\); \}/);
   assert.match(css, /\.lv-settings-section-title \{[^}]*color: var\(--lv-text-2\)/);
@@ -808,6 +885,13 @@ test('live agent sync wires SSE vault_updated, navigate and tool_activity into t
   assert.match(source, /attachReplyMeta\(data\.snapshot, data\)/);
   assert.match(source, /setIsDemo\(data\.isDemo === true \|\| data\.snapshot\.isDemo === true\)/);
   assert.match(source, /data\.prefs && data\.prefs\.calendarView/);
+  assert.match(source, /data\.prefs && data\.prefs\.defaultDisplayMode/);
+  assert.match(source, /reply\.prefs && reply\.prefs\.defaultDisplayMode/);
+  assert.match(source, /function changeDefaultDisplayMode\(nextMode\)/);
+  assert.match(source, /postAction\(\{ action: 'setPrefs', defaultDisplayMode: nextMode \}, viewMonth \|\| month\)/);
+  assert.match(source, /localStorage\.getItem\('dsh\.lifevault\.applehig\.defaultDisplayMode'\) === 'list' \? 'list' : 'cards'/);
+  assert.match(source, /localStorage\.setItem\('dsh\.lifevault\.applehig\.defaultDisplayMode', defaultDisplayMode === 'list' \? 'list' : 'cards'\)/);
+  assert.match(source, /defaultView: defaultDisplayMode/);
   assert.match(source, /if \(navigateRef\.current\) navigateRef\.current\(data\.navigation\)/);
   assert.match(source, /function handleNavigate\(nav\)/);
   assert.match(source, /if \(typeof onEnsurePanel === 'function'\) onEnsurePanel\(\)/);
@@ -968,7 +1052,7 @@ test('render smoke: case dialog shows detail sheet sections, CTA, customer link 
     onUpdateDetails: noop, onEditCase: noop,
   });
   const html = renderNode(tree);
-  for (const text of ['案件詳情', '張先生｜儲蓄險', '待簽回', '#CASE-001', '張先生', '回覆核保照會', '逾期 2 天', '新增下一步', '編輯案件', '結案', '刪除案件', '進度紀錄', '基本資料', '保額', '100 萬', '拜訪客戶', '簽回要保書', 'lv-history-meta']) {
+  for (const text of ['案件詳情', '張先生｜儲蓄險', '待簽回', '#CASE-001', '張先生', '回覆核保照會', '新增下一步', '編輯案件', '結案', '刪除案件', '進度紀錄', '基本資料', '保額', '100 萬', '拜訪客戶', '簽回要保書']) {
     assert.ok(html.includes(text), 'case dialog should render: ' + text);
   }
   assert.equal(html.includes('活動與時程'), false, '活動與時程 section must be removed');
@@ -978,18 +1062,25 @@ test('render smoke: case dialog shows detail sheet sections, CTA, customer link 
   assert.equal(html.includes('lv-next-callout'), false, 'blue next-step callout should be removed');
   assert.equal(html.includes('lv-linked-customer-btn'), false, 'standalone customer block should be removed');
   assert.equal(html.includes('lv-history-record-check'), false, 'timeline checkmarks should be removed');
+  assert.equal(html.includes('lv-history-meta'), false, 'pure progress records should not render due meta');
+  assert.equal(html.includes('逾期'), false, 'CaseDialog timeline should not render overdue countdown text');
   assert.ok(html.includes('lv-hero-customer-btn'), 'hero should contain the right-side customer jump button');
   const heroIdx = html.indexOf('lv-case-hero');
   const heroCustomerIdx = html.indexOf('lv-hero-customer-btn');
-  const heroEndIdx = html.indexOf('closedBlock') > -1 ? html.length : html.indexOf('lv-case-action-grid');
+  const heroEndIdx = html.indexOf('lv-case-action-grid');
   assert.ok(heroIdx >= 0 && heroCustomerIdx > heroIdx && heroCustomerIdx < heroEndIdx, 'customer button should sit inside the hero card');
   assert.ok(html.includes('<span>張先生</span>'), 'hero customer button should show the customer name');
   assert.ok(html.indexOf('進度紀錄') < html.indexOf('基本資料'), '進度紀錄 should render above 基本資料');
   assert.ok(html.includes('lv-case-action-grid'));
-  assert.ok(html.includes('lv-history-item lv-history-event-item is-selected'), 'selected event highlights in unified timeline');
-  assert.ok(html.includes('lv-due is-overdue'));
+  // 新增下一步 appears only once, in the 進度紀錄 header, never in the top action bar.
+  const actionBarStart = html.indexOf('lv-case-action-grid');
+  const historyHeaderStart = html.indexOf('進度紀錄');
+  assert.ok(historyHeaderStart > 0 && html.indexOf('新增下一步') > historyHeaderStart, '+ 新增下一步 should live in the 進度紀錄 header');
+  assert.equal(html.slice(actionBarStart, historyHeaderStart).includes('新增下一步'), false, 'top action bar must not duplicate 新增下一步');
+  assert.equal(html.includes('is-selected'), false, 'timeline entries should render uniformly without selected tint');
+  assert.equal(html.includes('lv-due is-overdue'), false);
   assert.equal(html.includes('lv-event-check'), false);
-  // Add mode renders the dual-sync checkbox for the linked customer.
+  // Add mode renders the dual-sync checkbox plus a cancel button.
   const addTree = h(internals.CaseDialog, {
     item: caseItem, occurrenceId: null, customer: customerItem, t, lang: 'zh-TW', today,
     calendarDates: snapshot.days.map(day => day.date), initialFormMode: 'add',
@@ -1001,6 +1092,7 @@ test('render smoke: case dialog shows detail sheet sections, CTA, customer link 
   const addHtml = renderNode(addTree);
   assert.ok(addHtml.includes('同時寫入客戶「張先生」的拜訪紀錄'), 'add form should render the dual-sync checkbox');
   assert.ok(addHtml.includes('lv-sync-check'));
+  assert.ok(addHtml.includes('取消'), 'progress edit form should include a cancel button');
   // Closed case hides the green CTA and shows reopen action.
   const closedTree = h(internals.CaseDialog, {
     item: Object.assign({}, caseItem, { status: '已結案', closed: true }),
@@ -1013,7 +1105,8 @@ test('render smoke: case dialog shows detail sheet sections, CTA, customer link 
   });
   const closedHtml = renderNode(closedTree);
   assert.ok(closedHtml.includes('重新開啟'));
-  assert.ok(closedHtml.includes('lv-case-action-grid is-closed'), 'closed case action bar uses 3-column layout class');
+  assert.ok(closedHtml.includes('lv-case-action-grid'));
+  assert.equal(closedHtml.includes('lv-case-action-grid is-closed'), false);
   assert.equal(closedHtml.includes('lv-btn-cta-green'), false);
 });
 
@@ -1028,14 +1121,26 @@ test('render smoke: customer dialog shows contact details, tags, relations with 
     onDeleteCustomer: noop, onOpenCase: noop, onOpenCustomer: noop, onDeleteTag: noop,
   });
   const html = renderNode(tree);
-  for (const text of ['客戶詳情', '關閉', '編輯客戶', '刪除客戶', '張先生', '0912-345-678', 'zhang@example.com', '聯絡方式', '電話', 'Email', '標籤', '儲蓄險', '雙向關係', '王先生', '關聯案件', '備註', '偏好穩健型商品', '拜訪紀錄', '第一次拜訪', '編輯', '新增拜訪紀錄']) {
+  for (const text of ['客戶詳情', '關閉', '編輯客戶', '刪除客戶', '張先生', '0912-345-678', 'zhang@example.com', '電話', 'Email', '儲蓄險', '家庭關係', '王先生', '關聯案件', '備註', '偏好穩健型商品', '拜訪紀錄', '第一次拜訪', '編輯', '新增拜訪紀錄']) {
     assert.ok(html.includes(text), 'customer dialog should render: ' + text);
   }
   assert.ok(html.includes('lv-relation-pill'));
   assert.ok(html.includes('lv-tier--c'), 'relation pill should show target tier badge');
   assert.ok(html.includes('lv-customer-hero'));
   assert.ok(html.includes('lv-customer-action-row'), 'view mode should render the edit/delete action row below hero');
-  assert.ok(html.indexOf('lv-customer-hero') < html.indexOf('lv-customer-action-row') && html.indexOf('lv-customer-action-row') < html.indexOf('聯絡方式'), 'action row should sit directly below hero card');
+  assert.ok(html.includes('lv-customer-hero-meta'), 'contact strip should be integrated in hero');
+  assert.ok(html.includes('lv-customer-hero-relations'), '家庭關係 strip should be integrated in hero');
+  assert.ok(html.includes('lv-customer-hero-tags'), 'tags should be integrated in hero');
+  const heroIdx = html.indexOf('lv-customer-hero');
+  const actionIdx = html.indexOf('lv-customer-action-row');
+  const linkedIdx = html.indexOf('lv-linked-cases');
+  assert.ok(heroIdx >= 0 && actionIdx > heroIdx && linkedIdx > actionIdx, 'hero → action row → linked cases order');
+  assert.ok(html.indexOf('0912-345-678') > heroIdx && html.indexOf('0912-345-678') < actionIdx, 'phone sits inside hero above action row');
+  assert.ok(html.indexOf('家庭關係') > heroIdx && html.indexOf('家庭關係') < actionIdx, '家庭關係 sits inside hero above action row');
+  assert.ok(html.indexOf('儲蓄險') > heroIdx && html.indexOf('儲蓄險') < actionIdx, 'tags sit inside hero above action row');
+  assert.equal(html.includes('lv-customer-contact-title'), false);
+  assert.equal(html.includes('lv-customer-tags-title'), false);
+  assert.equal(html.includes('lv-customer-relations-title'), false);
   // Empty contact values render explicit placeholders.
   const emptyHtml = renderNode(h(internals.CustomerDialog, {
     customer: otherCustomer, linkedCases: [], customers: [customerItem, otherCustomer],
@@ -1045,7 +1150,7 @@ test('render smoke: customer dialog shows contact details, tags, relations with 
   }));
   assert.ok(emptyHtml.includes('尚未填寫'));
   assert.ok(emptyHtml.includes('這位客戶目前沒有關聯案件。'));
-  assert.ok(emptyHtml.includes('尚未建立關係'));
+  assert.ok(emptyHtml.includes('尚未建立家庭關係'));
   // Case-synced visits show the compact 案件行程 badge.
   const linkedVisitCustomer = Object.assign({}, customerItem, {
     visits: [
@@ -1127,15 +1232,54 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
     assert.ok(customersHtml.includes(text), 'customers page should render: ' + text);
   }
 
+  // Default display mode ("cards" / "list") is respected by all three sections.
+  const casesListHtml = renderNode(h(internals.CasesSection, {
+    cases: [caseItem], statusOrder: snapshot.statusOrder, t, lang: 'zh-TW', today, defaultView: 'list',
+    onOpenCase: noop, onHoldCase: noop, onCreate: noop, onDeleteTag: noop,
+  }));
+  assert.ok(casesListHtml.includes('lv-list-view lv-case-list'));
+  assert.equal(casesListHtml.includes('lv-case-grid'), false);
+  const casesCardsHtml = renderNode(h(internals.CasesSection, {
+    cases: [caseItem], statusOrder: snapshot.statusOrder, t, lang: 'zh-TW', today, defaultView: 'cards',
+    onOpenCase: noop, onHoldCase: noop, onCreate: noop, onDeleteTag: noop,
+  }));
+  assert.ok(casesCardsHtml.includes('lv-case-grid'));
+
+  const todosListHtml = renderNode(h(internals.TodosSection, {
+    routines: [routine], t, lang: 'zh-TW', today, defaultView: 'list',
+    onOpen: noop, onHoldRoutine: noop, onCreate: noop, onRenameCategory: noop,
+  }));
+  assert.ok(todosListHtml.includes('lv-list-view lv-todo-group-list'));
+  assert.ok(todosListHtml.includes('lv-todo-groups'));
+  assert.equal(todosListHtml.includes('lv-todo-routines'), false);
+  const todosCardsHtml = renderNode(h(internals.TodosSection, {
+    routines: [routine], t, lang: 'zh-TW', today, defaultView: 'cards',
+    onOpen: noop, onHoldRoutine: noop, onCreate: noop, onRenameCategory: noop,
+  }));
+  assert.ok(todosCardsHtml.includes('lv-todo-routines'));
+
+  const customersListHtml = renderNode(h(internals.CustomersSection, {
+    customers: [customerItem, otherCustomer], cases: [caseItem], t, lang: 'zh-TW', today, defaultView: 'list',
+    onCreate: noop, onOpen: noop, onHoldCustomer: noop, onDeleteTag: noop,
+  }));
+  assert.ok(customersListHtml.includes('lv-list-view lv-customer-list'));
+  assert.equal(customersListHtml.includes('lv-customer-grid'), false);
+  const customersCardsHtml = renderNode(h(internals.CustomersSection, {
+    customers: [customerItem, otherCustomer], cases: [caseItem], t, lang: 'zh-TW', today, defaultView: 'cards',
+    onCreate: noop, onOpen: noop, onHoldCustomer: noop, onDeleteTag: noop,
+  }));
+  assert.ok(customersCardsHtml.includes('lv-customer-grid'));
+
   const settingsProps = {
     snapshot, isDemo: true, vaultPath: '/tmp/vault', calendarView: 'month', dshOpen: true, dshWidth: 340, refreshing: false,
-    t, onClose: noop, onSwitchVault: noop, onUseDemo: noop, onChangeView: noop, onToggleDsh: noop, onChangeDshWidth: noop, onRefresh: noop,
+    defaultDisplayMode: 'cards',
+    t, onClose: noop, onSwitchVault: noop, onUseDemo: noop, onChangeView: noop, onToggleDsh: noop, onChangeDshWidth: noop, onChangeDisplayMode: noop, onRefresh: noop,
   };
   const switchHtml = renderNode(h(internals.SettingsDialog, settingsProps));
   for (const text of [
     '設定', 'Vault 設定', '目前 Vault', 'DemoVault', '/tmp/vault', '示範資料', '瀏覽資料夾', '切換到此資料夾',
     '載入示範 Vault', '重置示範資料', '工作台顯示與偏好', '行事曆預設檢視', '月檢視', '週檢視',
-    '顯示左側 DSH 對話面板', 'DSH 對話面板寬度', '窄', '適中', '寬', '資料同步', '立即重新整理',
+    '預設顯示方式', '卡片', '清單', '顯示左側 AI 助手面板', 'AI 助手面板寬度', '窄', '適中', '寬', '資料同步', '立即重新整理',
   ]) {
     assert.ok(switchHtml.includes(text), 'settings dialog should render: ' + text);
   }
@@ -1228,7 +1372,7 @@ test('render smoke: workbench shell renders clean header actions, tabs and stats
   assert.ok(internals.SettingsDialog && internals.SwitchVaultDialog === internals.SettingsDialog);
   // Verify the shell pieces exist in source regardless of hook phase.
   const source = readSource();
-  for (const text of ['lv-settings-btn', 'lv-vault-btn', 'lv-today-pill', 'lv-refresh-btn', 'lv-dsh-toggle', 'lv-stats']) {
+  for (const text of ['lv-settings-btn', 'lv-vault-btn', 'lv-today-pill', 'lv-refresh-btn', 'lv-ai-fab', 'lv-stats']) {
     assert.ok(source.includes(text), 'shell should include ' + text);
   }
   const workbenchStart = source.indexOf('function Workbench(');
@@ -1238,6 +1382,10 @@ test('render smoke: workbench shell renders clean header actions, tabs and stats
   assert.equal(header.includes('lv-vault-pill'), false);
   assert.equal(header.includes('lv-demo'), false);
   assert.equal(header.includes('vault.demoBadge'), false);
+  assert.equal(header.includes('lv-eyebrow'), false);
+  assert.equal(header.includes('lv-dsh-toggle'), false);
+  // The bottom-left AI fab renders only when the dock is closed and no modal is open.
+  assert.match(source, /!dshOpen && !modalOpen \? h\('button', \{\s*type: 'button',\s*className: 'lv-ai-fab',/);
   assert.ok(snapshot.isDemo === true);
 });
 

@@ -30,8 +30,8 @@ function messageOf(result, fallback) {
 }
 
 function formatOpenText(value) {
-  if (!value || value.ok !== true) return '無法開啟壽險工作台：' + messageOf(value, '操作失敗。');
-  const lines = [value.message || '已開啟壽險工作台。'];
+  if (!value || value.ok !== true) return '無法開啟客戶管理工作台：' + messageOf(value, '操作失敗。');
+  const lines = [value.message || '已開啟客戶管理工作台。'];
   if (value.vaultPath) {
     lines.push(`Vault：${value.vaultPath}${value.isDemo ? '（示範 Vault）' : ''}`);
   } else if (!value.configured) {
@@ -55,7 +55,7 @@ function formatSummaryText(summary) {
     return messageOf(summary, '尚未設定 Obsidian Vault。');
   }
   const lines = [];
-  lines.push(`壽險工作台摘要（${summary.month}，今天 ${summary.today}）`);
+  lines.push(`客戶管理工作台摘要（${summary.month}，今天 ${summary.today}）`);
   lines.push(`Vault：${summary.vaultPath}${summary.isDemo ? '（示範 Vault）' : ''}`);
   const counts = summary.counts || {};
   lines.push(
@@ -145,7 +145,7 @@ const KIND_LABELS = {
 };
 
 function formatQueryText(result) {
-  if (!result || result.ok !== true) return '查詢失敗：' + messageOf(result, '無法查詢壽險工作台資料。');
+  if (!result || result.ok !== true) return '查詢失敗：' + messageOf(result, '無法查詢客戶管理工作台資料。');
   const filters = isPlainObject(result.filters) ? result.filters : {};
   const activeFilters = ['query', 'status', 'customer', 'date', 'month']
     .filter(key => typeof filters[key] === 'string' && filters[key])
@@ -154,7 +154,7 @@ function formatQueryText(result) {
 
   const lines = [];
   if (result.kind === 'all') {
-    lines.push(`壽險工作台查詢（全部）${filterNote}`);
+    lines.push(`客戶管理工作台查詢（全部）${filterNote}`);
     const groups = isPlainObject(result.groups) ? result.groups : {};
     let wrote = false;
     for (const key of ['cases', 'customers', 'events', 'todos', 'selfEvents']) {
@@ -321,7 +321,7 @@ export function createLifeVaultTools(hostService) {
       const emit = (status, summary) => hostService.emitToolActivity({
         tool: 'open_life_vault', status, summary, args,
       });
-      emit('running', '正在開啟壽險工作台');
+      emit('running', '正在開啟客戶管理工作台');
 
       const fail = (code, message) => {
         emit('error', message);
@@ -365,11 +365,11 @@ export function createLifeVaultTools(hostService) {
 
       const navigation = { page, month, date, caseId, customerId };
       const message = setup.configured
-        ? '已開啟壽險工作台。'
-        : '已開啟壽險工作台，尚未設定 Obsidian Vault。';
+        ? '已開啟客戶管理工作台。'
+        : '已開啟客戶管理工作台，尚未設定 Obsidian Vault。';
       const navigationSummary = [page, month || date, caseId, customerId].filter(Boolean).join('・');
       hostService.emitNavigate(navigation);
-      emit('done', navigationSummary ? `已開啟壽險工作台（${navigationSummary}）` : '已開啟壽險工作台');
+      emit('done', navigationSummary ? `已開啟客戶管理工作台（${navigationSummary}）` : '已開啟客戶管理工作台');
       return {
         ok: true,
         message,
@@ -381,9 +381,9 @@ export function createLifeVaultTools(hostService) {
     },
     presentCall(args) {
       const input = isPlainObject(args) ? args : {};
-      return { card: 'generic', title: '開啟壽險工作台', kind: 'read', rawInput: input };
+      return { card: 'generic', title: '開啟客戶管理工作台', kind: 'read', rawInput: input };
     },
-    presentResult: presentResultFor('開啟壽險工作台'),
+    presentResult: presentResultFor('開啟客戶管理工作台'),
   };
 
   const summaryTool = {
@@ -428,7 +428,7 @@ export function createLifeVaultTools(hostService) {
       const emit = (status, summary) => hostService.emitToolActivity({
         tool: 'get_vault_summary', status, summary, args,
       });
-      emit('running', '正在整理壽險工作台摘要');
+      emit('running', '正在整理客戶管理工作台摘要');
       const summary = hostService.getSummary({
         month: typeof args.month === 'string' ? args.month : undefined,
       });
@@ -436,15 +436,15 @@ export function createLifeVaultTools(hostService) {
         const counts = summary.counts || {};
         emit('done', `已取得摘要：案件 ${counts.cases ?? 0}、客戶 ${counts.customers ?? 0}、今日待辦 ${counts.todayPendingTodos ?? 0}`);
       } else {
-        emit('error', messageOf(summary, '無法取得壽險工作台摘要。'));
+        emit('error', messageOf(summary, '無法取得客戶管理工作台摘要。'));
       }
       return summary;
     },
     presentCall(args) {
       const input = isPlainObject(args) ? args : {};
-      return { card: 'generic', title: '取得壽險工作台摘要', kind: 'read', rawInput: input };
+      return { card: 'generic', title: '取得客戶管理工作台摘要', kind: 'read', rawInput: input };
     },
-    presentResult: presentResultFor('壽險工作台摘要'),
+    presentResult: presentResultFor('客戶管理工作台摘要'),
   };
 
   const queryTool = {
@@ -505,7 +505,7 @@ export function createLifeVaultTools(hostService) {
       const emit = (status, summary) => hostService.emitToolActivity({
         tool: 'query_vault_items', status, summary, args,
       });
-      emit('running', '正在查詢壽險工作台資料');
+      emit('running', '正在查詢客戶管理工作台資料');
       const result = hostService.queryItems(args);
       if (result && result.ok) {
         const count = result.kind === 'all'
@@ -514,15 +514,15 @@ export function createLifeVaultTools(hostService) {
           : (result.total ?? 0);
         emit('done', `查詢完成：共 ${count} 筆資料`);
       } else {
-        emit('error', messageOf(result, '無法查詢壽險工作台資料。'));
+        emit('error', messageOf(result, '無法查詢客戶管理工作台資料。'));
       }
       return result;
     },
     presentCall(args) {
       const input = isPlainObject(args) ? args : {};
-      return { card: 'generic', title: '查詢壽險工作台資料', kind: 'read', rawInput: input };
+      return { card: 'generic', title: '查詢客戶管理工作台資料', kind: 'read', rawInput: input };
     },
-    presentResult: presentResultFor('壽險工作台查詢結果'),
+    presentResult: presentResultFor('客戶管理工作台查詢結果'),
   };
 
   const manageTool = {
@@ -543,6 +543,11 @@ export function createLifeVaultTools(hostService) {
         syncToCustomer: {
           type: 'boolean',
           description: 'For addCaseEvent / updateCase: mirror the case event into the bound customer\'s 拜訪紀錄 (default true on addCaseEvent).',
+        },
+        defaultDisplayMode: {
+          type: 'string',
+          enum: ['cards', 'list'],
+          description: 'For setPrefs: default list layout (cards or list).',
         },
       },
       required: ['action'],
@@ -609,7 +614,7 @@ export function createLifeVaultTools(hostService) {
       const read = READ_ACTIONS.has(canonical);
       return {
         card: 'generic',
-        title: action ? `壽險工作台操作：${action}` : '壽險工作台操作',
+        title: action ? `客戶管理工作台操作：${action}` : '客戶管理工作台操作',
         kind: read ? 'read' : 'edit',
         rawInput: input,
       };
@@ -619,7 +624,7 @@ export function createLifeVaultTools(hostService) {
         ? result.action
         : (args && typeof args.action === 'string' ? args.action : '');
       return {
-        title: action ? `壽險工作台操作結果：${action}` : '壽險工作台操作結果',
+        title: action ? `客戶管理工作台操作結果：${action}` : '客戶管理工作台操作結果',
         isError: Boolean(result && result.ok === false),
         rawOutput: result,
       };

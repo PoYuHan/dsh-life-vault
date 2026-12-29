@@ -11,6 +11,7 @@ import {
   normalizeRocOrIsoDate,
   MUTATION_ACTIONS,
   CALENDAR_VIEWS,
+  DISPLAY_MODES,
   DEFAULT_PREFS,
 } from '../lib/host-service.js';
 import { createLifeVaultTools, registerLifeVaultTools } from '../lib/agent-tools.js';
@@ -153,7 +154,8 @@ test('host-service exports constants and normalizes ISO / ROC dates', () => {
   assert.ok(MUTATION_ACTIONS.includes('updateCaseMeta'));
   assert.ok(MUTATION_ACTIONS.includes('renameRoutineCategory'));
   assert.deepEqual(CALENDAR_VIEWS, ['month', 'week']);
-  assert.deepEqual(DEFAULT_PREFS, { calendarView: 'month' });
+  assert.deepEqual(DISPLAY_MODES, ['cards', 'list']);
+  assert.deepEqual(DEFAULT_PREFS, { calendarView: 'month', defaultDisplayMode: 'cards' });
 
   assert.equal(normalizeRocOrIsoDate('115/12/29'), '2026-12-29');
   assert.equal(normalizeRocOrIsoDate('115-1-5'), '2026-01-05');
@@ -269,7 +271,7 @@ test('open_life_vault validates month/date, accepts ROC dates, and emits navigat
     assert.equal(opened.navigation.page, 'calendar');
     assert.equal(opened.navigation.date, '2026-12-29');
     assert.equal(opened.vaultPath, path.resolve(ws.vault));
-    assert.match(opened.message, /開啟壽險工作台/);
+    assert.match(opened.message, /開啟客戶管理工作台/);
 
     const navigations = events.filter(event => event.type === 'navigate');
     assert.equal(navigations.length, 1);
@@ -281,7 +283,7 @@ test('open_life_vault validates month/date, accepts ROC dates, and emits navigat
     assert.ok(activity.some(event => event.status === 'done'));
 
     const rendered = tool.output.render({}, opened)[0].text;
-    assert.match(rendered, /壽險工作台/);
+    assert.match(rendered, /客戶管理工作台/);
     assert.match(rendered, /2026-12-29/);
 
     unsubscribe();
@@ -328,7 +330,7 @@ test('get_vault_summary returns accurate counts and renders Traditional Chinese 
     assert.ok(summary.upcomingEvents.length <= 25);
 
     const text = tool.output.render({}, summary)[0].text;
-    assert.match(text, /壽險工作台摘要/);
+    assert.match(text, /客戶管理工作台摘要/);
     assert.match(text, new RegExp(`案件 ${baseline.cases.length}`));
     assert.match(text, new RegExp(FIXED_TODAY));
 
@@ -403,7 +405,7 @@ test('query_vault_items filters cases, customers, events, todos, and self events
     assert.ok(all.groups.todos.total <= 100);
 
     assert.match(tool.output.render({}, events)[0].text, /查詢結果/);
-    assert.match(tool.output.render({}, all)[0].text, /壽險工作台查詢/);
+    assert.match(tool.output.render({}, all)[0].text, /客戶管理工作台查詢/);
 
     const unconfigured = createHostService({
       configFile: path.join(ws.root, 'empty-config.json'),
@@ -581,6 +583,79 @@ test('manage_life_vault exposes syncToCustomer and mirrors addCaseEvent into the
     visits = snapshot.customers.find(item => item.name === '李先生').visits;
     assert.equal(visits.length, beforeVisits.length + 1);
     assert.equal(visits.some(item => item.eventId === skippedEvent.id), false);
+  } finally {
+    removeDirectory(ws.root);
+  }
+});
+
+test('setPrefs persists defaultDisplayMode alongside calendarView and validates through manage_life_vault', async () => {
+  const ws = makeWorkspace();
+  try {
+    const service = makeService(ws);
+    const events = [];
+    service.subscribe(event => events.push(event));
+    const tool = createLifeVaultTools(service).find(item => item.name === 'manage_life_vault');
+    assert.equal(tool.parameters.properties.defaultDisplayMode.type, 'string');
+    assert.deepEqual(tool.parameters.properties.defaultDisplayMode.enum, ['cards', 'list']);
+    assert.deepEqual(service.getSetup().prefs, { calendarView: 'month', defaultDisplayMode: 'cards' });
+
+    // Direct service.setPrefs: setting only defaultDisplayMode preserves calendarView.
+    const direct = service.setPrefs({ defaultDisplayMode: 'list' });
+    assert.equal(direct.ok, true);
+    assert.deepEqual(direct.prefs, { calendarView: 'month', defaultDisplayMode: 'list' });
+    assert.deepEqual(service.getSetup().prefs, { calendarView: 'month', defaultDisplayMode: 'list' });
+    let saved = JSON.parse(fs.readFileSync(ws.configFile, 'utf8'));
+    assert.deepEqual(saved.prefs, { calendarView: 'month', defaultDisplayMode: 'list' });
+    assert.ok(events.some(event => event.type === 'vault_updated'
+      && event.action === 'setPrefs'
+      && event.prefs.calendarView === 'month'
+      && event.prefs.defaultDisplayMode === 'list'));
+
+    // Persisted prefs survive a fresh service reload.
+    const reloaded = makeService(ws);
+    assert.deepEqual(reloaded.getSetup().prefs, { calendarView: 'month', defaultDisplayMode: 'list' });
+
+    // manage_life_vault: setting only calendarView preserves defaultDisplayMode.
+    const viewResult = await tool.execute({ action: 'setPrefs', calendarView: 'week' });
+    assert.equal(viewResult.ok, true);
+    assert.deepEqual(viewResult.prefs, { calendarView: 'week', defaultDisplayMode: 'list' });
+    assert.deepEqual(service.getSetup().prefs, { calendarView: 'week', defaultDisplayMode: 'list' });
+    saved = JSON.parse(fs.readFileSync(ws.configFile, 'utf8'));
+    assert.deepEqual(saved.prefs, { calendarView: 'week', defaultDisplayMode: 'list' });
+
+    // manage_life_vault: setting only defaultDisplayMode preserves calendarView.
+    const modeResult = await tool.execute({ action: 'set_prefs', defaultDisplayMode: 'cards' });
+    assert.equal(modeResult.ok, true);
+    assert.deepEqual(modeResult.prefs, { calendarView: 'week', defaultDisplayMode: 'cards' });
+    assert.deepEqual(makeService(ws).getSetup().prefs, { calendarView: 'week', defaultDisplayMode: 'cards' });
+
+    // Both fields at once through payload.
+    const both = await tool.execute({
+      action: 'setPrefs',
+      payload: { calendarView: 'month', defaultDisplayMode: 'list' },
+    });
+    assert.equal(both.ok, true);
+    assert.deepEqual(both.prefs, { calendarView: 'month', defaultDisplayMode: 'list' });
+
+    // Invalid values and empty requests are rejected without changing state or config.
+    const before = JSON.parse(fs.readFileSync(ws.configFile, 'utf8'));
+    const badMode = await tool.execute({ action: 'setPrefs', defaultDisplayMode: 'grid' });
+    assert.equal(badMode.ok, false);
+    assert.equal(badMode.error.code, 'bad-request');
+    const badView = await tool.execute({ action: 'setPrefs', calendarView: 'year' });
+    assert.equal(badView.ok, false);
+    assert.equal(badView.error.code, 'bad-request');
+    const nothing = await tool.execute({ action: 'setPrefs' });
+    assert.equal(nothing.ok, false);
+    assert.equal(nothing.error.code, 'bad-request');
+    const directBad = service.setPrefs({ defaultDisplayMode: 'grid' });
+    assert.equal(directBad.ok, false);
+    assert.equal(directBad.error.code, 'bad-request');
+    const directNothing = service.setPrefs({});
+    assert.equal(directNothing.ok, false);
+    assert.equal(directNothing.error.code, 'bad-request');
+    assert.deepEqual(service.getSetup().prefs, { calendarView: 'month', defaultDisplayMode: 'list' });
+    assert.deepEqual(JSON.parse(fs.readFileSync(ws.configFile, 'utf8')), before);
   } finally {
     removeDirectory(ws.root);
   }
