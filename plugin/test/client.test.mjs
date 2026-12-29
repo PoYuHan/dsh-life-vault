@@ -202,7 +202,7 @@ test('locale dictionaries keep parity and cover every t() key used by the client
     'settings.pathEmpty', 'settings.displaySection', 'settings.calendarDefault', 'settings.dshToggle',
     'settings.dshWidthLabel', 'settings.dshWidthNarrow', 'settings.dshWidthMedium', 'settings.dshWidthWide',
     'settings.syncSection', 'settings.refreshNow', 'settings.close', 'event.syncToCustomer',
-    'event.syncToCustomerCase', 'customers.visitCaseBadge',
+    'event.syncToCustomerCase', 'customers.visitCaseBadge', 'customers.editButton',
   ]) {
     assert.ok(dict.zh[key], 'zh key missing: ' + key);
     assert.ok(dict.en[key], 'en key missing: ' + key);
@@ -214,6 +214,8 @@ test('locale dictionaries keep parity and cover every t() key used by the client
   assert.equal(dict.zh['legend.tasks'], '代辦');
   assert.equal(dict.en['legend.tasks'], 'To-dos');
   assert.equal(dict.zh['settings.open'], '設定');
+  assert.equal(dict.zh['customers.editButton'], '編輯客戶');
+  assert.equal(dict.en['customers.editButton'], 'Edit customer');
   assert.equal(dict.zh['event.syncToCustomer'], '同時寫入綁定客戶的拜訪紀錄');
   assert.equal(dict.zh['event.syncToCustomerCase'], '同時寫入客戶「{name}」的拜訪紀錄');
   assert.equal(dict.zh['customers.visitCaseBadge'], '案件行程');
@@ -524,47 +526,55 @@ test('cases page restores overdue red text, imminent amber badge, blue callout a
   assert.match(source, /className: 'lv-view-toggle-btn' \+ \(isList \? ' is-active' : ''\)/);
 });
 
-test('case dialog renders green complete CTA, customer block, workflow actions, editable details and history toggles', () => {
+test('case dialog is a pure progress log with hero customer button, top 進度紀錄 and compact action bar', () => {
   const source = readSource();
   const css = readCss();
-  assert.match(source, /onCompleteCase: completeCaseEvent, onUncompleteCase: uncompleteCaseEvent, onToggleHistoryRecord: toggleHistoryRecordItem,/);
-  assert.match(source, /action: 'completeCase', id: openCaseId, eventId/);
-  assert.match(source, /action: 'uncompleteCase', id: openCaseId, eventId/);
-  assert.match(source, /action: 'toggleHistoryRecord', id: openCaseId, recordId, done/);
   assert.match(source, /action: 'updateCaseMeta', id: openCaseId, details/);
   assert.match(source, /action: 'deleteCase', id: openCaseId/);
   const dialogStart = source.indexOf('function CaseDialog(');
   const dialogEnd = source.indexOf('function CustomerCombobox(');
   const dialog = source.slice(dialogStart, dialogEnd);
-  assert.match(dialog, /const completeCta = !closed && activeEvent \? h\('button', \{[\s\S]*?className: 'lv-btn-cta-green',[\s\S]*?t\('case\.completeCta'\)\) : null;/);
-  assert.match(dialog, /customerBlock,/);
-  assert.match(dialog, /detailsSection,/);
-  assert.match(dialog, /historySection,/);
-  // Unified timeline: the standalone 活動與時程 section is removed.
+  // Removed: green complete CTA, blue next callout, standalone customer block, checkmarks.
+  assert.equal(dialog.includes('completeCta'), false, 'completeCta should be removed');
+  assert.equal(dialog.includes('nextCallout'), false, 'nextCallout should be removed');
+  assert.equal(dialog.includes('customerBlock'), false, 'standalone customerBlock should be removed');
+  assert.equal(dialog.includes('lv-next-callout'), false);
+  assert.equal(dialog.includes('lv-btn-cta-green'), false);
+  assert.equal(dialog.includes("t('case.completeCta')"), false);
+  assert.equal(dialog.includes('lv-linked-customer-btn'), false);
+  assert.equal(dialog.includes('lv-history-record-check'), false, 'checklist checkmarks removed from timeline');
+  assert.equal(dialog.includes("(caseEvent.completed ? ' is-done'"), false, 'event timeline rows no longer use is-done');
+  assert.equal(dialog.includes("(record.completed ? ' is-done'"), false, 'history timeline rows no longer use is-done');
+  assert.equal(dialog.includes('eventBusyId'), false);
+  assert.equal(dialog.includes('recordBusyId'), false);
+  assert.equal(dialog.includes('eventError'), false);
+  assert.equal(dialog.includes('function completeEvent'), false);
+  assert.equal(dialog.includes('function uncompleteEvent'), false);
+  assert.equal(dialog.includes('function toggleRecord'), false);
   assert.equal(dialog.includes('eventsSection'), false, 'eventsSection should be removed from CaseDialog');
   assert.equal(dialog.includes('lv-case-events-title'), false, '活動與時程 section header should be removed');
   assert.equal(dialog.includes("t('case.eventsTitle')"), false, '活動與時程 title key should not be rendered');
-  assert.equal(dialog.includes("className: 'lv-event-check'"), false);
+  // Hero customer button on the right side of .lv-case-hero.
+  assert.match(dialog, /className: 'lv-hero-customer-btn'/);
+  assert.match(dialog, /h\('span', null, customer\.name\),\s*h\(Icon, \{ name: 'chevronRight', size: 13 \}\)\) : null\),/);
+  assert.match(dialog, /title: t\('case\.viewCustomer'\) \+ '：' \+ customer\.name/);
+  assert.match(dialog, /onClick: \(\) => guard\.request\(\(\) => onOpenCustomer\(customer\.id\)\)/);
+  const heroStart = dialog.indexOf("h('section', { className: 'lv-case-hero' },");
+  const heroEnd = dialog.indexOf('closedBlock,', heroStart);
+  assert.ok(heroStart >= 0 && heroEnd > heroStart);
+  assert.ok(dialog.slice(heroStart, heroEnd).includes('lv-hero-customer-btn'));
+  // Unified timeline remains; no check toggles.
   assert.match(dialog, /const timelineNodes = \[\.\.\.eventNodes, \.\.\.historyNodes\];/);
   assert.match(dialog, /const HISTORY_LIMIT = 5;/);
-  assert.match(dialog, /const visibleTimeline = historyExpanded \? timelineNodes : timelineNodes\.slice\(0, HISTORY_LIMIT\);/);
-  assert.match(dialog, /const hiddenHistoryCount = timelineNodes\.length - visibleTimeline\.length;/);
-  assert.match(dialog, /timelineNodes\.length\s*\?\s*h\('ol', \{ className: 'lv-history-list' \}, visibleTimeline\)/);
   assert.match(dialog, /fill\(t\('dialog\.historyShowMore'\), \{ n: hiddenHistoryCount \}\)/);
   assert.match(dialog, /t\('dialog\.historyCollapse'\)/);
-  assert.match(dialog, /h\('h3', \{ className: 'lv-mini-title', id: 'lv-history-title' \}, h\(Icon, \{ name: 'clock', size: 14 \}\), t\('case\.historyTitle'\)/);
-  assert.match(dialog, /h\('span', \{ className: 'lv-count-badge' \}, fill\(t\('dialog\.historyCount'\), \{ n: timelineNodes\.length \}\)\)/);
-  assert.match(dialog, /className: 'lv-history-item lv-history-event-item' \+ \(isSelected \? ' is-selected' : ''\)/);
-  assert.match(dialog, /className: 'lv-history-record-check' \+ \(caseEvent\.completed \? ' is-done' : ''\)/);
-  assert.match(dialog, /if \(caseEvent\.completed\) uncompleteEvent\(caseEvent\); else completeEvent\(caseEvent\);/);
-  assert.match(dialog, /const eventDueClass = 'lv-due' \+ \(eventTone === 'overdue' \? ' is-overdue'/);
   assert.match(dialog, /className: 'lv-history-meta'/);
   assert.match(dialog, /h\('h4', \{ className: 'lv-history-title' \},[\s\S]*?caseEvent\.next \|\| t\('case\.noNext'\)/);
-  assert.match(dialog, /eventError \? h\('p', \{ className: 'lv-form-error', role: 'alert' \}, eventError\) : null,/);
+  assert.match(dialog, /h\('h4', \{ className: 'lv-history-title' \}, record\.title \|\| t\('case\.historyTitle'\)\)/);
   assert.match(dialog, /historyError && !historyEditId \? h\('p', \{ className: 'lv-form-error', id: historyErrorId, role: 'alert' \}, historyError\) : null,/);
-  assert.match(dialog, /className: 'lv-linked-customer-btn'/);
-  assert.match(dialog, /t\('case\.viewCustomer'\)/);
-  assert.match(dialog, /className: 'lv-case-action-grid'/);
+  assert.match(dialog, /!caseEvent\.completed && caseEvent\.due && isValidDate\(caseEvent\.due\)/);
+  // Action bar.
+  assert.match(dialog, /className: 'lv-case-action-grid' \+ \(closed \? ' is-closed' : ''\)/);
   assert.match(dialog, /t\('case\.actionNewNext'\)/);
   assert.match(dialog, /t\('case\.actionEdit'\)/);
   assert.match(dialog, /t\('case\.actionClose'\)/);
@@ -577,7 +587,6 @@ test('case dialog renders green complete CTA, customer block, workflow actions, 
   assert.match(dialog, /removeDetailRow/);
   assert.match(dialog, /addDetailRow/);
   assert.match(dialog, /onSubmit: saveDetails/);
-  assert.match(dialog, /t\('case\.historyTitle'\)/);
   assert.match(dialog, /t\('dialog\.detailsTitle'\)/);
   assert.match(dialog, /t\('dialog\.topTitle'\)/);
   // Dual-sync checkbox in the inline add form.
@@ -585,16 +594,23 @@ test('case dialog renders green complete CTA, customer block, workflow actions, 
   assert.match(dialog, /payload\.syncToCustomer = syncToCustomer !== false;/);
   assert.match(dialog, /formMode === 'add' && customer \? h\('label', \{ className: 'lv-check-field lv-sync-check' \},/);
   assert.match(dialog, /fill\(t\('event\.syncToCustomerCase'\), \{ name: customer\.name \}\)/);
-  assert.match(dialog, /onChange: \(event\) => \{ setSyncToCustomer\(event\.target\.checked\); setFormDirty\(true\); \}/);
-  // Body order: details section before unified history section, no events section.
-  const detailsIndex = dialog.indexOf('detailsSection,');
-  const historyIndex = dialog.indexOf('historySection,');
-  assert.ok(detailsIndex > 0 && historyIndex > detailsIndex, 'details section should precede unified 進度紀錄');
-  assert.equal(/eventsSection,/.test(dialog), false);
+  // Body order: hero → closed → action bar → history → details.
+  const closedIndex = dialog.indexOf('            closedBlock,');
+  const actionIndex = dialog.indexOf("h('div', { className: 'lv-detail-section' }, actionGrid, deleteCaseBlock),");
+  const historyIndex = dialog.indexOf('            historySection,');
+  const detailsIndex = dialog.indexOf('            detailsSection,');
+  assert.ok(heroStart > 0 && closedIndex > heroStart && actionIndex > closedIndex && historyIndex > actionIndex && detailsIndex > historyIndex, 'CaseDialog body order should be hero → closed → actions → history → details');
   const style = readCss();
-  assert.match(style, /\.lv-btn-cta-green \{[^}]*width: 100%; min-height: 48px/);
-  assert.match(style, /\.lv-event-check\.is-done, \.lv-history-record-check\.is-done \{[^}]*background: var\(--lv-cta-green-bg\); color: var\(--lv-cta-green-fg\)/);
-  assert.match(style, /\.lv-case-action-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: 8px; \}/);
+  assert.match(style, /\.lv-case-hero \{[^}]*flex-wrap: wrap;/);
+  assert.match(style, /\.lv-hero-customer-btn \{ flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 12px; border: 1px solid var\(--lv-accent-border\); border-radius: 999px; background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\)/);
+  assert.match(style, /\.lv-hero-customer-btn:active \{ background: color-mix\(in srgb, var\(--lv-accent\) 20%, transparent\); \}/);
+  assert.match(style, /\.lv-case-action-grid \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\); gap: 8px; \}/);
+  assert.match(style, /\.lv-case-action-grid\.is-closed \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/);
+  assert.match(style, /\.lv-case-action-grid \.lv-btn-secondary, \.lv-case-action-grid \.lv-btn-danger, \.lv-case-action-grid \.lv-btn-primary \{ width: 100%; min-height: 40px; padding: 0 10px; font-size: var\(--lv-font-footnote\); \}/);
+  assert.match(style, /@media \(max-width: 640px\) \{[\s\S]*?\.lv-case-action-grid, \.lv-case-action-grid\.is-closed \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
+  assert.match(style, /@container workbench \(max-width: 640px\) \{[\s\S]*?\.lv-case-action-grid, \.lv-case-action-grid\.is-closed \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
+  assert.match(style, /@media \(max-width: 560px\) \{[\s\S]*?\.lv-hero-customer-btn \{ margin-left: 0; \}/);
+  assert.match(style, /@container workbench \(max-width: 520px\) \{[\s\S]*?\.lv-hero-customer-btn \{ margin-left: 0; \}/);
   assert.match(style, /\.lv-history-item\.is-selected \.lv-history-main \{[^}]*background: color-mix\(in srgb, var\(--dsw-alias-state-business-primary\) 6%, transparent\)/);
   assert.match(style, /\.lv-history-item\.is-selected \.lv-history-main::before \{ background: var\(--lv-accent\); \}/);
   assert.match(source, /function caseDueClass\(item, today\)/);
@@ -630,6 +646,20 @@ test('customer detail shows phone and email, explicit edit button, clickable rel
   assert.match(dialog, /onDeleteCustomer\(customer\.id\)/);
   assert.match(dialog, /t\('customers\.detailTitle'\)/);
   assert.match(dialog, /t\('customers\.editTitle'\)/);
+  // Consistent topbar (title left, close pill right) and direct edit/delete action row in view mode.
+  const topbarStart = dialog.indexOf("h('div', { className: 'lv-case-topbar' },");
+  const topbarEnd = dialog.indexOf('backNode,', topbarStart);
+  const topbar = dialog.slice(topbarStart, topbarEnd);
+  assert.match(topbar, /h\('p', \{ className: 'lv-case-topbar-title', id: 'lv-customer-dialog-title' \}, topTitle\),/);
+  assert.match(topbar, /className: 'lv-pill-btn', 'aria-label': t\('dialog\.close'\), onClick: \(\) => guard\.request\(onClose\) \}, t\('day\.closePill'\)\)/);
+  assert.equal(topbar.includes('setMode'), false, 'topbar should not duplicate the edit button');
+  assert.match(dialog, /const customerActionRow = customer \? h\('div', \{ className: 'lv-customer-action-row' \},/);
+  assert.match(dialog, /h\('button', \{\s*type: 'button', className: 'lv-btn-secondary lv-btn-soft-blue',\s*onClick: enterEditMode,\s*\}, h\(Icon, \{ name: 'pencil', size: 15 \}\), t\('customers\.editButton'\)\)/);
+  assert.match(dialog, /h\('button', \{\s*type: 'button', className: 'lv-btn-danger', disabled: deletingCustomer,\s*onClick: \(\) => \{ setConfirmDeleteCustomer\(true\); setDeleteCustomerError\(''\); \},\s*\}, h\(Icon, \{ name: 'trash', size: 15 \}\), t\('customers\.deleteAction'\)\)/);
+  assert.match(dialog, /heroCard,\s*customerActionRow,\s*deleteCustomerBlock,/);
+  assert.match(dialog, /function enterEditMode\(\)/);
+  assert.match(css, /\.lv-customer-action-row \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: 8px; \}/);
+  assert.match(css, /\.lv-customer-action-row \.lv-btn-secondary, \.lv-customer-action-row \.lv-btn-danger \{ width: 100%; min-height: 40px; \}/);
   assert.match(source, /onDeleteCustomer: deleteCustomerById/);
   assert.match(source, /action: 'deleteCustomer', id/);
   assert.match(css, /\.lv-relation-pill \{[^}]*background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\)/);
@@ -670,6 +700,20 @@ test('todos page exposes explicit rename-category button, routine metadata rows 
   assert.match(routine, /t\('todos\.deleteConfirm'\)/);
   assert.match(routine, /onDelete\(routine\.id\)/);
   assert.match(routine, /deleteBlock/);
+  // Routine delete trigger sits in the split footer action bar; deleteBlock only shows after confirmation.
+  const actionsStart = routine.indexOf("const actions = h('div', { className: 'lv-form-actions lv-form-actions--split' },");
+  assert.ok(actionsStart >= 0, 'RoutineDialog should use a split footer action bar');
+  const actionsEnd = routine.indexOf("const form = h('form'", actionsStart);
+  const routineActions = routine.slice(actionsStart, actionsEnd);
+  assert.match(routineActions, /editing && typeof onDelete === 'function'/);
+  assert.match(routineActions, /const actions = h\('div', \{ className: 'lv-form-actions lv-form-actions--split' \},/);
+  assert.match(routineActions, /h\('button', \{\s*type: 'button', className: 'lv-btn-danger', disabled: busy \|\| deleting,\s*onClick: \(\) => \{ setConfirmDelete\(true\); setDeleteError\(''\); \},\s*\}, h\(Icon, \{ name: 'trash', size: 15 \}\), t\('todos\.deleteRoutine'\)\)/);
+  assert.match(routineActions, /h\('span', \{ className: 'lv-form-action-spacer', 'aria-hidden': 'true' \}\)/);
+  assert.match(routineActions, /type: 'button', className: 'lv-btn-secondary', onClick: \(\) => guard\.request\(onClose\) \}, t\('dialog\.cancel'\)/);
+  assert.match(routineActions, /type: 'submit', className: 'lv-btn-primary', disabled: busy, 'aria-busy': busy \? 'true' : undefined \},/);
+  assert.match(routineActions, /busy \? t\('todos\.saving'\) : \(editing \? t\('todos\.save'\) : t\('todos\.create'\)\)/);
+  assert.match(routine, /const deleteBlock = editing && typeof onDelete === 'function' && confirmDelete \? h\('div', \{ className: 'lv-close-card' \},/);
+  assert.equal(routine.includes('lv-close-row'), false, 'redundant always-on delete box should be removed');
   assert.match(source, /onDelete: deleteRoutineById/);
   assert.match(css, /\.lv-category-rename-btn \{[^}]*background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\)/);
   assert.match(css, /\.lv-routine-time \{[^}]*border-radius: 999px; background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\)/);
@@ -875,7 +919,7 @@ function buildFixtures() {
     ],
     history: [
       { id: 'h1', date: '2026-12-20', title: '拜訪客戶', bullets: ['說明了方案'], completed: false },
-      { id: 'h2', date: '2026-12-26', title: '完成本次活動', bullets: ['完成：簽回要保書'], completed: true },
+      { id: 'h2', date: '2026-12-26', title: '完成保單簽回', bullets: ['完成：簽回要保書'], completed: true },
     ],
   };
   const customerItem = {
@@ -924,15 +968,24 @@ test('render smoke: case dialog shows detail sheet sections, CTA, customer link 
     onUpdateDetails: noop, onEditCase: noop,
   });
   const html = renderNode(tree);
-  for (const text of ['案件詳情', '張先生｜儲蓄險', '待簽回', '#CASE-001', '查看客戶', '張先生', '回覆核保照會', '逾期 2 天', '完成本次活動', '新增下一步', '編輯案件', '結案', '刪除案件', '基本資料', '保額', '100 萬', '進度紀錄', '拜訪客戶', '簽回要保書', 'lv-history-meta']) {
+  for (const text of ['案件詳情', '張先生｜儲蓄險', '待簽回', '#CASE-001', '張先生', '回覆核保照會', '逾期 2 天', '新增下一步', '編輯案件', '結案', '刪除案件', '進度紀錄', '基本資料', '保額', '100 萬', '拜訪客戶', '簽回要保書', 'lv-history-meta']) {
     assert.ok(html.includes(text), 'case dialog should render: ' + text);
   }
   assert.equal(html.includes('活動與時程'), false, '活動與時程 section must be removed');
   assert.equal(html.includes('lv-case-events-title'), false);
-  assert.ok(html.includes('lv-btn-cta-green'));
-  assert.ok(html.includes('lv-linked-customer-btn'));
+  assert.equal(html.includes('完成本次活動'), false, 'green complete CTA should be removed from CaseDialog');
+  assert.equal(html.includes('lv-btn-cta-green'), false);
+  assert.equal(html.includes('lv-next-callout'), false, 'blue next-step callout should be removed');
+  assert.equal(html.includes('lv-linked-customer-btn'), false, 'standalone customer block should be removed');
+  assert.equal(html.includes('lv-history-record-check'), false, 'timeline checkmarks should be removed');
+  assert.ok(html.includes('lv-hero-customer-btn'), 'hero should contain the right-side customer jump button');
+  const heroIdx = html.indexOf('lv-case-hero');
+  const heroCustomerIdx = html.indexOf('lv-hero-customer-btn');
+  const heroEndIdx = html.indexOf('closedBlock') > -1 ? html.length : html.indexOf('lv-case-action-grid');
+  assert.ok(heroIdx >= 0 && heroCustomerIdx > heroIdx && heroCustomerIdx < heroEndIdx, 'customer button should sit inside the hero card');
+  assert.ok(html.includes('<span>張先生</span>'), 'hero customer button should show the customer name');
+  assert.ok(html.indexOf('進度紀錄') < html.indexOf('基本資料'), '進度紀錄 should render above 基本資料');
   assert.ok(html.includes('lv-case-action-grid'));
-  assert.ok(html.includes('lv-history-record-check'));
   assert.ok(html.includes('lv-history-item lv-history-event-item is-selected'), 'selected event highlights in unified timeline');
   assert.ok(html.includes('lv-due is-overdue'));
   assert.equal(html.includes('lv-event-check'), false);
@@ -960,6 +1013,7 @@ test('render smoke: case dialog shows detail sheet sections, CTA, customer link 
   });
   const closedHtml = renderNode(closedTree);
   assert.ok(closedHtml.includes('重新開啟'));
+  assert.ok(closedHtml.includes('lv-case-action-grid is-closed'), 'closed case action bar uses 3-column layout class');
   assert.equal(closedHtml.includes('lv-btn-cta-green'), false);
 });
 
@@ -974,12 +1028,14 @@ test('render smoke: customer dialog shows contact details, tags, relations with 
     onDeleteCustomer: noop, onOpenCase: noop, onOpenCustomer: noop, onDeleteTag: noop,
   });
   const html = renderNode(tree);
-  for (const text of ['客戶詳情', '張先生', '0912-345-678', 'zhang@example.com', '聯絡方式', '電話', 'Email', '標籤', '儲蓄險', '雙向關係', '王先生', '關聯案件', '備註', '偏好穩健型商品', '拜訪紀錄', '第一次拜訪', '編輯', '新增拜訪紀錄']) {
+  for (const text of ['客戶詳情', '關閉', '編輯客戶', '刪除客戶', '張先生', '0912-345-678', 'zhang@example.com', '聯絡方式', '電話', 'Email', '標籤', '儲蓄險', '雙向關係', '王先生', '關聯案件', '備註', '偏好穩健型商品', '拜訪紀錄', '第一次拜訪', '編輯', '新增拜訪紀錄']) {
     assert.ok(html.includes(text), 'customer dialog should render: ' + text);
   }
   assert.ok(html.includes('lv-relation-pill'));
   assert.ok(html.includes('lv-tier--c'), 'relation pill should show target tier badge');
   assert.ok(html.includes('lv-customer-hero'));
+  assert.ok(html.includes('lv-customer-action-row'), 'view mode should render the edit/delete action row below hero');
+  assert.ok(html.indexOf('lv-customer-hero') < html.indexOf('lv-customer-action-row') && html.indexOf('lv-customer-action-row') < html.indexOf('聯絡方式'), 'action row should sit directly below hero card');
   // Empty contact values render explicit placeholders.
   const emptyHtml = renderNode(h(internals.CustomerDialog, {
     customer: otherCustomer, linkedCases: [], customers: [customerItem, otherCustomer],
@@ -1098,6 +1154,14 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
   }));
   assert.ok(addEventHtml.includes('新增行程') || addEventHtml.includes('案件行程') || addEventHtml.includes('行程'));
   assert.ok(addEventHtml.length > 0);
+
+  const routineEditHtml = renderNode(h(internals.RoutineDialog, {
+    routine, categories: ['團隊'], t, lang: 'zh-TW', today, onClose: noop, onSave: noop, onDelete: noop,
+  }));
+  for (const text of ['刪除例行工作', '取消', '儲存', 'lv-form-actions lv-form-actions--split', 'lv-form-action-spacer']) {
+    assert.ok(routineEditHtml.includes(text), 'routine edit dialog should render: ' + text);
+  }
+  assert.equal(routineEditHtml.includes('lv-close-card'), false, 'delete confirmation box should stay hidden until triggered');
 
   const setupHtml = renderNode(h(internals.VaultSetupView, { t, onReady: noop }));
   for (const text of ['一鍵載入 Demo Vault', '選擇資料夾並建立 Vault']) {
