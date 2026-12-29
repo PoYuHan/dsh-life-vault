@@ -935,7 +935,7 @@ test('updateCaseMeta edits title, customer and case number in place and preserve
     const before = store.snapshot().cases.find(item => item.id === id);
     const beforeHistory = before.history;
     const beforeEvents = before.events;
-    let markdown = fs.readFileSync(caseFile, 'utf8');
+    let markdown = fs.readFileSync(caseFile, 'utf8').replace(/\r\n?/g, '\n');
     markdown = markdown.replace(
       '- 保單號：申請編號 DEMO-0005（示範資料）\n',
       '- 業務員：小美\n- 保單號：申請編號 DEMO-0005（示範資料）\n',
@@ -1662,7 +1662,7 @@ test('deleteHistoryRecord removes a plain progress record and keeps events, call
     const middle = demoBefore.history.find(record => record.title === '送出理賠');
     assert.ok(middle);
     assert.equal(middle.eventId, '');
-    const markdownBefore = fs.readFileSync(demoFile, 'utf8');
+    const markdownBefore = fs.readFileSync(demoFile, 'utf8').replace(/\r\n?/g, '\n');
     const prefixBefore = markdownBefore.slice(0, markdownBefore.indexOf('## 進度紀錄'));
     let snapshot = await store.deleteHistoryRecord({ id: demoId, recordId: middle.id });
     let updated = snapshot.cases.find(item => item.id === demoId);
@@ -2519,7 +2519,7 @@ test('updateCaseMeta can rewrite 基本資料 details inline and leaves it untou
     const store = makeStore(dir);
     const id = '新投保-李小姐-癌症險';
     const file = path.join(dir, '案件', id + '.md');
-    const beforeMarkdown = fs.readFileSync(file, 'utf8');
+    const beforeMarkdown = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
     const progressBefore = beforeMarkdown.slice(beforeMarkdown.indexOf('## 進度紀錄'));
 
     let snapshot = await store.updateCaseMeta({
