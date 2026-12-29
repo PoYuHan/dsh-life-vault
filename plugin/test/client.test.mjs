@@ -91,7 +91,7 @@ function instrumentSource(source) {
     'TodosSection', 'CasesSection', 'CustomersSection', 'RoutineDialog', 'SettingsDialog', 'SwitchVaultDialog',
     'AddEventDialog', 'VaultSetupView',
     'PageTabs', 'ViewToggle',
-    'toneFromDue', 'caseComingSoon', 'dueInfo', 'dateWithWeekday', 'dueRelativeText', 'toolActivityLabel',
+    'toneFromDue', 'caseComingSoon', 'dueInfo', 'dateWithWeekday', 'dueRelativeText', 'linkedCaseMeta', 'toolActivityLabel',
     'routineRepeatText', 'routineDateRangeText', 'routineTimeLabel', 'calendarEntriesForDate', 'monthLabel',
     'weekRangeLabel',
   ];
@@ -271,7 +271,8 @@ test('client styles use DSH semantic tokens, no literal colors and never muted f
   assert.match(css, /\.lv-btn-primary \{ background: var\(--lv-btn-primary-bg\); color: var\(--lv-btn-primary-fg\); \}/);
   assert.match(css, /\.lv-btn-cta-green \{[^}]*background: var\(--lv-cta-green-bg\); color: var\(--lv-cta-green-fg\)/);
   assert.match(css, /\.lv-view-seg-btn\.is-active \{ background: var\(--lv-btn-primary-bg\); color: var\(--lv-btn-primary-fg\); \}/);
-  assert.match(css, /\.lv-due\.is-overdue \{ color: var\(--lv-danger-text\); \}/);
+  assert.match(css, /\.lv-due\.is-past \{ color: var\(--lv-text-2\); \}/);
+  assert.equal(css.includes('.lv-due.is-overdue'), false);
   assert.match(css, /\.lv-task-time \{ color: var\(--lv-accent-text\)/);
   assert.match(css, /\.lv-todo-done \{[^}]*background: var\(--lv-success-soft\); color: var\(--lv-success-text\)/);
 });
@@ -401,10 +402,13 @@ test('shell header is clean with settings, today pill and refresh plus a bottom-
   assert.match(header, /className: 'lv-refresh-btn'/);
   // Floating AI assistant button appears bottom-left when the dock is closed and no modal is open.
   assert.match(source, /!dshOpen && !modalOpen \? h\('button', \{\s*type: 'button',\s*className: 'lv-ai-fab',\s*onClick: \(\) => setDshOpen\(true\),\s*'aria-expanded': 'false',\s*title: t\('dsh\.open'\),\s*'aria-label': t\('dsh\.open'\),\s*\}, h\(Icon, \{ name: 'chat', size: 16 \}\), h\('span', null, t\('dsh\.open'\)\)\) : null,/);
-  assert.match(css, /\.lv-ai-fab \{ position: fixed; left: max\(20px, env\(safe-area-inset-left\)\); bottom: max\(14px, env\(safe-area-inset-bottom\)\); z-index: 40; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 18px; border: 1px solid var\(--lv-accent-border\); border-radius: 999px; background: var\(--lv-btn-primary-bg\); color: var\(--lv-btn-primary-fg\)/);
+  assert.match(css, /\.lv-ai-fab \{ position: absolute; left: 24px; bottom: 52px; z-index: 30; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 18px; border: 1px solid var\(--lv-accent-border\); border-radius: 999px; background: var\(--lv-btn-primary-bg\); color: var\(--lv-btn-primary-fg\)/);
+  assert.equal(/\.lv-ai-fab \{[^}]*position: fixed/.test(css), false, 'AI fab must anchor to .lv-page, not the viewport');
   assert.match(css, /\.lv-ai-fab:active \{ opacity: \.9; \}/);
-  assert.match(css, /\.lv-page\.has-workbench:not\(\.has-dsh\) \.lv-footer \{ padding-left: 136px; \}/);
-  assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?\.lv-page\.has-workbench \.lv-footer \{ padding-left: 0; padding-bottom: 60px; \}/);
+  assert.equal(css.includes('.lv-page.has-workbench:not(.has-dsh) .lv-footer'), false, 'footer must stay left-aligned with the calendar');
+  assert.equal(/\.lv-footer \{[^}]*padding-left: 136px/.test(css), false);
+  assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?\.lv-ai-fab \{ left: 16px; bottom: 16px; \}/);
+  assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?\.lv-page\.has-workbench \.lv-footer \{ padding-bottom: 60px; \}/);
   assert.match(css, /\.lv-tabs \{ gap: 4px; margin-bottom: 10px; \}/);
   assert.match(css, /\.lv-tab\.is-active \{ background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\); \}/);
   assert.match(css, /\.lv-tab\.is-active::after \{[^}]*height: 3px[^}]*background: var\(--lv-accent\)/);
@@ -525,20 +529,33 @@ test('day agenda offers 06:00-23:00 timeline that expands earlier when events st
   assert.match(css, /\.lv-day-toolbar \{[^}]*display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;/);
 });
 
-test('cases page restores overdue red text, imminent amber badge, blue callout and primary add button', () => {
+test('cases page renders past due dates in neutral secondary text without overdue countdown, with imminent amber badge and blue callout', () => {
   const source = readSource();
   const css = readCss();
   assert.match(source, /function toneFromDue\(due, today\) \{\s*if \(!due \|\| !isValidDate\(due\)\) return 'none';\s*const days = diffDays\(today, due\);\s*if \(days < 0\) return 'overdue';/);
   assert.match(source, /function caseComingSoon\(item, today\) \{[\s\S]*?return days >= 0 && days <= 3;/);
-  assert.match(source, /else if \(tone === 'overdue' && item\.due && isValidDate\(item\.due\)\) relative = fill\(t\('case\.overdue'\), \{ n: diffDays\(item\.due, today\) \}\);/);
-  assert.match(source, /function dateWithWeekday\(value, lang\)/);
-  assert.match(source, /const dueText = tone === 'overdue' && item\.due \? dateWithWeekday\(item\.due, lang\) : info\.date;/);
-  assert.match(source, /h\('span', \{ className: 'lv-due' \+ caseDueClass\(item, today\) \}/);
+  assert.match(source, /function caseDueClass\(item, today\) \{\s*const tone = caseTone\(item, today\);\s*return tone === 'overdue' \? ' is-past' :/);
+  assert.equal(source.includes("' is-overdue'"), false, 'no is-overdue class anywhere in client.js');
+  const cardStart = source.indexOf('function CaseCard(');
+  const cardEnd = source.indexOf('function CaseListRow(');
+  const card = source.slice(cardStart, cardEnd);
+  const rowStart = cardEnd;
+  const rowEnd = source.indexOf('function CasesSection(');
+  const row = source.slice(rowStart, rowEnd);
+  for (const [label, block] of [['CaseCard', card], ['CaseListRow', row]]) {
+    assert.match(block, /const relative = item\.due && tone !== 'overdue' \? dueRelativeText\(item\.due, today, t\) : '';/, label + ' must not show overdue relative text');
+    assert.match(block, /const dueText = info\.date;/, label + ' must show clean info.date');
+    assert.equal(block.includes('dateWithWeekday'), false, label + ' must not use dateWithWeekday for overdue');
+    assert.equal(block.includes("t('case.overdue')"), false, label + ' must not render 逾期 N 天');
+  }
+  assert.match(card, /h\('span', \{ className: 'lv-due' \+ caseDueClass\(item, today\) \}/);
+  assert.match(row, /h\('span', \{ className: 'lv-due' \+ caseDueClass\(item, today\) \}/);
   assert.match(source, /className: 'lv-status is-soon' \}, t\('case\.soonStatus'\)/);
   assert.match(source, /className: 'lv-case-next-callout'/);
   assert.match(source, /h\('button', \{ type: 'button', className: 'lv-btn-primary', onClick: onCreate \},\s*h\(Icon, \{ name: 'plus', size: 16 \}\), t\('cases\.add'\)\)/);
   assert.match(source, /title: t\('cases\.title'\)/);
-  assert.match(css, /\.lv-due\.is-overdue \{ color: var\(--lv-danger-text\); \}/);
+  assert.match(css, /\.lv-due\.is-past \{ color: var\(--lv-text-2\); \}/);
+  assert.equal(css.includes('.lv-due.is-overdue'), false);
   assert.match(css, /\.lv-due\.is-today, \.lv-due\.is-soon \{ color: var\(--lv-warning-text\); \}/);
   assert.match(css, /\.lv-due\.is-upcoming \{ color: var\(--lv-accent-text\); \}/);
   assert.match(css, /\.lv-case-grid, \.lv-customer-grid \{ grid-template-columns: repeat\(auto-fill, minmax\(290px, 1fr\)\)/);
@@ -547,6 +564,13 @@ test('cases page restores overdue red text, imminent amber badge, blue callout a
   assert.match(source, /className: 'lv-view-toggle-group'/);
   assert.match(source, /className: 'lv-view-toggle-btn' \+ \(!isList \? ' is-active' : ''\)/);
   assert.match(source, /className: 'lv-view-toggle-btn' \+ \(isList \? ' is-active' : ''\)/);
+  // linkedCaseMeta always shows clean 下一個行程 without overdue text.
+  const linkedStart = source.indexOf('function linkedCaseMeta(');
+  const linkedEnd = source.indexOf('function caseCardSubtitle(', linkedStart);
+  const linked = source.slice(linkedStart, linkedEnd);
+  assert.match(linked, /if \(next\) return fill\(t\('customers\.nextEvent'\), \{ date: shortDate\(next\.date, lang\) \}\);/);
+  assert.equal(linked.includes('case.overdue'), false, 'linkedCaseMeta must not render overdue text');
+  assert.equal(linked.includes('diffDays'), false);
 });
 
 test('case dialog is a pure progress log with hero customer button, top 進度紀錄 and compact action bar', () => {
@@ -625,9 +649,22 @@ test('case dialog is a pure progress log with hero customer button, top 進度�
   assert.match(dialog, /onSubmit: saveDetails/);
   assert.match(dialog, /t\('dialog\.detailsTitle'\)/);
   assert.match(dialog, /t\('dialog\.topTitle'\)/);
-  // Progress form includes a cancel button beside submit.
-  assert.match(dialog, /type: 'button', className: 'lv-btn-secondary lv-btn-small', disabled: busy,\s*onClick: \(\) => guard\.request\(\(\) => \{\s*setFormMode\('none'\); setEditingEventId\(null\); setFormDirty\(false\); setError\(''\); setErrorField\(''\);/);
-  assert.match(dialog, /setFormDirty\(false\); setError\(''\); setErrorField\(''\);/);
+  // Progress form includes a full-size cancel button grouped with submit on the right.
+  assert.match(dialog, /h\('div', \{ className: 'lv-form-actions lv-form-foot-actions' \},\s*h\('button', \{\s*type: 'button', className: 'lv-btn-secondary', disabled: busy,\s*onClick: \(\) => guard\.request\(\(\) => \{\s*setFormMode\('none'\); setEditingEventId\(null\); setFormDirty\(false\); setError\(''\); setErrorField\(''\);/);
+  assert.match(dialog, /h\('div', \{ className: 'lv-form-actions lv-form-foot-actions' \},/);
+  assert.match(dialog, /h\('button', \{ type: 'submit', className: 'lv-btn-primary', disabled: busy, 'aria-busy': busy \? 'true' : undefined \},\s*busy \? t\('dialog\.saving'\) : \(formMode === 'add' \? t\('dialog\.addSave'\) : t\('dialog\.editSave'\)\)/);
+  assert.equal(/className: 'lv-form-actions lv-form-foot-actions' \},[\s\S]*?lv-btn-small/.test(dialog.slice(dialog.indexOf('lv-form-foot-actions'), dialog.indexOf('const closedBlock ='))), false, 'cancel and submit share the same full size');
+  assert.match(css, /\.lv-form-foot-actions \{ margin-left: auto; \}/);
+  assert.match(css, /\.lv-form-foot \.lv-form-foot-actions \.lv-btn-primary \{ margin-left: 0; \}/);
+  // Details inline edit: 新增欄位 left, spacer, then 取消 + 儲存基本資料 grouped right.
+  const detailsActionsStart = dialog.indexOf("h('div', { className: 'lv-details-edit-actions' },");
+  const detailsActionsEnd = dialog.indexOf('detailsList.length', detailsActionsStart);
+  const detailsActions = dialog.slice(detailsActionsStart, detailsActionsEnd);
+  const addIdx = detailsActions.indexOf('case.detailsAdd');
+  const spacerIdx = detailsActions.indexOf("className: 'lv-form-action-spacer'");
+  const cancelIdx = detailsActions.indexOf("t('dialog.cancel')");
+  const saveIdx = detailsActions.indexOf('case.detailsSave');
+  assert.ok(addIdx >= 0 && spacerIdx > addIdx && cancelIdx > spacerIdx && saveIdx > cancelIdx, 'details actions should be add left, spacer, cancel + save right');
   // Dual-sync checkbox in the inline add form.
   assert.match(dialog, /const \[syncToCustomer, setSyncToCustomer\] = useState\(true\);/);
   assert.match(dialog, /payload\.syncToCustomer = syncToCustomer !== false;/);
@@ -964,6 +1001,8 @@ test('pure date and tool helpers drive overdue, imminent and agent labels', () =
   assert.equal(due.relative, '逾期 2 天');
   assert.match(internals.dateWithWeekday('2026-12-29', 'zh-TW'), /^2026年12月29日（.+）$/);
   assert.equal(internals.dueRelativeText('2026-12-27', '2026-12-29', t), '逾期 2 天');
+  assert.equal(internals.linkedCaseMeta({ id: 'c1', title: '張先生｜儲蓄險', events: [{ id: 'e1', due: '2026-12-27', completed: false }] }, t, 'zh-TW', '2026-12-29').includes('逾期'), false);
+  assert.match(internals.linkedCaseMeta({ id: 'c1', title: '張先生｜儲蓄險', events: [{ id: 'e1', due: '2026-12-27', completed: false }] }, t, 'zh-TW', '2026-12-29'), /^下一個行程 /);
   assert.equal(internals.toolActivityLabel('navigate_to_page', t), '開啟工作台頁面');
   assert.equal(internals.toolActivityLabel('get_snapshot', t), '讀取 Vault 摘要');
   assert.equal(internals.toolActivityLabel('query_vault', t), '查詢 Vault 資料');
@@ -1141,6 +1180,8 @@ test('render smoke: customer dialog shows contact details, tags, relations with 
   assert.equal(html.includes('lv-customer-contact-title'), false);
   assert.equal(html.includes('lv-customer-tags-title'), false);
   assert.equal(html.includes('lv-customer-relations-title'), false);
+  assert.ok(html.includes('下一個行程'), 'linked cases show next schedule');
+  assert.equal(html.includes('逾期'), false, 'linked cases must not render overdue countdown text');
   // Empty contact values render explicit placeholders.
   const emptyHtml = renderNode(h(internals.CustomerDialog, {
     customer: otherCustomer, linkedCases: [], customers: [customerItem, otherCustomer],
@@ -1220,9 +1261,19 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
     cases: [caseItem], statusOrder: snapshot.statusOrder, t, lang: 'zh-TW', today,
     onOpenCase: noop, onHoldCase: noop, onCreate: noop, onDeleteTag: noop,
   }));
-  for (const text of ['案件管理', '進行中 1 · 已結案 0', '新增案件', '張先生', '#CASE-001', '逾期 2 天', 'lv-due is-overdue']) {
+  for (const text of ['案件管理', '進行中 1 · 已結案 0', '新增案件', '張先生', '#CASE-001', '12/27', 'lv-due is-past']) {
     assert.ok(casesHtml.includes(text), 'cases page should render: ' + text);
   }
+  assert.equal(casesHtml.includes('逾期'), false, 'cases page must not render overdue countdown text');
+  assert.equal(casesHtml.includes('is-overdue'), false, 'cases page must not render overdue red styling');
+  assert.equal(casesHtml.includes('逾期'), false);
+  const casesListHtmlNoOverdue = renderNode(h(internals.CasesSection, {
+    cases: [caseItem], statusOrder: snapshot.statusOrder, t, lang: 'zh-TW', today, defaultView: 'list',
+    onOpenCase: noop, onHoldCase: noop, onCreate: noop, onDeleteTag: noop,
+  }));
+  assert.equal(casesListHtmlNoOverdue.includes('逾期'), false, 'case list rows must not render overdue countdown text');
+  assert.equal(casesListHtmlNoOverdue.includes('is-overdue'), false);
+  assert.ok(casesListHtmlNoOverdue.includes('lv-due is-past'));
 
   const customersHtml = renderNode(h(internals.CustomersSection, {
     customers: [customerItem, otherCustomer], cases: [caseItem], t, lang: 'zh-TW', today,

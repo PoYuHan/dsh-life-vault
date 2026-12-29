@@ -623,6 +623,8 @@ select.lv-input { appearance: auto; }
 .lv-form-foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--lv-space-2) var(--lv-space-3); }
 .lv-form-foot .lv-form-error { flex: 1 1 190px; }
 .lv-form-foot .lv-btn-primary { margin-left: auto; }
+.lv-form-foot-actions { margin-left: auto; }
+.lv-form-foot .lv-form-foot-actions .lv-btn-primary { margin-left: 0; }
 .lv-category-field .lv-input { min-height: var(--lv-touch); }
 
 /* Weekday picker */
@@ -1042,11 +1044,11 @@ select.lv-input { appearance: auto; }
 .lv-today-pill svg { color: var(--lv-accent-text); }
 .lv-vault-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--lv-accent-border); border-radius: 999px; background: var(--lv-accent-soft); color: var(--lv-accent-text); font-weight: var(--lv-weight-semibold); white-space: nowrap; cursor: pointer; }
 .lv-vault-btn:active { background: color-mix(in srgb, var(--lv-accent) 20%, transparent); }
-.lv-ai-fab { position: fixed; left: max(20px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); z-index: 40; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 18px; border: 1px solid var(--lv-accent-border); border-radius: 999px; background: var(--lv-btn-primary-bg); color: var(--lv-btn-primary-fg); font-size: var(--lv-font-callout); font-weight: var(--lv-weight-semibold); box-shadow: var(--lv-shadow-sheet); cursor: pointer; }
+.lv-ai-fab { position: absolute; left: 24px; bottom: 52px; z-index: 30; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 18px; border: 1px solid var(--lv-accent-border); border-radius: 999px; background: var(--lv-btn-primary-bg); color: var(--lv-btn-primary-fg); font-size: var(--lv-font-callout); font-weight: var(--lv-weight-semibold); box-shadow: var(--lv-shadow-sheet); cursor: pointer; }
 .lv-ai-fab:active { opacity: .9; }
-.lv-page.has-workbench:not(.has-dsh) .lv-footer { padding-left: 136px; }
 @media (max-width: 640px) {
-  .lv-page.has-workbench .lv-footer { padding-left: 0; padding-bottom: 60px; }
+  .lv-ai-fab { left: 16px; bottom: 16px; }
+  .lv-page.has-workbench .lv-footer { padding-bottom: 60px; }
 }
 .lv-tabs { gap: 4px; margin-bottom: 10px; }
 .lv-tab { min-height: 40px; padding: 0 14px; font-size: var(--lv-font-footnote); }
@@ -1148,7 +1150,7 @@ select.lv-input { appearance: auto; }
 .lv-case-next-callout .lv-case-next { font-weight: var(--lv-weight-semibold); }
 .lv-due { color: var(--lv-accent-text); }
 .lv-due strong { color: inherit; }
-.lv-due.is-overdue { color: var(--lv-danger-text); }
+.lv-due.is-past { color: var(--lv-text-2); }
 .lv-due.is-today, .lv-due.is-soon { color: var(--lv-warning-text); }
 .lv-due.is-upcoming { color: var(--lv-accent-text); }
 .lv-due.is-closed, .lv-due.is-done { color: var(--lv-text-2); }
@@ -1178,7 +1180,6 @@ select.lv-input { appearance: auto; }
 .lv-next-callout-label { color: var(--lv-accent-text); font-size: var(--lv-font-caption); font-weight: var(--lv-weight-semibold); letter-spacing: .03em; }
 .lv-next-callout-text { color: var(--lv-text); font-size: var(--lv-font-body); font-weight: var(--lv-weight-semibold); }
 .lv-next-callout-due { font-size: var(--lv-font-footnote); font-weight: var(--lv-weight-semibold); color: var(--lv-accent-text); }
-.lv-next-callout-due.is-overdue { color: var(--lv-danger-text); }
 .lv-next-callout-due.is-today, .lv-next-callout-due.is-soon { color: var(--lv-warning-text); }
 .lv-case-action-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .lv-case-action-grid .lv-btn-secondary, .lv-case-action-grid .lv-btn-danger, .lv-case-action-grid .lv-btn-primary { width: 100%; min-height: 40px; padding: 0 10px; font-size: var(--lv-font-footnote); }
@@ -1198,7 +1199,6 @@ select.lv-input { appearance: auto; }
 .lv-case-event-main { flex: 1 1 auto; min-width: 0; }
 .lv-case-event-title { margin: 0; color: var(--lv-text); font-size: var(--lv-font-callout); font-weight: var(--lv-weight-semibold); }
 .lv-case-event-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 2px 0 0; color: var(--lv-text-2); font-size: var(--lv-font-caption); }
-.lv-case-event-meta .is-overdue { color: var(--lv-danger-text); font-weight: var(--lv-weight-semibold); }
 .lv-case-event-actions { flex: none; display: inline-flex; align-items: center; gap: 2px; }
 .lv-details-list { display: flex; flex-direction: column; gap: 2px; margin: 0; }
 .lv-details-row { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--lv-divider); }
@@ -1874,13 +1874,7 @@ select.lv-input { appearance: auto; }
     function linkedCaseMeta(item, t, lang, today) {
       if (isClosed(item)) return t('customers.closedCase');
       const next = caseNextSchedule(item);
-      if (next) {
-        const base = fill(t('customers.nextEvent'), { date: shortDate(next.date, lang) });
-        if (today && isValidDate(next.date) && diffDays(today, next.date) < 0) {
-          return base + ' · ' + fill(t('case.overdue'), { n: diffDays(next.date, today) });
-        }
-        return base;
-      }
+      if (next) return fill(t('customers.nextEvent'), { date: shortDate(next.date, lang) });
       return t('customers.noNextEvent');
     }
     function caseCardSubtitle(item, customer) {
@@ -4024,7 +4018,7 @@ select.lv-input { appearance: auto; }
 
 ﻿    function caseDueClass(item, today) {
       const tone = caseTone(item, today);
-      return tone === 'overdue' ? ' is-overdue' : (tone === 'today' ? ' is-today' : (tone === 'done' ? ' is-done' : ' is-upcoming'));
+      return tone === 'overdue' ? ' is-past' : (tone === 'today' ? ' is-today' : (tone === 'done' ? ' is-done' : ' is-upcoming'));
     }
 
     function CaseCard({ item, t, lang, today, onOpen, onHold, className }) {
@@ -4045,8 +4039,8 @@ select.lv-input { appearance: auto; }
       const caseNumber = item.caseNumber || '';
       const tag = item.tag || '';
       const ariaName = heading.name + (heading.subtitle ? ' · ' + heading.subtitle : '') + (tag ? ' · ' + t('tags.label') + ' ' + tag : '') + (caseNumber ? ' · ' + t('dialog.caseNumber') + ' ' + caseNumber : '');
-      const relative = item.due ? dueRelativeText(item.due, today, t) : '';
-      const dueText = tone === 'overdue' && item.due ? dateWithWeekday(item.due, lang) : info.date;
+      const relative = item.due && tone !== 'overdue' ? dueRelativeText(item.due, today, t) : '';
+      const dueText = info.date;
       const aria = closed
         ? ariaName + ' · ' + statusLabel + ' · ' + t('case.closedShort') + ' · ' + t('case.view')
         : ariaName + ' · ' + statusLabel + (soon ? ' · ' + t('case.soonStatus') : '') + ' · ' + t('case.next') + ' · ' + goalText + (item.due ? ' · ' + dueText + (relative ? ' · ' + relative : '') : '') + ' · ' + t('case.view');
@@ -4099,8 +4093,8 @@ select.lv-input { appearance: auto; }
       const tag = item.tag || '';
       const titleText = heading.subtitle ? heading.name + '｜' + heading.subtitle : heading.name;
       const ariaName = heading.name + (heading.subtitle ? ' · ' + heading.subtitle : '') + (tag ? ' · ' + t('tags.label') + ' ' + tag : '') + (caseNumber ? ' · ' + t('dialog.caseNumber') + ' ' + caseNumber : '');
-      const relative = item.due ? dueRelativeText(item.due, today, t) : '';
-      const dueText = tone === 'overdue' && item.due ? dateWithWeekday(item.due, lang) : info.date;
+      const relative = item.due && tone !== 'overdue' ? dueRelativeText(item.due, today, t) : '';
+      const dueText = info.date;
       const aria = closed
         ? ariaName + ' · ' + statusLabel + ' · ' + t('case.closedShort') + ' · ' + t('case.view')
         : ariaName + ' · ' + statusLabel + (soon ? ' · ' + t('case.soonStatus') : '') + ' · ' + t('case.next') + ' · ' + goalText + (item.due ? ' · ' + dueText + (relative ? ' · ' + relative : '') : '') + ' · ' + t('case.view');
@@ -4713,15 +4707,16 @@ select.lv-input { appearance: auto; }
           error ? h('p', { className: 'lv-form-error', id: 'lv-form-error', role: 'alert' }, error) : null,
           saved ? h('span', { className: 'lv-form-saved', role: 'status' }, h(Icon, { name: 'check', size: 14, strokeWidth: 2.3 }), dueInCalendar ? t('dialog.saved') : t('dialog.savedOffCalendar')) : null,
           saved && dueInCalendar ? h('button', { type: 'button', className: 'lv-form-link', onClick: () => guard.request(() => onViewCalendar(due)) }, t('dialog.viewCalendar'), h(Icon, { name: 'chevronRight', size: 12 })) : null,
-          h('button', {
-            type: 'button', className: 'lv-btn-secondary lv-btn-small', disabled: busy,
-            onClick: () => guard.request(() => {
-              setFormMode('none'); setEditingEventId(null); setFormDirty(false); setError(''); setErrorField('');
-            }),
-          }, t('dialog.cancel')),
-          h('button', { type: 'submit', className: 'lv-btn-primary', disabled: busy, 'aria-busy': busy ? 'true' : undefined },
-            busy ? t('dialog.saving') : (formMode === 'add' ? t('dialog.addSave') : t('dialog.editSave')),
-            busy ? null : h(Icon, { name: 'arrowUpRight', size: 16 }))));
+          h('div', { className: 'lv-form-actions lv-form-foot-actions' },
+            h('button', {
+              type: 'button', className: 'lv-btn-secondary', disabled: busy,
+              onClick: () => guard.request(() => {
+                setFormMode('none'); setEditingEventId(null); setFormDirty(false); setError(''); setErrorField('');
+              }),
+            }, t('dialog.cancel')),
+            h('button', { type: 'submit', className: 'lv-btn-primary', disabled: busy, 'aria-busy': busy ? 'true' : undefined },
+              busy ? t('dialog.saving') : (formMode === 'add' ? t('dialog.addSave') : t('dialog.editSave')),
+              busy ? null : h(Icon, { name: 'arrowUpRight', size: 16 })))));
 
 ﻿      const closedBlock = closed ? h('div', { className: 'lv-closed-note' },
         h('span', { className: 'lv-closed-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'check', size: 18, strokeWidth: 2.2 })),
@@ -4795,6 +4790,7 @@ select.lv-input { appearance: auto; }
             detailsError ? h('p', { className: 'lv-details-edit-error', role: 'alert' }, detailsError) : null,
             h('div', { className: 'lv-details-edit-actions' },
               h('button', { type: 'button', className: 'lv-btn-secondary lv-btn-small', onClick: addDetailRow }, h(Icon, { name: 'plus', size: 13 }), t('case.detailsAdd')),
+              h('span', { className: 'lv-form-action-spacer', 'aria-hidden': 'true' }),
               h('button', { type: 'button', className: 'lv-btn-secondary lv-btn-small', disabled: detailsBusy, onClick: () => { setDetailsEditing(false); setDetailsError(''); } }, t('dialog.cancel')),
               h('button', { type: 'submit', className: 'lv-btn-primary lv-btn-small', disabled: detailsBusy, 'aria-busy': detailsBusy ? 'true' : undefined }, detailsBusy ? t('case.detailsSaving') : t('case.detailsSave'))))
         : detailsList.length
