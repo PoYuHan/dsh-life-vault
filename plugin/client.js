@@ -1044,10 +1044,9 @@ select.lv-input { appearance: auto; }
 .lv-today-pill svg { color: var(--lv-accent-text); }
 .lv-vault-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--lv-accent-border); border-radius: 999px; background: var(--lv-accent-soft); color: var(--lv-accent-text); font-weight: var(--lv-weight-semibold); white-space: nowrap; cursor: pointer; }
 .lv-vault-btn:active { background: color-mix(in srgb, var(--lv-accent) 20%, transparent); }
-.lv-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.lv-title-ai-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var(--lv-accent-border); border-radius: 999px; background: var(--lv-accent-soft); color: var(--lv-accent-text); font-size: var(--lv-font-footnote); font-weight: var(--lv-weight-semibold); white-space: nowrap; cursor: pointer; transition: background .14s ease, color .14s ease, border-color .14s ease; }
-.lv-title-ai-btn:active { background: color-mix(in srgb, var(--lv-accent) 20%, transparent); }
-.lv-title-ai-btn.is-active { background: var(--lv-btn-primary-bg); color: var(--lv-btn-primary-fg); border-color: var(--lv-accent-border); }
+.lv-head-ai-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var(--lv-accent-border); border-radius: 999px; background: var(--lv-accent-soft); color: var(--lv-accent-text); font-size: var(--lv-font-footnote); font-weight: var(--lv-weight-semibold); white-space: nowrap; cursor: pointer; transition: background .14s ease, color .14s ease, border-color .14s ease; }
+.lv-head-ai-btn:active { background: color-mix(in srgb, var(--lv-accent) 20%, transparent); }
+.lv-head-ai-btn.is-active { background: var(--lv-btn-primary-bg); color: var(--lv-btn-primary-fg); border-color: var(--lv-accent-border); }
 .lv-tabs { gap: 4px; margin-bottom: 10px; }
 .lv-tab { min-height: 40px; padding: 0 14px; font-size: var(--lv-font-footnote); }
 .lv-tab.is-active { background: var(--lv-accent-soft); color: var(--lv-accent-text); }
@@ -8199,28 +8198,28 @@ select.lv-input { appearance: auto; }
 
       const header = h('header', { className: 'lv-header' },
         h('div', { className: 'lv-heading' },
-          h('h1', { className: 'lv-title' }, t('title')),
-          h('button', {
-            type: 'button',
-            className: 'lv-title-ai-btn' + (dshOpen ? ' is-active' : ''),
-            onClick: () => setDshOpen(open => !open),
-            'aria-expanded': dshOpen ? 'true' : 'false',
-            'aria-controls': dshOpen ? 'lv-dsh-dock' : undefined,
-            title: dshOpen ? t('dsh.close') : t('dsh.open'),
-            'aria-label': dshOpen ? t('dsh.close') : t('dsh.open'),
-          }, h(Icon, { name: 'chat', size: 15 }), h('span', null, t('dsh.open')))),
+          h('h1', { className: 'lv-title' }, t('title'))),
         h('div', { className: 'lv-head-actions' },
-          h('button', {
-            type: 'button', className: 'lv-vault-btn lv-settings-btn',
-            onClick: () => setSwitchOpen(true), title: t('settings.open'), 'aria-label': t('settings.open'),
-          }, h(Icon, { name: 'settings', size: 15 }), t('settings.open')),
           h('span', { className: 'lv-today-pill', title: longDate(snapshot.today, lang) },
             h(Icon, { name: 'calendar', size: 14 }), t('todayChip') + ' · ' + monthDay(snapshot.today, lang)),
           h('button', {
             type: 'button', className: 'lv-refresh-btn', onClick: refresh, disabled: refreshing,
             'aria-label': refreshing ? t('refreshing') : t('refresh'),
           }, h(Icon, { name: 'refresh', size: 14, className: refreshing ? 'lv-spin' : undefined }),
-            h('span', { className: 'lv-refresh-label' }, refreshing ? t('refreshing') : t('refresh')))));
+            h('span', { className: 'lv-refresh-label' }, refreshing ? t('refreshing') : t('refresh'))),
+          h('button', {
+            type: 'button', className: 'lv-vault-btn lv-settings-btn',
+            onClick: () => setSwitchOpen(true), title: t('settings.open'), 'aria-label': t('settings.open'),
+          }, h(Icon, { name: 'settings', size: 15 }), t('settings.open')),
+          h('button', {
+            type: 'button',
+            className: 'lv-head-ai-btn' + (dshOpen ? ' is-active' : ''),
+            onClick: () => setDshOpen(open => !open),
+            'aria-expanded': dshOpen ? 'true' : 'false',
+            'aria-controls': dshOpen ? 'lv-dsh-dock' : undefined,
+            title: dshOpen ? t('dsh.close') : t('dsh.open'),
+            'aria-label': dshOpen ? t('dsh.close') : t('dsh.open'),
+          }, h(Icon, { name: 'chat', size: 15 }), h('span', null, t('dsh.open')))));
 
       const toolFeedBar = toolFeed.length ? h('div', { className: 'lv-tool-feed', role: 'status', 'aria-live': 'polite', 'aria-label': t('agent.toolsTitle') },
         h('div', { className: 'lv-tool-feed-head' },

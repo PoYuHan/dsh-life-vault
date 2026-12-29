@@ -400,21 +400,34 @@ test('shell header is clean with settings, today pill and refresh plus a bottom-
   assert.equal(header.includes('lv-eyebrow'), false, 'header should not render the grey eyebrow');
   assert.equal(header.includes('t(\'eyebrow\')'), false, 'header should not render the eyebrow text');
   assert.equal(header.includes('lv-dsh-toggle'), false, 'header should not render the AI/DSH toggle button');
-  assert.match(header, /h\('div', \{ className: 'lv-heading' \},\s*h\('h1', \{ className: 'lv-title' \}, t\('title'\)\),\s*h\('button', \{/);
+  // .lv-heading holds only the title; head actions hold today → refresh → settings → AI.
+  assert.match(header, /h\('div', \{ className: 'lv-heading' \},\s*h\('h1', \{ className: 'lv-title' \}, t\('title'\)\)\),\s*h\('div', \{ className: 'lv-head-actions' \},/);
+  const headingMatch = header.match(/h\('div', \{ className: 'lv-heading' \},([\s\S]*?)\),\s*h\('div', \{ className: 'lv-head-actions' \},/);
+  assert.ok(headingMatch, 'lv-heading should be followed by lv-head-actions');
+  assert.equal(headingMatch[1].includes('button'), false, '.lv-heading must not contain the AI button');
+  const actionsStart = header.indexOf("h('div', { className: 'lv-head-actions' },");
+  const actions = header.slice(actionsStart);
+  const todayIdx = actions.indexOf('lv-today-pill');
+  const refreshIdx = actions.indexOf('lv-refresh-btn');
+  const settingsIdx = actions.indexOf('lv-vault-btn lv-settings-btn');
+  const aiIdx = actions.indexOf('lv-head-ai-btn');
+  assert.ok(todayIdx >= 0 && refreshIdx > todayIdx && settingsIdx > refreshIdx && aiIdx > settingsIdx, 'head-actions order must be today → refresh → settings → AI');
   assert.match(header, /className: 'lv-vault-btn lv-settings-btn'/);
   assert.match(header, /onClick: \(\) => setSwitchOpen\(true\), title: t\('settings\.open'\)/);
   assert.match(header, /h\(Icon, \{ name: 'settings', size: 15 \}\), t\('settings\.open'\)\)/);
   assert.match(source, /settings: \[\s*\['circle', \{ cx: 12, cy: 12, r: 3\.2 \}\]/);
   assert.match(header, /className: 'lv-today-pill'[\s\S]*?t\('todayChip'\) \+ ' · ' \+ monthDay\(snapshot\.today, lang\)/);
   assert.match(header, /className: 'lv-refresh-btn'/);
-  // AI assistant toggle now sits in .lv-heading right next to the title; no floating fab, no footer.
-  assert.match(header, /h\('div', \{ className: 'lv-heading' \},\s*h\('h1', \{ className: 'lv-title' \}, t\('title'\)\),\s*h\('button', \{\s*type: 'button',\s*className: 'lv-title-ai-btn' \+ \(dshOpen \? ' is-active' : ''\),\s*onClick: \(\) => setDshOpen\(open => !open\),\s*'aria-expanded': dshOpen \? 'true' : 'false',\s*'aria-controls': dshOpen \? 'lv-dsh-dock' : undefined,\s*title: dshOpen \? t\('dsh\.close'\) : t\('dsh\.open'\),\s*'aria-label': dshOpen \? t\('dsh\.close'\) : t\('dsh\.open'\),\s*\}, h\(Icon, \{ name: 'chat', size: 15 \}\), h\('span', null, t\('dsh\.open'\)\)\)\)/);
+  // AI assistant toggle sits in .lv-head-actions; no floating fab, no footer.
+  assert.match(header, /h\('button', \{\s*type: 'button',\s*className: 'lv-head-ai-btn' \+ \(dshOpen \? ' is-active' : ''\),\s*onClick: \(\) => setDshOpen\(open => !open\),\s*'aria-expanded': dshOpen \? 'true' : 'false',\s*'aria-controls': dshOpen \? 'lv-dsh-dock' : undefined,\s*title: dshOpen \? t\('dsh\.close'\) : t\('dsh\.open'\),\s*'aria-label': dshOpen \? t\('dsh\.close'\) : t\('dsh\.open'\),\s*\}, h\(Icon, \{ name: 'chat', size: 15 \}\), h\('span', null, t\('dsh\.open'\)\)\)/);
   assert.equal(source.includes('lv-ai-fab'), false, 'floating AI fab element and CSS should be removed');
   assert.equal(css.includes('lv-ai-fab'), false, 'no .lv-ai-fab CSS rules remain');
-  assert.match(css, /\.lv-heading \{ display: flex; align-items: center; gap: 12px; flex-wrap: wrap; \}/);
-  assert.match(css, /\.lv-title-ai-btn \{ display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var\(--lv-accent-border\); border-radius: 999px; background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\); font-size: var\(--lv-font-footnote\); font-weight: var\(--lv-weight-semibold\); white-space: nowrap; cursor: pointer;/);
-  assert.match(css, /\.lv-title-ai-btn:active \{ background: color-mix\(in srgb, var\(--lv-accent\) 20%, transparent\); \}/);
-  assert.match(css, /\.lv-title-ai-btn\.is-active \{ background: var\(--lv-btn-primary-bg\); color: var\(--lv-btn-primary-fg\); border-color: var\(--lv-accent-border\); \}/);
+  assert.equal(css.includes('.lv-title-ai-btn'), false, 'old .lv-title-ai-btn class should be renamed');
+  assert.equal(css.includes('.lv-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }'), false, 'heading override rule should be removed');
+  assert.match(css, /\.lv-heading \{ min-width: 0; flex: 1 1 360px; \}/);
+  assert.match(css, /\.lv-head-ai-btn \{ display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var\(--lv-accent-border\); border-radius: 999px; background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\); font-size: var\(--lv-font-footnote\); font-weight: var\(--lv-weight-semibold\); white-space: nowrap; cursor: pointer;/);
+  assert.match(css, /\.lv-head-ai-btn:active \{ background: color-mix\(in srgb, var\(--lv-accent\) 20%, transparent\); \}/);
+  assert.match(css, /\.lv-head-ai-btn\.is-active \{ background: var\(--lv-btn-primary-bg\); color: var\(--lv-btn-primary-fg\); border-color: var\(--lv-accent-border\); \}/);
   const wbStart = source.indexOf('function Workbench(');
   const wbEnd = source.indexOf('function showStatsForPage(');
   const workbenchSource = source.slice(wbStart, wbEnd);
@@ -1465,7 +1478,7 @@ test('render smoke: workbench shell renders clean header actions, tabs and stats
   assert.ok(internals.SettingsDialog && internals.SwitchVaultDialog === internals.SettingsDialog);
   // Verify the shell pieces exist in source regardless of hook phase.
   const source = readSource();
-  for (const text of ['lv-settings-btn', 'lv-vault-btn', 'lv-today-pill', 'lv-refresh-btn', 'lv-title-ai-btn', 'lv-stats']) {
+  for (const text of ['lv-settings-btn', 'lv-vault-btn', 'lv-today-pill', 'lv-refresh-btn', 'lv-head-ai-btn', 'lv-stats']) {
     assert.ok(source.includes(text), 'shell should include ' + text);
   }
   assert.equal(source.includes('lv-ai-fab'), false);
@@ -1478,9 +1491,13 @@ test('render smoke: workbench shell renders clean header actions, tabs and stats
   assert.equal(header.includes('vault.demoBadge'), false);
   assert.equal(header.includes('lv-eyebrow'), false);
   assert.equal(header.includes('lv-dsh-toggle'), false);
-  // The AI assistant toggle lives in .lv-heading right after the title; no floating fab or footer.
-  assert.match(header, /h\('div', \{ className: 'lv-heading' \},\s*h\('h1', \{ className: 'lv-title' \}, t\('title'\)\),\s*h\('button', \{\s*type: 'button',\s*className: 'lv-title-ai-btn' \+ \(dshOpen \? ' is-active' : ''\),/);
+  // The AI assistant toggle lives at the end of .lv-head-actions; no floating fab or footer.
+  assert.match(header, /h\('div', \{ className: 'lv-heading' \},\s*h\('h1', \{ className: 'lv-title' \}, t\('title'\)\)\)/);
+  assert.match(header, /className: 'lv-head-ai-btn' \+ \(dshOpen \? ' is-active' : ''\)/);
   assert.match(header, /h\(Icon, \{ name: 'chat', size: 15 \}\), h\('span', null, t\('dsh\.open'\)\)\)/);
+  const headerActionsStart = header.indexOf("h('div', { className: 'lv-head-actions' },");
+  const headerActions = header.slice(headerActionsStart);
+  assert.ok(headerActions.indexOf('lv-today-pill') < headerActions.indexOf('lv-refresh-btn') && headerActions.indexOf('lv-refresh-btn') < headerActions.indexOf('lv-settings-btn') && headerActions.indexOf('lv-settings-btn') < headerActions.indexOf('lv-head-ai-btn'));
   const shellStart = source.indexOf('function Workbench(');
   const shellEnd = source.indexOf('function showStatsForPage(');
   assert.equal(source.slice(shellStart, shellEnd).includes('lv-ai-fab'), false);
