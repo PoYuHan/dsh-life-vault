@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createVaultStore, VaultError, initializeVault } from './vault.js';
+import { createVaultStore, VaultError, initializeVault, inspectVault as inspectVaultDir } from './vault.js';
 import { ensureVaultAgents } from './vault-agents.js';
 import { seedVaultFiles } from './vault-seeds.js';
 
@@ -65,6 +65,7 @@ const SERVICE_ACTIONS = [
   'getSnapshot',
   'getSummary',
   'queryItems',
+  'inspectVault',
 ];
 const MAX_TODAY_TODOS = 20;
 const MAX_ACTIVE_CASES = 25;
@@ -458,15 +459,26 @@ export function createHostService(options = {}) {
     const resolved = path.isAbsolute(requested)
       ? path.resolve(requested)
       : path.resolve(os.homedir(), requested);
-    if (fs.existsSync(resolved) && !isDirectory(resolved)) {
-      throw new VaultError('path-invalid', '選擇的路徑不是資料夾。');
-    }
-    if (!fs.existsSync(resolved) || !isNonEmptyDirectory(resolved)) {
-      const initialized = initializeVault(resolved);
-      seedVaultFiles(initialized);
+    const existingOnly = input.existingOnly === true || input.existingOnly === 'true';
+    if (existingOnly) {
+      if (!fs.existsSync(resolved)) {
+        throw new VaultError('path-not-found', '找不到這個現有 Vault 資料夾。');
+      }
+      if (!isDirectory(resolved)) {
+        throw new VaultError('path-invalid', '選擇的路徑不是資料夾。');
+      }
+    } else {
+      if (fs.existsSync(resolved) && !isDirectory(resolved)) {
+        throw new VaultError('path-invalid', '選擇的路徑不是資料夾。');
+      }
+      if (!fs.existsSync(resolved) || !isNonEmptyDirectory(resolved)) {
+        const initialized = initializeVault(resolved);
+        seedVaultFiles(initialized);
+      }
     }
     attachVault(resolved, false, { save: true, ensureAgents: true });
     const snapshot = currentSnapshot();
+    const report = inspectVaultDir(resolved);
     emitVaultUpdated('switchVault', snapshot, source);
     return {
       ok: true,
@@ -474,7 +486,37 @@ export function createHostService(options = {}) {
       isDemo: false,
       prefs: prefsSnapshot(),
       snapshot,
+      report,
     };
+  }
+
+  function inspectVault(body = {}) {
+    const input = isPlainObject(body) ? body : {};
+    const rawPath = typeof input.path === 'string' ? input.path.trim() : '';
+    let resolved = '';
+    if (rawPath) {
+      const expanded = expandHomePath(rawPath);
+      if (!expanded) return failure('path-required', '請選擇要檢查的 Vault 資料夾路徑。');
+      resolved = path.isAbsolute(expanded)
+        ? path.resolve(expanded)
+        : path.resolve(os.homedir(), expanded);
+    } else if (state.vaultPath) {
+      resolved = path.resolve(state.vaultPath);
+    } else {
+      return failure('path-required', '請選擇要檢查的 Vault 資料夾路徑。');
+    }
+    if (!fs.existsSync(resolved)) {
+      return failure('path-not-found', '找不到這個資料夾路徑。');
+    }
+    if (!isDirectory(resolved)) {
+      return failure('path-invalid', '選擇的路徑不是資料夾。');
+    }
+    try {
+      return { ok: true, action: 'inspectVault', report: inspectVaultDir(resolved) };
+    } catch (error) {
+      if (error instanceof VaultError) return failure(error.code, error.message);
+      return failure('internal', '工作台發生未預期的錯誤。');
+    }
   }
 
   function useDemoVault(body = {}, source = 'ui') {
@@ -947,6 +989,7 @@ export function createHostService(options = {}) {
 
     try {
       if (canonical === 'getSetup') return getSetup();
+      if (canonical === 'inspectVault') return inspectVault(body);
       if (canonical === 'setPrefs') return setPrefs(body, source);
       if (canonical === 'setupVault') return { ...(await setupVault(body, source)), action: canonical };
       if (canonical === 'switchVault') return { ...(await switchVault(body, source)), action: canonical };
@@ -1024,6 +1067,7 @@ export function createHostService(options = {}) {
     setPrefs,
     getSummary,
     queryItems,
+    inspectVault,
     dispatchMutation,
     emitNavigate,
     emitToolActivity,

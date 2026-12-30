@@ -1302,6 +1302,360 @@ export function initializeVault(root) {
   return dir;
 }
 
+/**
+ * Pure read-only schema/spec inspection for a Life Vault directory.
+ * Never writes, creates, deletes, or emits events.
+ */
+export function inspectVault(root) {
+  const resolved = path.resolve(String(root));
+  if (!fs.existsSync(resolved)) {
+    throw new VaultError('path-not-found', '找不到這個資料夾路徑。');
+  }
+  if (!fs.statSync(resolved).isDirectory()) {
+    throw new VaultError('path-invalid', '選擇的路徑不是資料夾。');
+  }
+
+  const EXPECTED_FOLDERS = ['客戶', '案件', '例行', '每日', '行程', '範本'];
+  const EXPECTED_TEMPLATES = [
+    '00_使用說明.md',
+    '範本/客戶範本.md',
+    '範本/案件範本.md',
+    '範本/待辦事項範本.md',
+    '範本/每日筆記範本.md',
+  ];
+  const legacyItems = [];
+  const hasKey = (attrs, key) => Object.prototype.hasOwnProperty.call(attrs, key);
+  const textValue = (attrs, key) => (typeof attrs[key] === 'string' ? attrs[key].trim() : '');
+  const hasText = (attrs, key) => textValue(attrs, key) !== '';
+  const addLegacy = message => { legacyItems.push(message); };
+
+  // 1. Structure
+  const missingFolders = EXPECTED_FOLDERS.filter(folder => {
+    const target = path.join(resolved, folder);
+    return !fs.existsSync(target) || !fs.statSync(target).isDirectory();
+  });
+  const structureItems = missingFolders.map(folder => ({
+    file: folder,
+    missing: [folder],
+    notes: ['缺少資料夾：' + folder],
+  }));
+
+  // 2. Customers
+  const customerDir = path.join(resolved, '客戶');
+  const customerFileNames = listFiles(customerDir, '.md');
+  const customerNames = new Set();
+  const customerMissingFields = {};
+  const customerItems = [];
+  let customerIssues = 0;
+  const bumpCustomer = field => {
+    customerMissingFields[field] = (customerMissingFields[field] || 0) + 1;
+    customerIssues++;
+  };
+  for (const fileName of customerFileNames) {
+    const file = path.join(customerDir, fileName);
+    let text = '';
+    try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
+    const doc = parseFrontmatter(text);
+    const attrs = doc.attrs;
+    const name = parseCustomer(fileName, text).name;
+    if (name) customerNames.add(name);
+    const missing = [];
+    const notes = [];
+    const addMissing = field => {
+      missing.push(field);
+      bumpCustomer(field);
+    };
+
+    if (!hasText(attrs, '姓名')) addMissing('姓名');
+
+    const genderRaw = textValue(attrs, '性別');
+    if (!genderRaw) {
+      addMissing('性別');
+    } else {
+      try {
+        normalizeCustomerGender(genderRaw);
+      } catch {
+        missing.push('性別格式不正確');
+        notes.push('性別格式不正確');
+        bumpCustomer('性別格式不正確');
+      }
+    }
+
+    const birthdayRaw = textValue(attrs, '生日');
+    const ageRaw = textValue(attrs, '年齡');
+    if (birthdayRaw) {
+      try {
+        normalizeCustomerBirthday(birthdayRaw);
+      } catch {
+        missing.push('生日格式不正確');
+        notes.push('生日格式不正確');
+        bumpCustomer('生日格式不正確');
+      }
+    } else if (!ageRaw) {
+      addMissing('生日 / 年齡');
+    }
+
+    if (!hasText(attrs, '地址')) addMissing('地址');
+
+    const status = textValue(attrs, '狀態');
+    if (!['A', 'B', 'C', 'D'].includes(status)) addMissing('狀態非 A–D 等級');
+
+    if (!/^##\s+拜訪紀錄[ \t]*$/m.test(doc.body)) addMissing('## 拜訪紀錄');
+
+    for (const legacyKey of ['tags', 'title']) {
+      if (!hasKey(attrs, legacyKey)) continue;
+      const message = `客戶/${fileName}：偵測到舊版欄位「${legacyKey}」`;
+      addLegacy(message);
+      notes.push(message);
+    }
+
+    if (missing.length || notes.length) {
+      customerItems.push({ file: '客戶/' + fileName, missing, notes });
+    }
+  }
+
+  // 3. Cases
+  const caseDir = path.join(resolved, '案件');
+  const caseFileNames = listFiles(caseDir, '.md');
+  const caseMissingFields = {};
+  const caseItems = [];
+  let caseIssues = 0;
+  const canCheckCustomerBinding = fs.existsSync(customerDir) && customerNames.size > 0;
+  for (const fileName of caseFileNames) {
+    const file = path.join(caseDir, fileName);
+    let text = '';
+    try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
+    const doc = parseFrontmatter(text);
+    const attrs = doc.attrs;
+    const missing = [];
+    const notes = [];
+    const addMissing = field => {
+      missing.push(field);
+      caseMissingFields[field] = (caseMissingFields[field] || 0) + 1;
+      caseIssues++;
+    };
+
+    for (const required of ['title', '客戶', '狀態', '標籤']) {
+      if (!hasText(attrs, required)) addMissing(required);
+    }
+
+    const status = textValue(attrs, '狀態');
+    const closed = status === '已結案' || status.toLowerCase() === 'closed';
+    if (!closed) {
+      const next = textValue(attrs, '下一步');
+      if (!next || next === '—') addMissing('下一步');
+      const dueRaw = textValue(attrs, 'due');
+      if (!rocToIsoDate(dueRaw)) addMissing('due');
+    }
+
+    if (!/^##\s+進度紀錄[ \t]*$/m.test(doc.body)) addMissing('## 進度紀錄');
+
+    const boundCustomer = textValue(attrs, '客戶');
+    if (boundCustomer && canCheckCustomerBinding && !customerNames.has(boundCustomer)) {
+      addMissing('客戶不存在：' + boundCustomer);
+    }
+
+    for (const legacyKey of ['類型', 'tags']) {
+      if (!hasKey(attrs, legacyKey)) continue;
+      const message = `案件/${fileName}：偵測到舊版欄位「${legacyKey}」`;
+      addLegacy(message);
+      notes.push(message);
+    }
+
+    if (missing.length || notes.length) {
+      caseItems.push({ file: '案件/' + fileName, missing, notes });
+    }
+  }
+
+  // 4. Routines (skip single-day overrides)
+  const routineDir = path.join(resolved, '例行');
+  const routineFileNames = listFiles(routineDir, '.md')
+    .filter(fileName => !/^\d{4}-\d{2}-\d{2} /.test(fileName));
+  const routineMissingFields = {};
+  const routineItems = [];
+  let routineIssues = 0;
+  for (const fileName of routineFileNames) {
+    const file = path.join(routineDir, fileName);
+    let text = '';
+    try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
+    const doc = parseFrontmatter(text);
+    const attrs = doc.attrs;
+    const missing = [];
+    const notes = [];
+    const addMissing = field => {
+      missing.push(field);
+      routineMissingFields[field] = (routineMissingFields[field] || 0) + 1;
+      routineIssues++;
+    };
+
+    if (!hasText(attrs, 'title')) addMissing('title');
+    if (textValue(attrs, 'type') !== 'recurring') addMissing('type');
+    if (!isTrue(attrs.isTask)) addMissing('isTask');
+    if (!hasText(attrs, '分類')) addMissing('分類');
+    if (!rocToIsoDate(textValue(attrs, 'startRecur'))) addMissing('startRecur');
+
+    if (hasKey(attrs, 'endRecur')) {
+      const message = `例行/${fileName}：偵測到舊版欄位「endRecur」`;
+      addLegacy(message);
+      notes.push(message);
+    }
+
+    if (missing.length || notes.length) {
+      routineItems.push({ file: '例行/' + fileName, missing, notes });
+    }
+  }
+
+  // 5. Self events
+  const eventDir = path.join(resolved, '行程');
+  const eventFileNames = listFiles(eventDir, '.md');
+  const eventMissingFields = {};
+  const eventItems = [];
+  let selfEventIssues = 0;
+  for (const fileName of eventFileNames) {
+    const file = path.join(eventDir, fileName);
+    let text = '';
+    try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
+    const doc = parseFrontmatter(text);
+    const attrs = doc.attrs;
+    const missing = [];
+    const notes = [];
+    const addMissing = field => {
+      missing.push(field);
+      eventMissingFields[field] = (eventMissingFields[field] || 0) + 1;
+      selfEventIssues++;
+    };
+
+    if (!hasText(attrs, 'title')) addMissing('title');
+    if (!rocToIsoDate(textValue(attrs, 'date'))) addMissing('date');
+
+    if (missing.length || notes.length) {
+      eventItems.push({ file: '行程/' + fileName, missing, notes });
+    }
+  }
+
+  // 6. Templates and guide
+  const missingTemplates = EXPECTED_TEMPLATES.filter(relative => {
+    const target = path.join(resolved, relative);
+    return !fs.existsSync(target) || !fs.statSync(target).isFile();
+  });
+  const templateItems = missingTemplates.map(relative => ({
+    file: relative,
+    missing: [relative],
+    notes: ['缺少範本或說明檔案：' + relative],
+  }));
+  let templateIssues = missingTemplates.length;
+  const legacyTemplatePath = path.join(resolved, '範本', '代辦事項範本.md');
+  if (fs.existsSync(legacyTemplatePath) && fs.statSync(legacyTemplatePath).isFile()) {
+    const message = '偵測到舊版範本「範本/代辦事項範本.md」，請改名為「範本/待辦事項範本.md」。';
+    addLegacy(message);
+    templateIssues++;
+    templateItems.push({ file: '範本/代辦事項範本.md', missing: [], notes: [message] });
+  }
+  const customerTemplatePath = path.join(resolved, '範本', '客戶範本.md');
+  if (fs.existsSync(customerTemplatePath) && fs.statSync(customerTemplatePath).isFile()) {
+    let templateText = '';
+    try { templateText = fs.readFileSync(customerTemplatePath, 'utf8'); } catch {}
+    const requiredTemplateFields = ['性別', '生日', '地址'];
+    const absent = requiredTemplateFields.filter(field => !templateText.includes(field));
+    if (absent.length) {
+      const message = `偵測到舊版客戶範本「範本/客戶範本.md」，缺少：${absent.join('、')}。`;
+      addLegacy(message);
+      templateIssues++;
+      templateItems.push({ file: '範本/客戶範本.md', missing: [], notes: [message] });
+    }
+  }
+
+  const categories = [
+    {
+      key: 'structure',
+      label: '資料夾結構',
+      checked: EXPECTED_FOLDERS.length,
+      issueCount: missingFolders.length,
+      missingFields: {},
+      items: structureItems.slice(0, 20),
+      truncated: missingFolders.length > 20,
+    },
+    {
+      key: 'customers',
+      label: '客戶檔案',
+      checked: customerFileNames.length,
+      issueCount: customerIssues,
+      missingFields: customerMissingFields,
+      items: customerItems.slice(0, 20),
+      truncated: customerIssues > 20,
+    },
+    {
+      key: 'cases',
+      label: '案件檔案',
+      checked: caseFileNames.length,
+      issueCount: caseIssues,
+      missingFields: caseMissingFields,
+      items: caseItems.slice(0, 20),
+      truncated: caseIssues > 20,
+    },
+    {
+      key: 'routines',
+      label: '待辦事項（例行）',
+      checked: routineFileNames.length,
+      issueCount: routineIssues,
+      missingFields: routineMissingFields,
+      items: routineItems.slice(0, 20),
+      truncated: routineIssues > 20,
+    },
+    {
+      key: 'selfEvents',
+      label: '個人行程',
+      checked: eventFileNames.length,
+      issueCount: selfEventIssues,
+      missingFields: eventMissingFields,
+      items: eventItems.slice(0, 20),
+      truncated: selfEventIssues > 20,
+    },
+    {
+      key: 'templates',
+      label: '範本與說明',
+      checked: EXPECTED_TEMPLATES.length,
+      issueCount: templateIssues,
+      missingFields: {},
+      items: templateItems.slice(0, 20),
+      truncated: templateIssues > 20,
+    },
+  ];
+
+  const warningCount = missingFolders.length
+    + missingTemplates.length
+    + legacyItems.length
+    + customerIssues
+    + caseIssues
+    + routineIssues
+    + selfEventIssues;
+  const totalFilesChecked = customerFileNames.length
+    + caseFileNames.length
+    + routineFileNames.length
+    + eventFileNames.length
+    + EXPECTED_TEMPLATES.length;
+
+  return {
+    path: resolved,
+    vaultName: path.basename(resolved),
+    status: warningCount > 0 ? 'warnings' : 'ok',
+    summary: {
+      warningCount,
+      totalFilesChecked,
+      missingFoldersCount: missingFolders.length,
+      missingTemplatesCount: missingTemplates.length,
+      customers: { total: customerFileNames.length, issues: customerIssues },
+      cases: { total: caseFileNames.length, issues: caseIssues },
+      routines: { total: routineFileNames.length, issues: routineIssues },
+      selfEvents: { total: eventFileNames.length, issues: selfEventIssues },
+    },
+    missingFolders,
+    missingTemplates,
+    legacyItems,
+    categories,
+  };
+}
+
 function readDaily(root) {
   const dailyDirectory = path.join(root, DAILY_DIR);
   const out = [];

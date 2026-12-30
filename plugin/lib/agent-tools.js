@@ -191,6 +191,41 @@ function formatQueryText(result) {
   return lines.join('\n');
 }
 
+function formatInspectText(report) {
+  if (!report || typeof report !== 'object') return '';
+  const summary = isPlainObject(report.summary) ? report.summary : {};
+  const lines = [
+    `Vault 檢查結果：${report.status === 'ok' ? '通過' : '有警告'}`,
+  ];
+  if (report.path) lines.push(`路徑：${report.path}`);
+  lines.push(`警告 ${summary.warningCount ?? 0} 項｜已檢查 ${summary.totalFilesChecked ?? 0} 個檔案`);
+  if (Array.isArray(report.missingFolders) && report.missingFolders.length) {
+    lines.push(`缺少資料夾：${report.missingFolders.join('、')}`);
+  }
+  if (Array.isArray(report.missingTemplates) && report.missingTemplates.length) {
+    lines.push(`缺少範本或說明：${report.missingTemplates.join('、')}`);
+  }
+  const categories = Array.isArray(report.categories) ? report.categories : [];
+  for (const category of categories) {
+    if (!category || !category.issueCount) continue;
+    lines.push(`- ${category.label || category.key}：${category.issueCount} 項問題`);
+    const items = Array.isArray(category.items) ? category.items : [];
+    for (const item of items.slice(0, 5)) {
+      const details = [];
+      if (Array.isArray(item.missing) && item.missing.length) details.push('缺少 ' + item.missing.join('、'));
+      if (Array.isArray(item.notes) && item.notes.length) details.push(item.notes.join('；'));
+      lines.push(`  · ${item.file}${details.length ? '：' + details.join('；') : ''}`);
+    }
+    if (category.truncated) lines.push('  · …僅顯示前 20 筆');
+  }
+  if (Array.isArray(report.legacyItems) && report.legacyItems.length) {
+    lines.push('舊版項目：');
+    for (const legacy of report.legacyItems.slice(0, 10)) lines.push(`- ${legacy}`);
+    if (report.legacyItems.length > 10) lines.push(`- …其餘 ${report.legacyItems.length - 10} 項`);
+  }
+  return lines.join('\n');
+}
+
 function formatManageText(action, receipt) {
   if (!receipt || receipt.ok === false) {
     const code = receipt && receipt.error && receipt.error.code ? receipt.error.code : 'error';
@@ -199,7 +234,8 @@ function formatManageText(action, receipt) {
       : '操作失敗。';
     return `操作失敗（${code}）：${message}`;
   }
-  const lines = [`操作成功：${receipt.action || action || '操作'}`];
+  const canonical = receipt.action || action || '';
+  const lines = [`操作成功：${canonical || '操作'}`];
   if (receipt.message) lines.push(receipt.message);
   if (receipt.vaultPath) lines.push(`Vault：${receipt.vaultPath}${receipt.isDemo ? '（示範 Vault）' : ''}`);
   if (typeof receipt.configured === 'boolean') lines.push(receipt.configured ? '已設定 Vault' : '尚未設定 Vault');
@@ -211,6 +247,10 @@ function formatManageText(action, receipt) {
       + `例行 ${counts.routines ?? 0}、個人行程 ${counts.selfEvents ?? 0}、`
       + `今日待辦 ${counts.todayPendingTodos ?? 0}/${counts.todayTasks ?? 0}`,
     );
+  }
+  if (canonical === 'inspectVault' && receipt.report) {
+    const summaryText = formatInspectText(receipt.report);
+    if (summaryText) lines.push(summaryText);
   }
   return lines.join('\n');
 }
@@ -246,6 +286,7 @@ function buildManageReceipt(hostService, requestedAction, result) {
   else if (canonical === 'getSnapshot') message = '已取得 Vault 快照。';
   else if (canonical === 'getSummary') message = '已取得 Vault 摘要。';
   else if (canonical === 'queryItems') message = '已完成 Vault 查詢。';
+  else if (canonical === 'inspectVault') message = '已檢查 Vault 規格。';
   else message = `已執行「${canonical}」`;
 
   const receipt = {
@@ -258,6 +299,7 @@ function buildManageReceipt(hostService, requestedAction, result) {
   };
   if (typeof result.configured === 'boolean') receipt.configured = result.configured;
   if (isPlainObject(result.prefs)) receipt.prefs = result.prefs;
+  if (isPlainObject(result.report)) receipt.report = result.report;
   return receipt;
 }
 
@@ -539,13 +581,13 @@ export function createLifeVaultTools(hostService) {
   const manageTool = {
     name: 'manage_life_vault',
     host: 'independent',
-    description: 'Manage the Life Vault: setup or switch the vault, use/reset the demo vault, update prefs, and create/update/delete customers, cases, events, routines, and tasks. Pass `action` plus either top-level fields or a `payload` object. Returns a concise Traditional Chinese receipt without the full snapshot (the workbench UI refreshes live via SSE).',
+    description: 'Manage the Life Vault: setup or switch the vault, inspect vault schema/spec read-only (inspectVault), use/reset the demo vault, update prefs, and create/update/delete customers, cases, events, routines, and tasks. Pass `action` plus either top-level fields or a `payload` object. Returns a concise Traditional Chinese receipt without the full snapshot (the workbench UI refreshes live via SSE).',
     parameters: {
       type: 'object',
       properties: {
         action: {
           type: 'string',
-          description: 'Action name, e.g. getSetup, setupVault, switchVault, useDemoVault, setPrefs, createCustomer, updateCustomer, addCustomerVisit, createCase, createCaseEvent, addCaseEvent, updateCase, toggleTask, createRoutine, updateRoutine, addSelfEvent.',
+          description: 'Action name, e.g. getSetup, inspectVault, setupVault, switchVault (supports existingOnly), useDemoVault, setPrefs, createCustomer, updateCustomer, addCustomerVisit, createCase, createCaseEvent, addCaseEvent, updateCase, toggleTask, createRoutine, updateRoutine, addSelfEvent.',
         },
         payload: {
           type: 'object',

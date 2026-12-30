@@ -89,9 +89,11 @@ function instrumentSource(source) {
   const internals = [
     'Workbench', 'CaseDialog', 'CustomerDialog', 'DayDialog', 'MonthCalendar', 'MonthDayCell', 'TodoPanel',
     'TodosSection', 'CasesSection', 'CustomersSection', 'RoutineDialog', 'SettingsDialog', 'SwitchVaultDialog',
-    'AddEventDialog', 'VaultSetupView',
+    'AddEventDialog', 'VaultSetupView', 'VaultInspectReport',
     'PageTabs', 'ViewToggle',
     'toneFromDue', 'caseComingSoon', 'dueInfo', 'dateWithWeekday', 'dueRelativeText', 'linkedCaseMeta', 'computeInsuranceAge', 'daysInMonth', 'formatBirthday', 'toolActivityLabel',
+    'parseSearchTokens', 'removeSearchToken', 'searchMatchesAllTokens', 'textMatchesAnyToken', 'highlightMatchText',
+    'CustomerCard', 'CustomerListRow',
     'routineRepeatText', 'routineDateRangeText', 'routineTimeLabel', 'calendarEntriesForDate', 'monthLabel',
     'weekRangeLabel',
   ];
@@ -126,9 +128,10 @@ function renderNode(node) {
   const attrs = Object.keys(node.props || {})
     .filter(key => key === 'class' || key === 'className' || key === 'id' || key === 'title' || key === 'aria-label' || key === 'aria-pressed' || key === 'aria-expanded' || key === 'aria-controls' || key === 'role')
     .map(key => {
-      const value = key === 'className' ? node.props[key] : node.props[key];
-      if (typeof value === 'boolean') return value ? ' ' + key : '';
-      return ' ' + key + '="' + String(value) + '"';
+      const value = node.props[key];
+      const name = key === 'className' ? 'class' : key;
+      if (typeof value === 'boolean') return value ? ' ' + name : '';
+      return ' ' + name + '="' + String(value) + '"';
     }).join('');
   return '<' + node.type + attrs + '>' + node.children.map(renderNode).join('') + '</' + node.type + '>';
 }
@@ -208,7 +211,13 @@ test('locale dictionaries keep parity and cover every t() key used by the client
     'customers.birthdayLabel', 'customers.birthdayShort', 'customers.ageLabel', 'customers.ageShort',
     'customers.ageYears', 'customers.insuranceAge', 'customers.birthdayPriorityHint', 'customers.birthdayAgeHint',
     'customers.addressLabel', 'customers.addressEmpty', 'customers.addressPlaceholder', 'customers.agePlaceholder',
-    'customers.ageInvalid',
+    'customers.ageInvalid', 'customers.searchTokensLabel', 'customers.searchTokensAria', 'customers.removeSearchToken',
+    'setup.openExisting', 'setup.existingEyebrow', 'setup.existingTitle', 'setup.existingLead', 'setup.existingPathLabel',
+    'setup.existingCheck', 'setup.existingRecheck', 'setup.existingChecking', 'setup.existingConfirm', 'setup.existingLoading',
+    'setup.errorNotFound', 'inspect.title', 'inspect.statusOk', 'inspect.statusOkHint', 'inspect.statusWarn',
+    'inspect.statusWarnHint', 'inspect.checkedFiles', 'inspect.issueCount', 'inspect.missingFolders',
+    'inspect.missingTemplates', 'inspect.legacyTitle', 'inspect.missingFieldsPrefix', 'inspect.detailsToggle',
+    'inspect.truncatedNote', 'inspect.checkCurrent', 'inspect.checkPath', 'inspect.error',
   ]) {
     assert.ok(dict.zh[key], 'zh key missing: ' + key);
     assert.ok(dict.en[key], 'en key missing: ' + key);
@@ -243,6 +252,25 @@ test('locale dictionaries keep parity and cover every t() key used by the client
   assert.equal(dict.zh['customers.addressPlaceholder'], '例如：台北市大安區信義路四段 128 號 7 樓');
   assert.equal(dict.zh['customers.agePlaceholder'], '未填生日時可手動輸入');
   assert.equal(dict.zh['customers.ageInvalid'], '年齡請填寫 0 到 150 之間的整數。');
+  assert.equal(dict.zh['customers.searchTokensLabel'], '搜尋條件');
+  assert.equal(dict.en['customers.searchTokensLabel'], 'Filters');
+  assert.equal(dict.zh['customers.searchTokensAria'], '目前的搜尋條件');
+  assert.equal(dict.en['customers.searchTokensAria'], 'Active search keywords');
+  assert.equal(dict.zh['customers.removeSearchToken'], '移除搜尋條件「{token}」');
+  assert.equal(dict.en['customers.removeSearchToken'], 'Remove search filter "{token}"');
+  assert.equal(dict.zh['setup.openExisting'], '開啟現有 Vault');
+  assert.equal(dict.en['setup.openExisting'], 'Open existing Vault');
+  assert.equal(dict.zh['setup.existingCheck'], '檢查規格');
+  assert.equal(dict.zh['setup.existingConfirm'], '確認載入此 Vault');
+  assert.equal(dict.zh['setup.errorNotFound'], '找不到這個資料夾，請確認路徑是否正確。');
+  assert.equal(dict.zh['inspect.statusOk'], '規格完全符合');
+  assert.equal(dict.zh['inspect.statusWarn'], '發現 {n} 項待補或規格差異');
+  assert.equal(dict.zh['inspect.missingFolders'], '缺少資料夾');
+  assert.equal(dict.zh['inspect.missingTemplates'], '缺少範本');
+  assert.equal(dict.zh['inspect.legacyTitle'], '偵測到舊版格式');
+  assert.equal(dict.zh['inspect.detailsToggle'], '檢視受影響檔案（{n}）');
+  assert.equal(dict.zh['inspect.checkCurrent'], '檢查目前 Vault 規格');
+  assert.equal(dict.zh['inspect.error'], '規格檢查失敗：{message}');
   assert.equal(dict.zh['settings.open'], '設定');
   assert.equal(dict.zh['customers.editButton'], '編輯客戶');
   assert.equal(dict.en['customers.editButton'], 'Edit customer');
@@ -892,8 +920,10 @@ test('customer detail shows phone and email, explicit edit button, clickable rel
   assert.match(css, /\.lv-customer-hero-meta-label \{[^}]*color: var\(--lv-text-2\)/);
   assert.match(css, /\.lv-customer-hero-meta-value \{[^}]*color: var\(--lv-text\)/);
   assert.match(css, /\.lv-customer-hero \.lv-avatar \{ width: 46px; height: 46px;/);
-  assert.match(source, /const shownTags = tags\.slice\(0, 3\);/);
-  assert.match(source, /extraTags > 0 \? h\('span', \{ className: 'lv-tag-chip', title: tags\.slice\(3\)\.join\('、'\) \}, '\+' \+ extraTags\) : null/);
+  assert.match(source, /const matchedTags = tokens\.length \? tags\.filter\(tag => textMatchesAnyToken\(tag, tokens\)\) : \[\];/);
+  assert.match(source, /const orderedTags = matchedTags\.length \? matchedTags\.concat\(tags\.filter\(tag => matchedTags\.indexOf\(tag\) === -1\)\) : tags;/);
+  assert.match(source, /const shownTags = orderedTags\.slice\(0, Math\.max\(3, matchedTags\.length\)\);/);
+  assert.match(source, /extraTags > 0 \? h\('span', \{ className: 'lv-tag-chip', title: orderedTags\.slice\(shownTags\.length\)\.join\('、'\) \}, '\+' \+ extraTags\) : null/);
   assert.match(source, /customers\.linkedCount/);
   assert.match(source, /function linkedCaseMeta\(item, t, lang, today\)/);
 });
@@ -946,7 +976,7 @@ test('todos page exposes explicit rename-category button, routine metadata rows 
   assert.match(css, /\.lv-category-name svg \{ color: var\(--lv-accent-text\); \}/);
 });
 
-test('vault setup offers one-click demo vault loading', () => {
+test('vault setup offers demo loading, create-new and open-existing vault inspection flows', () => {
   const source = readSource();
   const start = source.indexOf('function VaultSetupView(');
   const end = source.indexOf('function SettingsDialog(');
@@ -957,6 +987,73 @@ test('vault setup offers one-click demo vault loading', () => {
   assert.match(setup, /loadDemo/);
   assert.match(setup, /t\('setup\.start'\)/);
   assert.match(source, /\.lv-setup-actions \{ display: flex; flex-wrap: wrap; align-items: center; gap: 10px; \}/);
+  // Open existing Vault button and flow.
+  assert.match(setup, /className: 'lv-btn-secondary lv-setup-existing', onClick: \(\) => openPicker\('existing'\) \},\s*h\(Icon, \{ name: 'folder', size: 16 \}\), t\('setup\.openExisting'\)\)/);
+  assert.match(setup, /const \[pickerMode, setPickerMode\] = useState\(null\);/);
+  assert.match(setup, /const \[inspecting, setInspecting\] = useState\(false\);/);
+  assert.match(setup, /const \[inspectReport, setInspectReport\] = useState\(null\);/);
+  assert.match(setup, /const \[inspectPath, setInspectPath\] = useState\(''\);/);
+  assert.match(setup, /if \(code === 'path-not-found'\) return t\('setup\.errorNotFound'\);/);
+  assert.match(setup, /action: 'inspectVault'/);
+  assert.match(setup, /postRaw\(cleanPath \? \{ action: 'inspectVault', path: cleanPath \} : \{ action: 'inspectVault' \}\)/);
+  assert.match(setup, /if \(pickerMode === 'existing' && result && result\.path\) await runInspect\(result\.path\);/);
+  assert.match(setup, /if \(pickerMode === 'existing' && inspectPath !== nextValue\.trim\(\)\) setInspectReport\(null\);/);
+  assert.match(setup, /h\(VaultInspectReport, \{ report: inspectReport, t \}\)/);
+  assert.match(setup, /action: 'switchVault', path: cleanPath, existingOnly: true/);
+  assert.match(setup, /t\('setup\.existingEyebrow'\)/);
+  assert.match(setup, /t\('setup\.existingTitle'\)/);
+  assert.match(setup, /t\('setup\.existingLead'\)/);
+  assert.match(setup, /t\('setup\.existingCheck'\)/);
+  assert.match(setup, /t\('setup\.existingRecheck'\)/);
+  assert.match(setup, /t\('setup\.existingConfirm'\)/);
+  assert.match(setup, /t\('setup\.existingLoading'\)/);
+  assert.match(setup, /t\('setup\.existingChecking'\)/);
+  assert.match(setup, /inspectReport && inspectPath === folderPath\.trim\(\)/);
+  assert.match(setup, /attachReplyMeta\(result\.snapshot, result\);\s*onReady\(result\.snapshot\);/);
+});
+
+test('VaultInspectReport renders ok and warnings states with missing folders, templates, legacy items and category fields', () => {
+  const { internals, t, h } = loadRenderHarness();
+  const okReport = {
+    path: '/tmp/vault', vaultName: 'DemoVault', status: 'ok',
+    summary: { warningCount: 0, totalFilesChecked: 12, missingFoldersCount: 0, missingTemplatesCount: 0 },
+    missingFolders: [], missingTemplates: [], legacyItems: [], categories: [],
+  };
+  const okHtml = renderNode(h(internals.VaultInspectReport, { report: okReport, t }));
+  assert.ok(okHtml.includes('lv-inspect-report is-ok'));
+  assert.ok(okHtml.includes('規格完全符合'));
+  assert.ok(okHtml.includes('已檢查 12 檔'));
+  assert.ok(okHtml.includes('所有資料夾、範本與筆記欄位皆符合目前版本'));
+  assert.equal(okHtml.includes('缺少資料夾'), false);
+
+  const warnReport = {
+    path: '/tmp/vault', vaultName: 'MyVault', status: 'warnings',
+    summary: { warningCount: 3, totalFilesChecked: 20, missingFoldersCount: 1, missingTemplatesCount: 1 },
+    missingFolders: ['行程'],
+    missingTemplates: ['客戶範本'],
+    legacyItems: ['old-case.md'],
+    categories: [
+      { key: 'structure', label: '結構', checked: 5, issueCount: 1, missingFields: {}, items: [], truncated: false },
+      {
+        key: 'customers', label: '客戶', checked: 8, issueCount: 2,
+        missingFields: { '性別': 2 },
+        items: [{ file: '王先生.md', missing: ['性別'], notes: ['舊版格式'] }],
+        truncated: false,
+      },
+    ],
+  };
+  const warnHtml = renderNode(h(internals.VaultInspectReport, { report: warnReport, t }));
+  assert.ok(warnHtml.includes('lv-inspect-report is-warn'));
+  for (const text of ['發現 3 項待補或規格差異', '已檢查 20 檔', '缺少資料夾', '行程', '缺少範本', '客戶範本', '偵測到舊版格式', 'old-case.md', '性別 × 2', '檢視受影響檔案（1）', 'lv-inspect-details', 'lv-inspect-summary', '王先生.md', '缺少欄位：性別']) {
+    assert.ok(warnHtml.includes(text), 'warning report should render: ' + text);
+  }
+  assert.equal(warnHtml.includes('結構'), false, 'structure category is skipped in the report');
+  const css = readCss();
+  assert.match(css, /\.lv-inspect-report \{[^}]*max-height: min\(46vh, 360px\);[^}]*overflow-y: auto;/);
+  assert.match(css, /\.lv-inspect-report\.is-ok \{ border-color: var\(--lv-success-border\); \}/);
+  assert.match(css, /\.lv-inspect-report\.is-warn \{ border-color: var\(--lv-warning-border\); \}/);
+  assert.match(css, /\.lv-inspect-chip \{[^}]*color: var\(--lv-text\)/);
+  assert.match(css, /\.lv-inspect-file-missing \{ color: var\(--lv-warning-text\)/);
 });
 
 test('settings dialog covers vault info, display preferences and sync sections', () => {
@@ -1027,6 +1124,20 @@ test('settings dialog covers vault info, display preferences and sync sections',
   assert.match(css, /\.lv-settings-section-title \{[^}]*color: var\(--lv-text-2\)/);
   assert.match(css, /\.lv-settings-card \{[^}]*background: var\(--lv-surface\)/);
   assert.match(css, /\.lv-settings-check input \{ width: 18px; height: 18px; accent-color: var\(--lv-accent\); \}/);
+  // Vault spec inspection inside Vault settings.
+  assert.match(dialog, /const \[inspecting, setInspecting\] = useState\(false\);/);
+  assert.match(dialog, /const \[inspectReport, setInspectReport\] = useState\(null\);/);
+  assert.match(dialog, /const \[inspectError, setInspectError\] = useState\(''\);/);
+  assert.match(dialog, /async function runInspect\(targetPath\)/);
+  assert.match(dialog, /postRaw\(clean \? \{ action: 'inspectVault', path: clean \} : \{ action: 'inspectVault' \}\)/);
+  assert.match(dialog, /t\('inspect\.checkCurrent'\)/);
+  assert.match(dialog, /t\('inspect\.checkPath'\)/);
+  assert.match(dialog, /onClick: \(\) => runInspect\(''\)/);
+  assert.match(dialog, /onClick: \(\) => runInspect\(path\.trim\(\)\)/);
+  assert.match(dialog, /inspectError \? h\('p', \{ className: 'lv-switch-error', role: 'alert' \}, inspectError\) : null/);
+  assert.match(dialog, /inspectReport \? h\(VaultInspectReport, \{ report: inspectReport, t \}\) : null/);
+  assert.match(dialog, /fill\(t\('inspect\.error'\), \{ message: caught && caught\.message \? caught\.message : t\('error\.unknown'\) \}\)/);
+  assert.match(css, /\.lv-setup-existing \{/);
 });
 
 test('live agent sync wires SSE vault_updated, navigate and tool_activity into the workbench and DSH dock', () => {
@@ -1169,6 +1280,31 @@ test('Taiwan insurance age rounds up when the fractional year exceeds six months
   assert.equal(age('1990-01-01', '2026-02-30'), null);
   assert.equal(age('bad-date', '2026-12-29'), null);
   assert.equal(age('1990-01-01', ''), null);
+});
+
+test('multi-keyword search helpers tokenize, dedupe, AND-match and merge overlapping highlights', () => {
+  const { internals, h } = loadRenderHarness();
+  assert.deepEqual(Array.from(internals.parseSearchTokens('  王  台北\u3000王  ')), ['王', '台北']);
+  assert.deepEqual(Array.from(internals.parseSearchTokens('Abc abc ABC')), ['Abc']);
+  assert.deepEqual(Array.from(internals.parseSearchTokens('')), []);
+  assert.deepEqual(Array.from(internals.parseSearchTokens(null)), []);
+  assert.equal(internals.removeSearchToken('王 台北 保險', 1), '王 保險');
+  assert.equal(internals.removeSearchToken('王', 0), '');
+  assert.equal(internals.removeSearchToken('', 0), '');
+  assert.equal(internals.searchMatchesAllTokens([], ['張先生']), true);
+  assert.equal(internals.searchMatchesAllTokens(['張', '台北'], ['張先生', '台北市大安區']), true);
+  assert.equal(internals.searchMatchesAllTokens(['張', '台中'], ['張先生', '台北市大安區']), false);
+  assert.equal(internals.searchMatchesAllTokens(['張'], ['張先生', null, undefined]), true);
+  assert.equal(internals.textMatchesAnyToken('台北市大安區', ['台北', '台中']), true);
+  assert.equal(internals.textMatchesAnyToken('台北市大安區', ['台中']), false);
+  assert.equal(internals.textMatchesAnyToken('台北市大安區', []), false);
+  assert.equal(internals.highlightMatchText('', ['x']), '');
+  assert.equal(internals.highlightMatchText('張先生', []), '張先生');
+  assert.equal(internals.highlightMatchText('張先生', ['無']), '張先生');
+  const merged = internals.highlightMatchText('台北市大安區', ['台北', '北']);
+  assert.equal(renderNode(h('span', null, merged)), '<span><mark class="lv-search-mark">台北</mark>市大安區</span>');
+  const multiple = internals.highlightMatchText('王先生與王太太', ['王']);
+  assert.ok(renderNode(h('span', null, multiple)).includes('<mark class="lv-search-mark">王</mark>先生與<mark class="lv-search-mark">王</mark>太太'));
 });
 
 function buildFixtures() {
@@ -1428,6 +1564,63 @@ test('render smoke: customer dialog shows contact details, tags, relations with 
   assert.ok(editGenderIdx >= 0 && editBirthdayIdx > editGenderIdx && editAgeIdx > editBirthdayIdx && editPhoneIdx > editAgeIdx && editEmailIdx > editPhoneIdx && editAddrIdx > editEmailIdx, 'edit fields should follow gender → birthday → age → phone → email → address');
 });
 
+test('render smoke: customer search highlights names, swaps matched address and promotes matched tags', () => {
+  const { internals, t, h } = loadRenderHarness();
+  const { today, caseItem, customerItem } = buildFixtures();
+  const noop = () => Promise.resolve({ ok: true });
+  const css = readCss();
+  const card = tokens => h(internals.CustomerCard, { item: customerItem, cases: [caseItem], t, lang: 'zh-TW', today, onOpen: noop, onHold: noop, searchTokens: tokens });
+  // Name match highlights inside .lv-case-name and keeps normal next-step body.
+  const nameHtml = renderNode(card(['張']));
+  const nameStart = nameHtml.indexOf('lv-case-name');
+  const nameEnd = nameHtml.indexOf('lv-case-sub', nameStart);
+  assert.ok(nameHtml.slice(nameStart, nameEnd).includes('<mark class="lv-search-mark">張</mark>'), 'name mark renders inside .lv-case-name');
+  assert.ok(nameHtml.includes('lv-customer-next'));
+  // Address match swaps .lv-customer-body content to the address hit strip.
+  const addrHtml = renderNode(card(['台北']));
+  assert.ok(addrHtml.includes('lv-customer-address-hit'));
+  assert.ok(addrHtml.includes('lv-customer-address-label'));
+  assert.ok(addrHtml.includes('<mark class="lv-search-mark">台北</mark>'));
+  assert.equal(addrHtml.includes('lv-customer-next'), false);
+  assert.equal(addrHtml.includes('尚未有案件'), false);
+  assert.equal(addrHtml.includes('下一步'), false);
+  // Multi-tag match highlights ALL matched tags and promotes them ahead of unmatched tags.
+  const tagHtml = renderNode(card(['高資產', '家庭']));
+  assert.ok((tagHtml.match(/lv-tag-chip is-search-match/g) || []).length >= 2);
+  const tagStart = tagHtml.indexOf('lv-tag-chips');
+  const tagSeg = tagHtml.slice(tagStart, tagHtml.indexOf('lv-status lv-tier', tagStart));
+  assert.ok(tagSeg.indexOf('高資產') >= 0 && tagSeg.indexOf('高資產') < tagSeg.indexOf('儲蓄險'), 'matched tag is promoted ahead of unmatched tags');
+  assert.ok(tagSeg.indexOf('家庭') < tagSeg.indexOf('儲蓄險'));
+  // Empty tokens: no marks and normal next-step / closed body.
+  const plainHtml = renderNode(card([]));
+  assert.equal(plainHtml.includes('lv-search-mark'), false);
+  assert.ok(plainHtml.includes('lv-customer-next'));
+  // List row variant.
+  const row = tokens => h(internals.CustomerListRow, { item: customerItem, cases: [caseItem], t, lang: 'zh-TW', today, onOpen: noop, onHold: noop, searchTokens: tokens });
+  const rowName = renderNode(row(['張']));
+  const titleStart = rowName.indexOf('lv-list-title');
+  assert.ok(rowName.slice(titleStart, rowName.indexOf('lv-list-sub', titleStart)).includes('<mark class="lv-search-mark">張</mark>'));
+  const rowAddr = renderNode(row(['台北']));
+  assert.ok(rowAddr.includes('<mark class="lv-search-mark">台北</mark>'));
+  assert.ok(rowAddr.includes('地址 台北市大安區信義路四段 128 號 7 樓'));
+  assert.equal(rowAddr.includes('下一步'), false);
+  assert.equal(rowAddr.includes('尚未有案件'), false);
+  const rowTags = renderNode(row(['高資產', '家庭']));
+  assert.ok((rowTags.match(/lv-tag-chip is-search-match/g) || []).length >= 2);
+  const rowPlain = renderNode(row([]));
+  assert.equal(rowPlain.includes('lv-search-mark'), false);
+  assert.ok(rowPlain.includes('下一步'));
+  // Highlight / token pill CSS uses semantic tokens only.
+  assert.match(css, /--lv-highlight-bg: color-mix\(in srgb, var\(--dsw-alias-state-warn-primary\) 26%, transparent\);/);
+  assert.match(css, /--lv-highlight-border: color-mix\(in srgb, var\(--dsw-alias-state-warn-primary\) 58%, var\(--lv-border\)\);/);
+  assert.match(css, /--lv-highlight-text: var\(--lv-text\);/);
+  assert.match(css, /\.lv-search-mark \{[^}]*background: var\(--lv-highlight-bg\); color: var\(--lv-highlight-text\);/);
+  assert.match(css, /\.lv-tag-chip\.is-search-match, \.lv-gender-pill\.is-search-match \{[^}]*background: var\(--lv-highlight-bg\); border-color: var\(--lv-highlight-border\); color: var\(--lv-highlight-text\);/);
+  assert.match(css, /\.lv-customer-address-hit \{[^}]*color: var\(--lv-text\);/);
+  assert.match(css, /\.lv-search-token-pill \{[^}]*background: var\(--lv-highlight-bg\); color: var\(--lv-highlight-text\);/);
+  assert.match(css, /\.lv-search-token-remove \{[^}]*color: var\(--lv-text\);/);
+});
+
 test('render smoke: calendar, day agenda, todos, cases, customers, switch vault and setup views render', () => {
   const { internals, t, h } = loadRenderHarness();
   const { today, caseItem, customerItem, otherCustomer, routine, snapshot } = buildFixtures();
@@ -1505,7 +1698,22 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
   for (const text of ['客戶管理', '共 2 位', '新增客戶', '張先生', '0912-345-678', '關聯案件 1 筆', '+1', 'lv-gender-pill']) {
     assert.ok(customersHtml.includes(text), 'customers page should render: ' + text);
   }
-  assert.match(source, /searchMatches\(query, \[item\.name, item\.phone, item\.email, item\.address, item\.gender, item\.birthday, \.\.\.customerTags\(item\)\]\)/);
+  assert.match(source, /const tokens = parseSearchTokens\(query\);\s*const searching = tokens\.length > 0;/);
+  assert.match(source, /searchMatchesAllTokens\(tokens, \[item\.name, item\.phone, item\.email, item\.address, item\.gender, item\.birthday, \.\.\.customerTags\(item\)\]\)/);
+  const customersSectionStart = source.indexOf('function CustomersSection(');
+  const customersSectionEnd = source.indexOf('function CaseDialog(', customersSectionStart);
+  const customersSection = source.slice(customersSectionStart, customersSectionEnd);
+  assert.match(customersSection, /className: 'lv-search-tokens', role: 'group', 'aria-label': t\('customers\.searchTokensAria'\)/);
+  assert.match(customersSection, /className: 'lv-search-tokens-label' \}, t\('customers\.searchTokensLabel'\)/);
+  assert.match(customersSection, /className: 'lv-search-token-pill'/);
+  assert.match(customersSection, /className: 'lv-search-token-remove'/);
+  assert.match(customersSection, /onClick: \(\) => setQuery\(removeSearchToken\(query, index\)\)/);
+  assert.match(customersSection, /fill\(t\('customers\.removeSearchToken'\), \{ token \}\)/);
+  assert.match(customersSection, /h\(Icon, \{ name: 'close', size: 12 \}\)/);
+  assert.match(customersSection, /tokens\.length > 1\s*\?\s*h\('button', \{ type: 'button', className: 'lv-search-tokens-clear', onClick: \(\) => setQuery\(''\) \}, t\('search\.clear'\)\)\s*:\s*null/);
+  assert.match(customersSection, /searchTokens: tokens/);
+  assert.match(customersSection, /searchTokens: \[\]/);
+  assert.ok(customersSection.indexOf('tokensNode,') > customersSection.indexOf('h(SectionHead,') && customersSection.indexOf('tokensNode,') < customersSection.indexOf('listNode);'), 'token bar sits between SectionHead and listNode');
 
   // Default display mode ("cards" / "list") is respected by all three sections.
   const casesListHtml = renderNode(h(internals.CasesSection, {
@@ -1553,6 +1761,7 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
   const switchHtml = renderNode(h(internals.SettingsDialog, settingsProps));
   for (const text of [
     '設定', 'Vault 設定', '目前 Vault', 'DemoVault', '/tmp/vault', '示範資料', '瀏覽資料夾', '切換到此資料夾',
+    '檢查目前 Vault 規格', '檢查規格',
     '載入示範 Vault', '重置示範資料', '工作台顯示與偏好', '行事曆預設檢視', '月檢視', '週檢視',
     '預設顯示方式', '卡片', '清單', '顯示左側 AI 助手面板', 'AI 助手面板寬度', '窄', '適中', '寬', '資料同步', '立即重新整理',
   ]) {
@@ -1583,7 +1792,7 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
   assert.equal(routineEditHtml.includes('lv-close-card'), false, 'delete confirmation box should stay hidden until triggered');
 
   const setupHtml = renderNode(h(internals.VaultSetupView, { t, onReady: noop }));
-  for (const text of ['一鍵載入 Demo Vault', '選擇資料夾並建立 Vault']) {
+  for (const text of ['一鍵載入 Demo Vault', '選擇資料夾並建立 Vault', '開啟現有 Vault']) {
     assert.ok(setupHtml.includes(text), 'vault setup should render: ' + text);
   }
 });

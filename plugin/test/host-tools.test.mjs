@@ -1169,3 +1169,103 @@ test('manage_life_vault createCustomer and updateCustomer persist gender, birthd
     removeDirectory(ws.root);
   }
 });
+
+test('HTTP inspectVault reports schema and switchVault existingOnly validates existing folders', async () => {
+  const ws = makeWorkspace();
+  try {
+    const { ctx, routes } = createMockCtx();
+    apply(ctx, {
+      configFile: ws.configFile,
+      legacyConfigFile: ws.legacyFile,
+      vaultPath: ws.vault,
+      demoVaultDir: demoVault,
+      demoTargetDir: ws.demoTarget,
+      clock: () => FIXED_NOW,
+      discoverEnv: false,
+    });
+    const api = routes.get(ROUTE);
+
+    // Explicit path
+    const explicitRes = await invoke(api, createMockRequest({
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: { action: 'inspectVault', path: ws.vault },
+    }), OWNER);
+    assert.equal(explicitRes.statusCode, 200);
+    const explicitBody = parseJsonResponse(explicitRes);
+    assert.equal(explicitBody.ok, true);
+    assert.equal(explicitBody.action, 'inspectVault');
+    assert.equal(explicitBody.report.path, path.resolve(ws.vault));
+    assert.equal(explicitBody.report.vaultName, 'VaultCopy');
+    assert.ok(['ok', 'warnings'].includes(explicitBody.report.status));
+    assert.equal(explicitBody.report.categories.length, 6);
+    assert.equal(typeof explicitBody.report.summary.warningCount, 'number');
+
+    // Current vault fallback when path is omitted
+    const fallbackRes = await invoke(api, createMockRequest({
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: { action: 'inspectVault' },
+    }), OWNER);
+    assert.equal(fallbackRes.statusCode, 200);
+    const fallbackBody = parseJsonResponse(fallbackRes);
+    assert.equal(fallbackBody.ok, true);
+    assert.equal(fallbackBody.report.path, path.resolve(ws.vault));
+    assert.equal(fallbackBody.report.vaultName, 'VaultCopy');
+
+    // Missing path
+    const missingPath = path.join(ws.root, 'missing-vault');
+    const missingRes = await invoke(api, createMockRequest({
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: { action: 'inspectVault', path: missingPath },
+    }), OWNER);
+    assert.equal(missingRes.statusCode, 404);
+    const missingBody = parseJsonResponse(missingRes);
+    assert.equal(missingBody.ok, false);
+    assert.equal(missingBody.error.code, 'path-not-found');
+
+    // Agent tool exposure + concise rendered summary
+    const manageTool = createLifeVaultTools(makeService(ws)).find(item => item.name === 'manage_life_vault');
+    const inspectToolResult = await manageTool.execute({ action: 'inspectVault', path: ws.vault });
+    assert.equal(inspectToolResult.ok, true);
+    assert.equal(inspectToolResult.action, 'inspectVault');
+    assert.equal(inspectToolResult.report.path, path.resolve(ws.vault));
+    const inspectText = manageTool.output.render({ action: 'inspectVault' }, inspectToolResult)[0].text;
+    assert.match(inspectText, /Vault 檢查結果/);
+    assert.match(inspectText, /警告 \d+ 項/);
+
+    // switchVault existingOnly rejects a non-existent folder without creating it
+    const existingOnlyMissingRes = await invoke(api, createMockRequest({
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: { action: 'switchVault', path: missingPath, existingOnly: true },
+    }), OWNER);
+    assert.equal(existingOnlyMissingRes.statusCode, 404);
+    const existingOnlyMissingBody = parseJsonResponse(existingOnlyMissingRes);
+    assert.equal(existingOnlyMissingBody.ok, false);
+    assert.equal(existingOnlyMissingBody.error.code, 'path-not-found');
+    assert.equal(fs.existsSync(missingPath), false);
+
+    // switchVault existingOnly accepts an existing folder and returns a report
+    const existingVault = path.join(ws.root, 'ExistingVault');
+    fs.mkdirSync(existingVault, { recursive: true });
+    fs.writeFileSync(path.join(existingVault, '00_使用說明.md'), '# 使用說明\n', 'utf8');
+    const switchedRes = await invoke(api, createMockRequest({
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: { action: 'switchVault', path: existingVault, existingOnly: 'true' },
+    }), OWNER);
+    assert.equal(switchedRes.statusCode, 200);
+    const switchedBody = parseJsonResponse(switchedRes);
+    assert.equal(switchedBody.ok, true);
+    assert.equal(switchedBody.vaultPath, path.resolve(existingVault));
+    assert.equal(switchedBody.report.path, path.resolve(existingVault));
+    assert.equal(switchedBody.report.vaultName, 'ExistingVault');
+    assert.equal(switchedBody.report.status, 'warnings');
+    assert.ok(switchedBody.report.missingFolders.includes('案件'));
+    assert.equal(fs.existsSync(path.join(existingVault, '案件')), false);
+  } finally {
+    removeDirectory(ws.root);
+  }
+});

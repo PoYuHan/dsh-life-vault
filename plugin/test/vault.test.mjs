@@ -5,7 +5,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { computeInsuranceAge, createVaultStore, initializeVault, normalizeDateInput, parseFrontmatter, rocToIsoDate, todayInTaipei } from '../lib/vault.js';
+import { computeInsuranceAge, createVaultStore, initializeVault, inspectVault, normalizeDateInput, parseFrontmatter, rocToIsoDate, todayInTaipei } from '../lib/vault.js';
+import { seedVaultFiles } from '../lib/vault-seeds.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const demoVault = path.resolve(here, '..', '..', 'demo-vault');
@@ -3037,4 +3038,157 @@ test('all 20 canonical demo customers expose gender, birthday, insuranceAge and 
   assert.equal(wang.birthday, '1983-05-12');
   assert.equal(wang.address, '台北市中山區民生東路二段 145 號 6 樓');
   assert.equal(wang.insuranceAge, computeInsuranceAge('1983-05-12', '2026-12-22'));
+});
+
+test('inspectVault reports a clean up-to-date vault with zero warnings', () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-life-vault-inspect-clean-'));
+  const root = path.join(parent, 'CleanVault');
+  try {
+    initializeVault(root);
+    seedVaultFiles(root);
+    fs.writeFileSync(path.join(root, '客戶', '王先生.md'), [
+      '---', '姓名: "王先生"', '性別: "男"', '生日: "1983-05-12"', '年齡: ""',
+      '電話: "0912-000-000"', '地址: "台北市中山區民生東路二段 145 號 6 樓"', 'Email: ""',
+      '狀態: "C"', '標籤: []', '關係: []', '---', '', '# 王先生', '',
+      '## 備註', '', '## 拜訪紀錄', '', '## 關聯案件', '![[客戶案件.base#客戶案件]]', '',
+    ].join('\n'), 'utf8');
+    fs.writeFileSync(path.join(root, '案件', '測試案件.md'), [
+      '---', 'title: "測試案件"', '案件編號: ""', '客戶: "王先生"', '狀態: "洽談中"',
+      '標籤: "醫療"', '下一步: "追蹤"', 'due: 2026-12-30', '---', '', '# 測試案件', '',
+      '## 基本資料', '- 險種：醫療', '', '## 進度紀錄', '', '### 2026-12-22｜建立案件', '- 建立案件', '',
+    ].join('\n'), 'utf8');
+    fs.writeFileSync(path.join(root, '例行', '晨會.md'), [
+      '---', 'title: "晨會"', 'type: recurring', 'isTask: true', '分類: "每日例行"',
+      'startRecur: 2026-12-21', '---', '', '# 晨會', '',
+    ].join('\n'), 'utf8');
+    fs.writeFileSync(path.join(root, '行程', '2026-12-30 拜訪.md'), [
+      '---', 'id: "self-1"', 'title: "拜訪"', 'date: 2026-12-30', 'allDay: true',
+      'binding: "self"', '---', '', '# 拜訪', '',
+    ].join('\n'), 'utf8');
+
+    const report = inspectVault(root);
+    assert.equal(report.status, 'ok');
+    assert.equal(report.summary.warningCount, 0);
+    assert.equal(report.path, path.resolve(root));
+    assert.equal(report.vaultName, 'CleanVault');
+    assert.deepEqual(report.missingFolders, []);
+    assert.deepEqual(report.missingTemplates, []);
+    assert.deepEqual(report.legacyItems, []);
+    assert.deepEqual(report.categories.map(category => category.key), [
+      'structure', 'customers', 'cases', 'routines', 'selfEvents', 'templates',
+    ]);
+    for (const category of report.categories) {
+      assert.equal(category.issueCount, 0, category.key + ' issueCount');
+      assert.deepEqual(category.missingFields, {}, category.key + ' missingFields');
+      assert.deepEqual(category.items, [], category.key + ' items');
+      assert.equal(category.truncated, false, category.key + ' truncated');
+    }
+    assert.deepEqual(report.summary.customers, { total: 1, issues: 0 });
+    assert.deepEqual(report.summary.cases, { total: 1, issues: 0 });
+    assert.deepEqual(report.summary.routines, { total: 1, issues: 0 });
+    assert.deepEqual(report.summary.selfEvents, { total: 1, issues: 0 });
+
+    const missingPath = path.join(parent, 'does-not-exist');
+    assert.throws(() => inspectVault(missingPath), error => {
+      assert.equal(error.code, 'path-not-found');
+      return true;
+    });
+    const filePath = path.join(parent, 'not-a-directory.txt');
+    fs.writeFileSync(filePath, 'x', 'utf8');
+    assert.throws(() => inspectVault(filePath), error => {
+      assert.equal(error.code, 'path-invalid');
+      return true;
+    });
+  } finally { removeDirectory(parent); }
+});
+
+test('inspectVault reports missing folders, legacy fields, outdated templates and exact missing-field counts', () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-life-vault-inspect-legacy-'));
+  const root = path.join(parent, 'LegacyVault');
+  try {
+    fs.mkdirSync(path.join(root, '客戶'), { recursive: true });
+    fs.mkdirSync(path.join(root, '案件'), { recursive: true });
+    fs.mkdirSync(path.join(root, '例行'), { recursive: true });
+    fs.mkdirSync(path.join(root, '範本'), { recursive: true });
+
+    for (let index = 1; index <= 5; index += 1) {
+      fs.writeFileSync(path.join(root, '客戶', `客戶${index}.md`), [
+        '---', `姓名: "客戶${index}"`, '電話: "0912-000-000"', 'Email: ""', '狀態: "C"',
+        '標籤: []', '關係: []', 'tags: []', '---', '', `# 客戶${index}`, '', '## 拜訪紀錄', '',
+      ].join('\n'), 'utf8');
+    }
+
+    fs.writeFileSync(path.join(root, '案件', '舊案件.md'), [
+      '---', 'title: "舊案件"', '客戶: "客戶1"', '狀態: "洽談中"', '標籤: "醫療"',
+      '下一步: "追蹤"', 'due: 2026-12-30', '類型: "新投保"', 'tags: []', '---', '',
+      '# 舊案件', '', '## 進度紀錄', '',
+    ].join('\n'), 'utf8');
+    fs.writeFileSync(path.join(root, '案件', '壞案件.md'), [
+      '---', 'title: "壞案件"', '客戶: "不存在客戶"', '狀態: "洽談中"', '---', '',
+      '# 壞案件', '',
+    ].join('\n'), 'utf8');
+
+    fs.writeFileSync(path.join(root, '例行', '舊例.md'), [
+      '---', 'title: "舊例"', 'type: recurring', 'isTask: true', '分類: "每日例行"',
+      'startRecur: 2026-12-21', 'endRecur: 2026-12-31', '---', '', '# 舊例', '',
+    ].join('\n'), 'utf8');
+    fs.writeFileSync(path.join(root, '例行', '2026-12-21 舊例.md'), [
+      '---', 'title: "舊例"', 'date: "2026-12-21"', 'recurringEventId: "舊例.md"', '---', '',
+    ].join('\n'), 'utf8');
+    fs.writeFileSync(path.join(root, '例行', '壞例.md'), [
+      '---', 'type: recurring', 'type2: "ignored"', 'startRecur: "not-a-date"', '---', '',
+      '# 壞例', '',
+    ].join('\n'), 'utf8');
+
+    fs.mkdirSync(path.join(root, '行程'), { recursive: true });
+    fs.writeFileSync(path.join(root, '行程', '2026-12-30 好行程.md'), [
+      '---', 'id: "self-good"', 'title: "好行程"', 'date: 2026-12-30', '---', '',
+    ].join('\n'), 'utf8');
+    fs.writeFileSync(path.join(root, '行程', '壞行程.md'), [
+      '---', 'id: "self-bad"', 'date: "not-a-date"', '---', '',
+    ].join('\n'), 'utf8');
+
+    fs.writeFileSync(path.join(root, '範本', '代辦事項範本.md'), '---\ntitle: "代辦事項名稱"\n---\n', 'utf8');
+    fs.writeFileSync(path.join(root, '範本', '客戶範本.md'), '---\n姓名:\n電話:\n---\n', 'utf8');
+
+    const report = inspectVault(root);
+    assert.equal(report.status, 'warnings');
+    assert.deepEqual(report.missingFolders, ['每日']);
+    assert.deepEqual(report.missingTemplates, [
+      '00_使用說明.md', '範本/案件範本.md', '範本/待辦事項範本.md', '範本/每日筆記範本.md',
+    ]);
+
+    const customers = report.categories.find(category => category.key === 'customers');
+    assert.equal(customers.checked, 5);
+    assert.equal(customers.issueCount, 15);
+    assert.deepEqual(customers.missingFields, { '性別': 5, '生日 / 年齡': 5, '地址': 5 });
+    assert.equal(customers.truncated, false);
+
+    const cases = report.categories.find(category => category.key === 'cases');
+    assert.equal(cases.checked, 2);
+    assert.equal(cases.issueCount, 5);
+    assert.deepEqual(cases.missingFields, {
+      '標籤': 1, '下一步': 1, 'due': 1, '## 進度紀錄': 1, '客戶不存在：不存在客戶': 1,
+    });
+
+    const routines = report.categories.find(category => category.key === 'routines');
+    assert.equal(routines.checked, 2);
+    assert.equal(routines.issueCount, 4);
+    assert.deepEqual(routines.missingFields, { title: 1, isTask: 1, '分類': 1, startRecur: 1 });
+
+    const selfEvents = report.categories.find(category => category.key === 'selfEvents');
+    assert.equal(selfEvents.checked, 2);
+    assert.equal(selfEvents.issueCount, 2);
+    assert.deepEqual(selfEvents.missingFields, { title: 1, date: 1 });
+
+    assert.ok(report.legacyItems.includes('偵測到舊版範本「範本/代辦事項範本.md」，請改名為「範本/待辦事項範本.md」。'));
+    assert.ok(report.legacyItems.some(item => item.includes('範本/客戶範本.md') && item.includes('性別')));
+    assert.ok(report.legacyItems.some(item => item.includes('案件/舊案件.md') && item.includes('類型')));
+    assert.ok(report.legacyItems.some(item => item.includes('案件/舊案件.md') && item.includes('tags')));
+    assert.ok(report.legacyItems.some(item => item.includes('例行/舊例.md') && item.includes('endRecur')));
+    assert.equal(report.legacyItems.length, 10);
+    assert.equal(report.summary.warningCount, 41);
+    assert.equal(report.summary.missingFoldersCount, 1);
+    assert.equal(report.summary.missingTemplatesCount, 4);
+  } finally { removeDirectory(parent); }
 });
