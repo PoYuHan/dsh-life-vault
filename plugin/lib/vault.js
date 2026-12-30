@@ -473,6 +473,65 @@ function readBasicDetails(body) {
   return details;
 }
 
+function normalizePolicyNumber(raw) {
+  if (raw === undefined || raw === null) return '';
+  const value = String(raw).trim().replace(/\s+/g, ' ');
+  if (value.length > 80) throw new VaultError('policy-number-too-long', '保單號最多 80 個字。');
+  return value;
+}
+
+function stripLegacyBasicDetails(body) {
+  const normalized = String(body).replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
+  const range = sectionRange(lines, '基本資料');
+  if (!range) return { body: normalized, changed: false, extractedPolicyNumber: '' };
+  let changed = false;
+  let extractedPolicyNumber = '';
+  const kept = [];
+  const policyPattern = /^[-*]\s*保單號[：:](.*)$/;
+  const legacyPattern = /^[-*]\s*(?:險種|聯絡方式)[：:].*$/;
+  for (let i = range.start + 1; i < range.end; i++) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    const policyMatch = policyPattern.exec(trimmed);
+    if (policyMatch) {
+      const value = policyMatch[1].trim();
+      if (!extractedPolicyNumber && value) extractedPolicyNumber = value;
+      changed = true;
+      continue;
+    }
+    if (legacyPattern.test(trimmed)) {
+      changed = true;
+      continue;
+    }
+    kept.push(line);
+  }
+  const hasKeptContent = kept.some(line => line.trim() !== '');
+  let nextBody;
+  if (!hasKeptContent) {
+    const before = lines.slice(0, range.start);
+    const after = lines.slice(range.end);
+    while (before.length && before[before.length - 1].trim() === '') before.pop();
+    while (after.length && after[0].trim() === '') after.shift();
+    if (before.length && after.length) nextBody = [...before, '', ...after].join('\n');
+    else if (before.length) nextBody = [...before, ''].join('\n');
+    else if (after.length) nextBody = after.join('\n');
+    else nextBody = '';
+    changed = true;
+  } else if (changed) {
+    const before = lines.slice(0, range.start + 1);
+    const cleanedKept = kept.slice();
+    while (cleanedKept.length && cleanedKept[cleanedKept.length - 1].trim() === '') cleanedKept.pop();
+    const after = lines.slice(range.end);
+    const out = [...before, ...cleanedKept];
+    if (after.length) out.push('', ...after);
+    nextBody = out.join('\n');
+  } else {
+    nextBody = normalized;
+  }
+  return { body: nextBody, changed, extractedPolicyNumber };
+}
+
 function normalizeDetailEntry(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new VaultError('details-invalid', '基本資料格式不正確。');
@@ -817,12 +876,22 @@ function parseCase(name, text) {
   const next = primary ? (primary.completed ? '—' : primary.next) : textValue('下一步').trim();
   const allDay = primary ? primary.allDay !== false : (attrs.allDay === undefined || attrs.allDay === '' ? true : isTrue(attrs.allDay));
   const customerLink = parseCustomerLink(textValue('客戶'));
+  const rawPolicy = textValue('保單號').trim();
+  const details = readBasicDetails(doc.body);
+  let legacyPolicy = '';
+  if (!rawPolicy) {
+    const legacy = details.find(entry => entry.label === '保單號');
+    if (legacy && legacy.value) legacyPolicy = String(legacy.value).trim();
+  }
+  const hasLegacyBasicDetails = Boolean(doc.hasFrontmatter && stripLegacyBasicDetails(doc.body).changed);
   return {
     id,
     file: name,
     hasFrontmatter: Boolean(doc.hasFrontmatter),
+    hasLegacyBasicDetails,
     title: textValue('title').trim() || id,
     caseNumber: textValue('案件編號').trim(),
+    policyNumber: rawPolicy || legacyPolicy || '',
     customer: customerLink.alias,
     customerLinkTarget: customerLink.isWikilink ? customerLink.target : '',
     customerId: textValue('客戶ID').trim(),
@@ -837,7 +906,7 @@ function parseCase(name, text) {
     endTime: primary ? (primary.endTime || '') : attribute(attrs, 'endTime'),
     events,
     closed: status === '已結案',
-    details: readBasicDetails(doc.body),
+    details,
     history: readHistory(doc.body),
   };
 }
@@ -1551,6 +1620,7 @@ function checkIdentityBackfillNeeded(rawCustomers, rawCases) {
   }
   for (const item of cases) {
     if (!item || !item.hasFrontmatter) continue;
+    if (item.hasLegacyBasicDetails) return true;
     if (!(item.customer || item.customerLinkTarget || item.customerId)) continue;
     const resolved = resolveCustomer(customers, item);
     if (resolved.ambiguous || !resolved.customer) continue;
@@ -1627,7 +1697,7 @@ export function syncVaultIdentityLinks(root, now = new Date()) {
     }
   }
 
-  // Phase 2: backfill 客戶 wikilink and 客戶ID on case notes.
+  // Phase 2: backfill 客戶 wikilink / 客戶ID and migrate legacy 基本資料 on case notes.
   const customers = readCustomers(rootDir);
   for (const fileName of listFiles(caseDir, '.md')) {
     const relativeFile = '案件/' + fileName;
@@ -1636,30 +1706,41 @@ export function syncVaultIdentityLinks(root, now = new Date()) {
       const text = fs.readFileSync(filePath, 'utf8').replace(/\r\n?/g, '\n');
       const doc = parseFrontmatter(text);
       if (!doc.hasFrontmatter) continue;
+      const stripped = stripLegacyBasicDetails(doc.body);
+      const rawPolicy = attribute(doc.attrs, '保單號');
+      const entries = {};
+      if (!rawPolicy && stripped.extractedPolicyNumber) {
+        entries['保單號'] = stripped.extractedPolicyNumber;
+      }
       const rawCustomer = attribute(doc.attrs, '客戶');
       const rawCustomerId = attribute(doc.attrs, '客戶ID');
-      if (!rawCustomer && !rawCustomerId) continue;
-      const link = parseCustomerLink(rawCustomer);
-      const resolved = resolveCustomer(customers, {
-        customerId: rawCustomerId,
-        customerLinkTarget: link.isWikilink ? link.target : '',
-        customer: link.alias,
-      });
-      if (resolved.ambiguous) {
-        summary.skippedAmbiguousCases.push(relativeFile);
-        continue;
+      if (rawCustomer || rawCustomerId) {
+        const link = parseCustomerLink(rawCustomer);
+        const resolved = resolveCustomer(customers, {
+          customerId: rawCustomerId,
+          customerLinkTarget: link.isWikilink ? link.target : '',
+          customer: link.alias,
+        });
+        if (resolved.ambiguous) {
+          summary.skippedAmbiguousCases.push(relativeFile);
+        } else if (resolved.customer) {
+          const target = resolved.customer;
+          const desiredLink = formatCustomerLink(target.id, target.name);
+          const desiredId = target.customerId || '';
+          const needsLink = !link.isWikilink || link.target !== target.id || link.alias !== target.name;
+          const needsId = Boolean(desiredId && rawCustomerId !== desiredId);
+          if (needsLink) entries['客戶'] = desiredLink;
+          if (needsId) entries['客戶ID'] = desiredId;
+        }
       }
-      if (!resolved.customer) continue;
-      const target = resolved.customer;
-      const desiredLink = formatCustomerLink(target.id, target.name);
-      const desiredId = target.customerId || '';
-      const needsLink = !link.isWikilink || link.target !== target.id || link.alias !== target.name;
-      const needsId = Boolean(desiredId && rawCustomerId !== desiredId);
-      if (!needsLink && !needsId) continue;
-      const entries = {};
-      if (needsLink) entries['客戶'] = desiredLink;
-      if (needsId) entries['客戶ID'] = desiredId;
-      const nextText = setFrontmatterFieldsOrdered(text, entries, { 客戶ID: '客戶' });
+      if (Object.keys(entries).length === 0 && !stripped.changed) continue;
+      let nextText = Object.keys(entries).length
+        ? setFrontmatterFieldsOrdered(text, entries, { 客戶ID: '客戶', 保單號: '案件編號' })
+        : text;
+      if (stripped.changed) {
+        const updatedDoc = parseFrontmatter(nextText);
+        nextText = nextText.slice(0, nextText.length - updatedDoc.body.length) + stripped.body;
+      }
       fs.writeFileSync(filePath, nextText, 'utf8');
       summary.casesUpdated++;
       updatedFiles.add(relativeFile);
@@ -2438,6 +2519,7 @@ function buildSnapshot(root, now, requestedMonth, metaOut) {
     item.customer = customer ? customer.name : item.customer;
     item.customerIsWikilink = Boolean(item.customerIsWikilink);
     delete item.hasFrontmatter;
+    delete item.hasLegacyBasicDetails;
     if (customer) customer.caseIds.push(item.id);
   }
 
@@ -3411,6 +3493,8 @@ function createCaseSync(root, input, now) {
   const customTitle = typeof body.title === 'string' ? body.title.trim().replace(/\s+/g, ' ') : '';
   const rawCaseNumber = typeof body.caseNumber === 'string' ? body.caseNumber : (typeof body.案件編號 === 'string' ? body.案件編號 : '');
   const caseNumber = rawCaseNumber.trim().replace(/\s+/g, ' ');
+  const rawPolicyNumber = body.policyNumber !== undefined ? body.policyNumber : body.保單號;
+  const policyNumber = normalizePolicyNumber(rawPolicyNumber);
   const type = typeof body.type === 'string' ? body.type.trim().replace(/\s+/g, ' ') : '';
   const category = typeof body.category === 'string' ? body.category.trim().replace(/\s+/g, ' ') : '';
   const status = typeof body.status === 'string' && body.status.trim() ? body.status.trim() : '洽談中';
@@ -3472,6 +3556,7 @@ function createCaseSync(root, input, now) {
     '---',
     'title: ' + JSON.stringify(title),
     '案件編號: ' + JSON.stringify(caseNumber),
+    '保單號: ' + JSON.stringify(policyNumber),
     '客戶: ' + JSON.stringify(formatCustomerLink(customer.id, customer.name)),
     '客戶ID: ' + JSON.stringify(customer.customerId || ''),
     '狀態: ' + JSON.stringify(status),
@@ -3483,11 +3568,6 @@ function createCaseSync(root, input, now) {
     '> [!info] 下一步',
     '> **' + next + '**　·　到期日：' + due,
     '> 辦完後：改最上面的 `下一步` 和 `due`，再把新進度記在下面（最新放最上面）。',
-    '',
-    '## 基本資料',
-    ...(category ? ['- 險種：' + category] : []),
-    '- 保單號：',
-    '- 聯絡方式：' + (customer.phone || ''),
     '',
     '## 進度紀錄',
     '',
@@ -3814,6 +3894,7 @@ export function createVaultStore(options = {}) {
     const titleRaw = pick('title', '標題');
     const customerRaw = pick('customer', '客戶');
     const caseNumberRaw = pick('caseNumber', '案件編號');
+    const rawPolicyNumber = pick('policyNumber', '保單號');
     const tagRaw = pick('tag', '標籤');
 
     let title;
@@ -3852,6 +3933,10 @@ export function createVaultStore(options = {}) {
         throw new VaultError('case-number-exists', '案件編號已存在：' + caseNumber);
       }
     }
+    let policyNumber;
+    if (rawPolicyNumber !== undefined) {
+      policyNumber = normalizePolicyNumber(rawPolicyNumber);
+    }
     let tag;
     if (tagRaw !== undefined) {
       tag = typeof tagRaw === 'string' ? tagRaw.trim().replace(/\s+/g, ' ') : '';
@@ -3874,8 +3959,11 @@ export function createVaultStore(options = {}) {
       entries['客戶ID'] = customerSelection['客戶ID'];
     }
     if (caseNumber !== undefined) entries['案件編號'] = caseNumber;
+    if (policyNumber !== undefined) entries['保單號'] = policyNumber;
     if (tag !== undefined) entries['標籤'] = tag;
-    let raw = Object.keys(entries).length ? setFrontmatterFields(text, entries) : text;
+    let raw = Object.keys(entries).length
+      ? setFrontmatterFieldsOrdered(text, entries, { 保單號: '案件編號' })
+      : text;
     const doc = parseFrontmatter(raw);
     let nextBody = title !== undefined ? doc.body.replace(/^# .*$/m, () => '# ' + title) : doc.body;
     if (details !== undefined) nextBody = replaceBasicDetails(nextBody, details);

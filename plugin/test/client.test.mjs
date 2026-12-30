@@ -734,13 +734,19 @@ test('case dialog is a pure progress log with hero customer button, top 進度�
   const timelineEditButtons = dialog.match(/!isEditingProgress \? h\('button', \{ key: 'edit'/g) || [];
   assert.equal(timelineEditButtons.length, 2, 'both eventNodes and historyNodes hide the edit button while editing a progress record');
   assert.match(dialog, /case\.deleteConfirm/);
-  assert.match(dialog, /detailsList = Array\.isArray\(item\.details\)/);
-  assert.match(dialog, /t\('case\.detailsEmpty'\)/);
-  assert.match(dialog, /startDetailsEdit/);
-  assert.match(dialog, /removeDetailRow/);
-  assert.match(dialog, /addDetailRow/);
-  assert.match(dialog, /onSubmit: saveDetails/);
-  assert.match(dialog, /t\('dialog\.detailsTitle'\)/);
+  // Legacy 基本資料 section, inline detail editing and bottom Obsidian source note are removed.
+  assert.equal(dialog.includes('detailsSection'), false, 'detailsSection should be removed from CaseDialog');
+  assert.equal(dialog.includes('lv-details-list'), false, 'lv-details-list should be removed from CaseDialog');
+  assert.equal(dialog.includes('lv-details-edit'), false, 'inline details edit form should be removed from CaseDialog');
+  assert.equal(dialog.includes("t('case.detailsEmpty')"), false);
+  assert.equal(dialog.includes("t('dialog.detailsTitle')"), false, '基本資料 heading should not render');
+  assert.equal(dialog.includes('startDetailsEdit'), false);
+  assert.equal(dialog.includes('saveDetails'), false);
+  assert.equal(dialog.includes('addDetailRow'), false);
+  assert.equal(dialog.includes('removeDetailRow'), false);
+  assert.equal((dialog.match(/onUpdateDetails/g) || []).length, 1, 'onUpdateDetails prop is accepted but ignored');
+  assert.equal(dialog.includes('lv-source-note'), false, 'Obsidian source note should be removed from CaseDialog');
+  assert.equal(dialog.includes("t('dialog.source')"), false);
   assert.match(dialog, /t\('dialog\.topTitle'\)/);
   // Progress form includes a full-size cancel button grouped with submit on the right.
   assert.match(dialog, /h\('div', \{ className: 'lv-form-actions lv-form-foot-actions' \},\s*h\('button', \{\s*type: 'button', className: 'lv-btn-secondary', disabled: busy,\s*onClick: \(\) => guard\.request\(\(\) => \{\s*setFormMode\('none'\); setEditingEventId\(null\); setFormDirty\(false\); setError\(''\); setErrorField\(''\);/);
@@ -749,27 +755,26 @@ test('case dialog is a pure progress log with hero customer button, top 進度�
   assert.equal(/className: 'lv-form-actions lv-form-foot-actions' \},[\s\S]*?lv-btn-small/.test(dialog.slice(dialog.indexOf('lv-form-foot-actions'), dialog.indexOf('const closedBlock ='))), false, 'cancel and submit share the same full size');
   assert.match(css, /\.lv-form-foot-actions \{ margin-left: auto; \}/);
   assert.match(css, /\.lv-form-foot \.lv-form-foot-actions \.lv-btn-primary \{ margin-left: 0; \}/);
-  // Details inline edit: 新增欄位 left, spacer, then 取消 + 儲存基本資料 grouped right.
-  const detailsActionsStart = dialog.indexOf("h('div', { className: 'lv-details-edit-actions' },");
-  const detailsActionsEnd = dialog.indexOf('detailsList.length', detailsActionsStart);
-  const detailsActions = dialog.slice(detailsActionsStart, detailsActionsEnd);
-  const addIdx = detailsActions.indexOf('case.detailsAdd');
-  const spacerIdx = detailsActions.indexOf("className: 'lv-form-action-spacer'");
-  const cancelIdx = detailsActions.indexOf("t('dialog.cancel')");
-  const saveIdx = detailsActions.indexOf('case.detailsSave');
-  assert.ok(addIdx >= 0 && spacerIdx > addIdx && cancelIdx > spacerIdx && saveIdx > cancelIdx, 'details actions should be add left, spacer, cancel + save right');
   // Dual-sync checkbox in the inline add form.
   assert.match(dialog, /const \[syncToCustomer, setSyncToCustomer\] = useState\(true\);/);
   assert.match(dialog, /payload\.syncToCustomer = syncToCustomer !== false;/);
   assert.match(dialog, /formMode === 'add' && customer \? h\('label', \{ className: 'lv-check-field lv-sync-check' \},/);
   assert.match(dialog, /fill\(t\('event\.syncToCustomerCase'\), \{ name: customer\.name \}\)/);
-  // Body order: hero → closed → action bar → history → details.
+  // Hero title row renders the policy number as small secondary text right after the title.
+  assert.match(dialog, /const policyNumber = String\(item\.policyNumber \|\| \(Array\.isArray\(item\.details\) \? \(\(item\.details\.find\(entry => entry && entry\.label === '保單號'\) \|\| \{\}\)\.value \|\| ''\) : ''\)\)\.trim\(\);/);
+  assert.match(dialog, /h\('div', \{ className: 'lv-case-hero-title-row' \},\s*h\('h2', \{ className: 'lv-case-hero-title', id: 'lv-dialog-title' \}, heroTitle\),\s*policyNumber \? h\('span', \{ className: 'lv-case-policy-num', title: t\('dialog\.policyNumber'\) \+ '：' \+ policyNumber \}, t\('dialog\.policyNumber'\) \+ ' ' \+ policyNumber\) : null\),/);
+  // Body order: hero → closed → action bar → history (no detailsSection, no lv-source-note).
   const closedIndex = dialog.indexOf('            closedBlock,');
   const actionIndex = dialog.indexOf("h('div', { className: 'lv-detail-section' }, actionGrid, deleteCaseBlock),");
-  const historyIndex = dialog.indexOf('            historySection,');
-  const detailsIndex = dialog.indexOf('            detailsSection,');
-  assert.ok(heroStart > 0 && closedIndex > heroStart && actionIndex > closedIndex && historyIndex > actionIndex && detailsIndex > historyIndex, 'CaseDialog body order should be hero → closed → actions → history → details');
+  const historyIndex = dialog.indexOf('            historySection)));');
+  assert.ok(heroStart > 0 && closedIndex > heroStart && actionIndex > closedIndex && historyIndex > actionIndex, 'CaseDialog body order should be hero → closed → actions → history');
+  assert.equal(dialog.includes('            detailsSection,'), false, 'detailsSection must not render in CaseDialog body');
+  const bodyTail = dialog.slice(historyIndex);
+  assert.equal(bodyTail.includes('detailsSection'), false, 'nothing renders after historySection');
+  assert.equal(bodyTail.includes('lv-source-note'), false, 'no source note after history');
   const style = readCss();
+  assert.match(style, /\.lv-case-hero-title-row \{ display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; \}/);
+  assert.match(style, /\.lv-case-policy-num \{ font-size: var\(--lv-font-caption\); font-weight: var\(--lv-weight-regular\); color: var\(--lv-text-2\); overflow-wrap: anywhere; \}/);
   assert.match(style, /\.lv-case-hero \{[^}]*flex-wrap: wrap;/);
   assert.match(style, /\.lv-hero-customer-btn \{ flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 12px; border: 1px solid var\(--lv-accent-border\); border-radius: 999px; background: var\(--lv-accent-soft\); color: var\(--lv-accent-text\)/);
   assert.match(style, /\.lv-hero-customer-btn:active \{ background: color-mix\(in srgb, var\(--lv-accent\) 20%, transparent\); \}/);
@@ -1366,6 +1371,26 @@ test('ID-based customer linking disambiguates duplicate names without cross-link
   assert.match(editCase, /const initialCustomerId = matchedCustomer \? matchedCustomer\.id : \(safeCustomers\.length \? safeCustomers\[0\]\.id : ''\);/);
   assert.match(editCase, /customer: chosenCustomer\.name, customerId: chosenCustomer\.customerId \|\| '', customerFileId: chosenCustomer\.id,/);
   assert.match(editCase, /valueId: customerFileId,/);
+  // 保單號 optional field in NewCaseDialog and EditCaseDialog, placed right below 案件編號.
+  assert.match(newCase, /const \[policyNumber, setPolicyNumber\] = useState\(''\);/);
+  assert.match(newCase, /caseNumber !== '' \|\| policyNumber !== ''/);
+  assert.match(newCase, /const cleanPolicyNumber = policyNumber\.trim\(\)\.replace\(\/\\s\+\/g, ' '\);/);
+  assert.match(newCase, /caseNumber: cleanCaseNumber, policyNumber: cleanPolicyNumber,/);
+  assert.match(newCase, /result\.code === 'policy-number-too-long'\) setErrorField\('policyNumber'\)/);
+  assert.match(newCase, /t\('cases\.policyNumberLabel'\)/);
+  assert.match(newCase, /maxLength: 80, placeholder: t\('cases\.policyNumberPlaceholder'\)/);
+  assert.match(newCase, /t\('cases\.policyNumberHint'\)/);
+  assert.ok(newCase.indexOf("t('cases.policyNumberLabel')") > newCase.indexOf("t('cases.caseNumberHint')") && newCase.indexOf("t('cases.policyNumberLabel')") < newCase.indexOf('h(TagCombobox'), 'policy number field sits right below caseNumber in NewCaseDialog');
+  assert.match(editCase, /const initialPolicyNumber = item\.policyNumber \|\| '';/);
+  assert.match(editCase, /const \[policyNumber, setPolicyNumber\] = useState\(initialPolicyNumber\);/);
+  assert.match(editCase, /policyNumber !== initialPolicyNumber/);
+  assert.match(editCase, /const cleanPolicyNumber = policyNumber\.trim\(\)\.replace\(\/\\s\+\/g, ' '\);/);
+  assert.match(editCase, /caseNumber: cleanCaseNumber, policyNumber: cleanPolicyNumber,/);
+  assert.match(editCase, /code === 'policy-number-too-long'\) setErrorField\('policyNumber'\)/);
+  assert.match(editCase, /t\('cases\.policyNumberLabel'\)/);
+  assert.match(editCase, /maxLength: 80, placeholder: t\('cases\.policyNumberPlaceholder'\)/);
+  assert.match(editCase, /t\('cases\.policyNumberHint'\)/);
+  assert.ok(editCase.indexOf("t('cases.policyNumberLabel')") > editCase.indexOf("t('cases.caseNumberHint')") && editCase.indexOf("t('cases.policyNumberLabel')") < editCase.indexOf('h(TagCombobox'), 'policy number field sits right below caseNumber in EditCaseDialog');
   // Workbench resolves CaseDialog customer by ID-aware helper.
   assert.match(source, /customer: findCustomerForCase\(customers, openCase\),/);
   assert.equal(source.includes("customers.find(item => String(item.name || '').trim() === String(openCase.customer || '').trim())"), false);
@@ -1614,9 +1639,9 @@ function buildFixtures() {
   return { today, caseItem, customerItem, otherCustomer, routine, snapshot };
 }
 
-test('render smoke: case dialog shows detail sheet sections, CTA, customer link and editable details', () => {
+test('render smoke: case dialog shows progress log, hero policy number, customer link and no legacy details', () => {
   const { internals, t, h } = loadRenderHarness();
-  const { today, caseItem, customerItem, snapshot } = buildFixtures();
+  const { today, caseItem, customerItem, otherCustomer, snapshot } = buildFixtures();
   const noop = () => Promise.resolve({ ok: true });
   const tree = h(internals.CaseDialog, {
     item: caseItem, occurrenceId: null, customer: customerItem, t, lang: 'zh-TW', today,
@@ -1627,8 +1652,11 @@ test('render smoke: case dialog shows detail sheet sections, CTA, customer link 
     onUpdateDetails: noop, onEditCase: noop,
   });
   const html = renderNode(tree);
-  for (const text of ['案件詳情', '張先生｜儲蓄險', '待簽回', '#CASE-001', '張先生', '回覆核保照會', '新增下一步', '編輯案件', '結案', '刪除案件', '進度紀錄', '基本資料', '保額', '100 萬', '拜訪客戶', '簽回要保書']) {
+  for (const text of ['案件詳情', '張先生｜儲蓄險', '待簽回', '#CASE-001', '張先生', '回覆核保照會', '新增下一步', '編輯案件', '結案', '刪除案件', '進度紀錄', '拜訪客戶', '簽回要保書']) {
     assert.ok(html.includes(text), 'case dialog should render: ' + text);
+  }
+  for (const removed of ['基本資料', '保額', '100 萬', 'lv-details-list', 'lv-details-row', 'detailsSection', 'lv-source-note', '資料來自 Obsidian Vault', 'Markdown']) {
+    assert.equal(html.includes(removed), false, 'case dialog should not render: ' + removed);
   }
   assert.equal(html.includes('活動與時程'), false, '活動與時程 section must be removed');
   assert.equal(html.includes('lv-case-events-title'), false);
@@ -1645,7 +1673,17 @@ test('render smoke: case dialog shows detail sheet sections, CTA, customer link 
   const heroEndIdx = html.indexOf('lv-case-action-grid');
   assert.ok(heroIdx >= 0 && heroCustomerIdx > heroIdx && heroCustomerIdx < heroEndIdx, 'customer button should sit inside the hero card');
   assert.ok(html.includes('<span>張先生</span>'), 'hero customer button should show the customer name');
-  assert.ok(html.indexOf('進度紀錄') < html.indexOf('基本資料'), '進度紀錄 should render above 基本資料');
+  // Body order: hero → closed → actions → history, with no trailing details section or source note.
+  const renderHeroIdx = html.indexOf('lv-case-hero');
+  const renderActionIdx = html.indexOf('lv-case-action-grid');
+  const renderHistoryIdx = html.indexOf('lv-history-section');
+  assert.ok(renderHeroIdx >= 0 && renderActionIdx > renderHeroIdx && renderHistoryIdx > renderActionIdx, 'CaseDialog body order should be hero → actions → history');
+  assert.ok(html.indexOf('進度紀錄') > renderActionIdx, '進度紀錄 renders below the action bar');
+  const renderTail = html.slice(renderHistoryIdx);
+  assert.equal(renderTail.includes('lv-details-list'), false, 'no details list after history');
+  assert.equal(renderTail.includes('lv-source-note'), false, 'no source note after history');
+  assert.ok(html.includes('lv-case-hero-title-row'), 'hero title uses a row wrapper for the policy number');
+  assert.equal(html.includes('lv-case-policy-num'), false, 'policy number chip is omitted when the case has none');
   assert.ok(html.includes('lv-case-action-grid'));
   // 新增下一步 appears only once, in the 進度紀錄 header, never in the top action bar.
   const actionBarStart = html.indexOf('lv-case-action-grid');
@@ -1683,6 +1721,45 @@ test('render smoke: case dialog shows detail sheet sections, CTA, customer link 
   assert.ok(closedHtml.includes('lv-case-action-grid'));
   assert.equal(closedHtml.includes('lv-case-action-grid is-closed'), false);
   assert.equal(closedHtml.includes('lv-btn-cta-green'), false);
+  // 保單號 renders as small secondary text right after the case title in the hero row.
+  const policyProps = {
+    occurrenceId: null, customer: customerItem, t, lang: 'zh-TW', today,
+    calendarDates: snapshot.days.map(day => day.date),
+    onClose: noop, onSave: noop, onSaveHistoryRecord: noop, onDeleteCaseEvent: noop, onDeleteHistoryRecord: noop,
+    onCloseCase: noop, onReopenCase: noop, onViewCalendar: noop, onOpenCustomer: noop,
+    onCompleteCase: noop, onUncompleteCase: noop, onToggleHistoryRecord: noop, onDeleteCase: noop,
+    onUpdateDetails: noop, onEditCase: noop,
+  };
+  const policyHtml = renderNode(h(internals.CaseDialog, Object.assign({ item: Object.assign({}, caseItem, { policyNumber: 'DEMO-0001' }) }, policyProps)));
+  assert.ok(policyHtml.includes('lv-case-hero-title-row'));
+  assert.ok(policyHtml.includes('lv-case-policy-num'));
+  assert.ok(policyHtml.includes('title="保單號：DEMO-0001"'));
+  const policyTitleIdx = policyHtml.indexOf('張先生｜儲蓄險');
+  const policyNumIdx = policyHtml.indexOf('保單號 DEMO-0001');
+  assert.ok(policyTitleIdx >= 0 && policyNumIdx > policyTitleIdx, 'policy number should render right after the case title');
+  assert.ok(policyNumIdx < policyHtml.indexOf('lv-case-hero-pills'), 'policy number should sit in the hero title row above the pills');
+  // Legacy details row 保單號 still feeds the hero when item.policyNumber is absent.
+  const legacyPolicyHtml = renderNode(h(internals.CaseDialog, Object.assign({
+    item: Object.assign({}, caseItem, { details: caseItem.details.concat([{ label: '保單號', value: 'LEGACY-9' }]) }),
+  }, policyProps)));
+  assert.ok(legacyPolicyHtml.includes('保單號 LEGACY-9'), 'legacy 保單號 detail row falls back into the hero');
+  assert.equal(legacyPolicyHtml.includes('lv-details-list'), false, 'legacy details are no longer listed as a section');
+  // NewCaseDialog and EditCaseDialog expose the optional 保單號 input right below 案件編號.
+  const newCaseHtml = renderNode(h(internals.NewCaseDialog, {
+    customers: [customerItem, otherCustomer], tagOptions: [], t, lang: 'zh-TW', today,
+    onClose: noop, onSave: noop, onBack: noop, onGoCustomers: noop, onDeleteTag: noop,
+  }));
+  assert.ok(newCaseHtml.includes('保單號（選填）'), 'new case dialog renders 保單號（選填）');
+  assert.ok(newCaseHtml.includes('選填；會以小字顯示在案件標題後方。'));
+  const newCaseNumberIdx = newCaseHtml.indexOf('案件編號（選填）');
+  const newCasePolicyIdx = newCaseHtml.indexOf('保單號（選填）');
+  assert.ok(newCaseNumberIdx >= 0 && newCasePolicyIdx > newCaseNumberIdx, '保單號 field sits below 案件編號');
+  const editCaseHtml = renderNode(h(internals.EditCaseDialog, {
+    item: Object.assign({}, caseItem, { policyNumber: 'DEMO-0001' }), customers: [customerItem, otherCustomer], tagOptions: [],
+    t, lang: 'zh-TW', onClose: noop, onSave: noop, onDeleteTag: noop,
+  }));
+  assert.ok(editCaseHtml.includes('保單號（選填）'), 'edit case dialog renders 保單號（選填）');
+  assert.ok(editCaseHtml.includes('value="DEMO-0001"'), 'edit case dialog pre-fills the policy number');
 });
 
 test('render smoke: customer dialog shows contact details, tags, relations with tier badges and visits', () => {
@@ -1925,6 +2002,10 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
   assert.equal(casesHtml.includes('進行中 1 · 已結案 0'), false);
   assert.equal(casesHtml.includes('逾期'), false, 'cases page must not render overdue countdown text');
   assert.equal(casesHtml.includes('is-overdue'), false, 'cases page must not render overdue red styling');
+  const casesSectionStart = source.indexOf('function CasesSection(');
+  const casesSectionEnd = source.indexOf('function CustomerCard(', casesSectionStart);
+  const casesSectionSource = source.slice(casesSectionStart, casesSectionEnd);
+  assert.match(casesSectionSource, /searchMatches\(query, \[item\.title, item\.customer, item\.caseNumber, item\.policyNumber, item\.tag\]\)/, 'CasesSection search includes item.policyNumber');
   const casesListHtmlNoOverdue = renderNode(h(internals.CasesSection, {
     cases: [caseItem], statusOrder: snapshot.statusOrder, t, lang: 'zh-TW', today, defaultView: 'list',
     onOpenCase: noop, onHoldCase: noop, onCreate: noop, onDeleteTag: noop,

@@ -97,6 +97,7 @@ function formatSummaryText(summary) {
 function formatCaseItem(item) {
   return `- ${item.title}（${item.customer || '未指定客戶'}）`
     + `${item.status ? '｜' + item.status : ''}`
+    + `${item.policyNumber ? '｜保單號 ' + item.policyNumber : ''}`
     + `${item.due ? '｜到期 ' + item.due : ''}`
     + `${item.next ? '｜下一步：' + item.next : ''}`;
 }
@@ -582,7 +583,7 @@ export function createLifeVaultTools(hostService) {
   const manageTool = {
     name: 'manage_life_vault',
     host: 'independent',
-    description: 'Manage the Life Vault: setup or switch the vault, inspect vault schema/spec read-only (inspectVault), use/reset the demo vault, update prefs, and create/update/delete customers, cases, events, routines, and tasks. For createCase / updateCaseMeta use customerId or customerFileId to disambiguate duplicate customer names (customer may be a name or [[file|name]] wikilink). Pass `action` plus either top-level fields or a `payload` object. Returns a concise Traditional Chinese receipt without the full snapshot (the workbench UI refreshes live via SSE).',
+    description: 'Manage the Life Vault: setup or switch the vault, inspect vault schema/spec read-only (inspectVault), use/reset the demo vault, update prefs, and create/update/delete customers, cases, events, routines, and tasks. For createCase / updateCaseMeta use customerId or customerFileId to disambiguate duplicate customer names (customer may be a name or [[file|name]] wikilink). Cases support caseNumber (案件編號) and policyNumber (保單號) frontmatter fields. Pass `action` plus either top-level fields or a `payload` object. Returns a concise Traditional Chinese receipt without the full snapshot (the workbench UI refreshes live via SSE).',
     parameters: {
       type: 'object',
       properties: {

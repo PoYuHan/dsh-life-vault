@@ -688,6 +688,7 @@ export function createHostService(options = {}) {
         title: item.title,
         customer: item.customer,
         caseNumber: item.caseNumber || '',
+        policyNumber: item.policyNumber || '',
         status: item.status,
         tag: item.tag || '',
         next: item.next || '',
@@ -822,7 +823,7 @@ export function createHostService(options = {}) {
           if (month && !((item.due || '').startsWith(month) || events.some(event => (event.due || '').startsWith(month)))) continue;
           if (!matchesQuery([
             item.id, item.title, item.customer, item.customerId, item.customerFileId,
-            item.caseNumber, item.tag, item.next, item.status,
+            item.caseNumber, item.policyNumber, item.tag, item.next, item.status,
             ...events.map(event => event.next), ...events.map(event => event.id),
           ])) continue;
           total++;
@@ -834,6 +835,7 @@ export function createHostService(options = {}) {
             customerId: item.customerId || '',
             customerFileId: item.customerFileId || '',
             caseNumber: item.caseNumber || '',
+            policyNumber: item.policyNumber || '',
             status: item.status,
             tag: item.tag || '',
             next: item.next || '',

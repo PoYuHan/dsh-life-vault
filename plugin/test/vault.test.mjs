@@ -937,19 +937,20 @@ test('case numbers are optional, blank by default, and unique', async () => {
 });
 
 
-test('updateCaseMeta edits title, customer and case number in place and preserves details, events and history', async () => {
+test('updateCaseMeta edits title, customer, case number and policy number in place and preserves custom details, events and history', async () => {
   const dir = makeCopy();
   try {
     const store = makeStore(dir);
     const id = '新投保-李小姐-癌症險';
     const caseFile = path.join(dir, '案件', id + '.md');
     const before = store.snapshot().cases.find(item => item.id === id);
+    assert.equal(before.policyNumber, '申請編號 DEMO-0005（示範資料）');
     const beforeHistory = before.history;
     const beforeEvents = before.events;
     let markdown = fs.readFileSync(caseFile, 'utf8').replace(/\r\n?/g, '\n');
     markdown = markdown.replace(
-      '- 保單號：申請編號 DEMO-0005（示範資料）\n',
-      '- 業務員：小美\n- 保單號：申請編號 DEMO-0005（示範資料）\n',
+      '## 進度紀錄',
+      '## 基本資料\n- 業務員：小美\n\n## 進度紀錄',
     );
     fs.writeFileSync(caseFile, markdown, 'utf8');
     const historyBefore = markdown.slice(markdown.indexOf('## 進度紀錄'));
@@ -960,6 +961,7 @@ test('updateCaseMeta edits title, customer and case number in place and preserve
       title: '  李小姐｜  癌症險規劃  ',
       customer: '王先生',
       caseNumber: '  CASE-42  ',
+      policyNumber: '  POL-2026-0001  ',
     });
     const updated = result.cases.find(item => item.id === id);
     assert.equal(updated.id, id);
@@ -967,7 +969,9 @@ test('updateCaseMeta edits title, customer and case number in place and preserve
     assert.equal(updated.title, '李小姐｜ 癌症險規劃');
     assert.equal(updated.customer, '王先生');
     assert.equal(updated.caseNumber, 'CASE-42');
+    assert.equal(updated.policyNumber, 'POL-2026-0001');
     assert.equal(updated.status, before.status);
+    assert.deepEqual(updated.details, [{ label: '業務員', value: '小美' }]);
     assert.deepEqual(updated.details, beforeWithExtra.details);
     assert.deepEqual(updated.events, beforeEvents);
     assert.deepEqual(updated.history, beforeHistory);
@@ -979,24 +983,30 @@ test('updateCaseMeta edits title, customer and case number in place and preserve
     assert.match(markdown, /^title: "李小姐｜ 癌症險規劃"$/m);
     assert.match(markdown, /^# 李小姐｜ 癌症險規劃$/m);
     assert.match(markdown, /^案件編號: "CASE-42"$/m);
+    assert.match(markdown, /^保單號: "POL-2026-0001"$/m);
     assert.match(markdown, /^客戶: "\[\[王先生\]\]"$/m);
     assert.match(markdown, /^客戶ID: "cust-demo-\d{2}"$/m);
     assert.match(markdown, /^狀態: .+$/m);
-    assert.match(markdown, /- 業務員：小美\n- 保單號：申請編號 DEMO-0005（示範資料）/);
+    assert.match(markdown, /## 基本資料\n- 業務員：小美\n\n## 進度紀錄/);
     assert.match(markdown, /> \*\*回覆核保照會：補家族病史說明\*\*　·　到期日：2026-12-29/);
     assert.match(markdown, /### 2026-12-22｜收到核保照會/);
     assert.equal(markdown.slice(markdown.indexOf('## 進度紀錄')), historyBefore);
 
-    // Blank case number is allowed and Chinese input keys are accepted.
-    let blank = await store.updateCaseMeta({ id, caseNumber: '   ' });
+    // Blank case number and policy number are allowed and Chinese input keys are accepted.
+    let blank = await store.updateCaseMeta({ id, caseNumber: '   ', policyNumber: '   ' });
     assert.equal(blank.cases.find(item => item.id === id).caseNumber, '');
+    assert.equal(blank.cases.find(item => item.id === id).policyNumber, '');
     markdown = fs.readFileSync(caseFile, 'utf8');
     assert.match(markdown, /^案件編號: ""$/m);
+    assert.match(markdown, /^保單號: ""$/m);
     assert.deepEqual(blank.cases.find(item => item.id === id).details, beforeWithExtra.details);
 
-    blank = await store.updateCaseMeta({ id, 案件編號: 'CASE-43', 客戶: '陳小姐', 標題: '癌症險追蹤' });
+    blank = await store.updateCaseMeta({
+      id, 案件編號: 'CASE-43', 保單號: '保單-43', 客戶: '陳小姐', 標題: '癌症險追蹤',
+    });
     const chineseKeys = blank.cases.find(item => item.id === id);
     assert.equal(chineseKeys.caseNumber, 'CASE-43');
+    assert.equal(chineseKeys.policyNumber, '保單-43');
     assert.equal(chineseKeys.customer, '陳小姐');
     assert.equal(chineseKeys.title, '癌症險追蹤');
   } finally { clean(dir); }
@@ -1074,6 +1084,106 @@ test('updateCaseMeta validates input, case-number uniqueness and closed-case rul
     assert.match(closedMarkdown, /> \[!success\] 已結案/);
   } finally { clean(dir); }
 });
+test('createCase writes policyNumber to frontmatter and omits the legacy 基本資料 section', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    let snapshot = await store.createCase({
+      customer: '陳小姐',
+      title: '保單號案件',
+      policyNumber: '  POL  001  ',
+      next: '整理文件',
+      due: '2026-12-26',
+    });
+    const created = snapshot.cases.find(item => item.title === '保單號案件');
+    assert.ok(created);
+    assert.equal(created.policyNumber, 'POL 001');
+    const raw = fs.readFileSync(path.join(dir, '案件', created.id + '.md'), 'utf8');
+    assert.match(raw, /^案件編號: ""\n保單號: "POL 001"$/m);
+    assert.doesNotMatch(raw, /## 基本資料/);
+    assert.doesNotMatch(raw, /- 險種：/);
+    assert.doesNotMatch(raw, /- 保單號：/);
+    assert.doesNotMatch(raw, /- 聯絡方式：/);
+    assert.match(raw, /> 辦完後：[^\n]*\n\n## 進度紀錄/);
+
+    snapshot = await store.createCase({
+      customer: '陳小姐',
+      title: '中文保單號案件',
+      保單號: '申請編號 A-9',
+      next: '追蹤',
+      due: '2026-12-27',
+    });
+    const chinese = snapshot.cases.find(item => item.title === '中文保單號案件');
+    assert.ok(chinese);
+    assert.equal(chinese.policyNumber, '申請編號 A-9');
+
+    snapshot = await store.createCase({
+      customer: '陳小姐', title: '無保單號案件', next: '追蹤', due: '2026-12-27',
+    });
+    assert.equal(snapshot.cases.find(item => item.title === '無保單號案件').policyNumber, '');
+
+    await rejectsCode(
+      store.createCase({
+        customer: '陳小姐', title: '太長保單號', policyNumber: 'x'.repeat(81),
+        next: '追蹤', due: '2026-12-27',
+      }),
+      'policy-number-too-long',
+    );
+  } finally { clean(dir); }
+});
+
+test('updateCaseMeta edits and clears policyNumber and enforces the length limit', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    const id = '新投保-陳小姐-醫療險';
+    const file = path.join(dir, '案件', id + '.md');
+    let snapshot = await store.updateCaseMeta({ id, policyNumber: '  NEW   POL-7 ' });
+    let item = snapshot.cases.find(entry => entry.id === id);
+    assert.equal(item.policyNumber, 'NEW POL-7');
+    let markdown = fs.readFileSync(file, 'utf8');
+    assert.match(markdown, /^保單號: "NEW POL-7"$/m);
+    assert.ok(markdown.indexOf('案件編號:') < markdown.indexOf('保單號:'));
+    assert.ok(markdown.indexOf('保單號:') < markdown.indexOf('客戶:'));
+
+    const beforeInvalid = markdown;
+    await rejectsCode(store.updateCaseMeta({ id, 保單號: 'y'.repeat(81) }), 'policy-number-too-long');
+    assert.equal(fs.readFileSync(file, 'utf8'), beforeInvalid);
+
+    snapshot = await store.updateCaseMeta({ id, 保單號: '' });
+    item = snapshot.cases.find(entry => entry.id === id);
+    assert.equal(item.policyNumber, '');
+    markdown = fs.readFileSync(file, 'utf8');
+    assert.match(markdown, /^保單號: ""$/m);
+
+    // A legacy case without a 保單號 field gains it right after 案件編號 (insertion order).
+    const legacyId = '舊制保單號案件';
+    const legacyFile = path.join(dir, '案件', legacyId + '.md');
+    fs.writeFileSync(legacyFile, [
+      '---', 'title: "舊制保單號案件"', '案件編號: "OLD-POL-1"', '客戶: "[[陳小姐]]"', '客戶ID: "cust-demo-16"',
+      '狀態: "洽談中"', '標籤: ""', '下一步: "追蹤"', 'due: 2026-12-30', '---', '', '# 舊制保單號案件', '',
+      '## 進度紀錄', '', '### 2026-12-22｜建立案件', '- 建立案件', '',
+    ].join('\n'), 'utf8');
+    snapshot = await store.updateCaseMeta({ id: legacyId, policyNumber: 'LEGACY-POL' });
+    assert.equal(snapshot.cases.find(entry => entry.id === legacyId).policyNumber, 'LEGACY-POL');
+    markdown = fs.readFileSync(legacyFile, 'utf8');
+    assert.match(markdown, /^案件編號: "OLD-POL-1"\n保單號: "LEGACY-POL"$/m);
+  } finally { clean(dir); }
+});
+
+test('all 6 canonical demo-vault cases expose policyNumber in frontmatter without 基本資料', () => {
+  const snapshot = makeStore(demoVault).snapshot();
+  assert.equal(snapshot.cases.length, 6);
+  for (const item of snapshot.cases) {
+    assert.ok(item.policyNumber.length > 0, item.id + ' policyNumber');
+    assert.equal('hasLegacyBasicDetails' in item, false, item.id + ' hides internal flag');
+    const raw = fs.readFileSync(path.join(demoVault, '案件', item.file), 'utf8').replace(/\r\n?/g, '\n');
+    assert.match(raw, /^案件編號: .*\n保單號: ".+"$/m);
+    assert.doesNotMatch(raw, /## 基本資料/);
+    assert.doesNotMatch(raw, /- 險種：|- 聯絡方式：/);
+  }
+});
+
 test('deleteRoutine removes the master note and its linked overrides', async () => {
   const dir = makeCopy();
   try {
@@ -3361,6 +3471,87 @@ test('legacy plain-text cases read/link and inspectVault warns until lazily upgr
     report = inspectVault(root);
     assert.equal(report.summary.warningCount, 0);
     assert.equal(report.status, 'ok');
+  } finally { removeDirectory(parent); }
+});
+
+test('syncVaultIdentityLinks migrates legacy 基本資料, strips legacy lines and stays idempotent', () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-life-vault-legacy-details-'));
+  const root = path.join(parent, 'LegacyDetailsVault');
+  try {
+    fs.mkdirSync(path.join(root, '客戶'), { recursive: true });
+    fs.mkdirSync(path.join(root, '案件'), { recursive: true });
+    const customerNote = (name, id) => [
+      '---', `姓名: "${name}"`, `客戶ID: "${id}"`, '電話: "0912-000-000"', 'Email: ""', '狀態: "C"',
+      '標籤: []', '關係: []', '---', '', `# ${name}`, '', '## 備註', '', '## 拜訪紀錄', '', '## 關聯案件', '',
+    ].join('\n');
+    fs.writeFileSync(path.join(root, '客戶', '王先生.md'), customerNote('王先生', 'cust-legacy-01'), 'utf8');
+    fs.writeFileSync(path.join(root, '客戶', '重複甲.md'), customerNote('重複人', 'cust-dup-01'), 'utf8');
+    fs.writeFileSync(path.join(root, '客戶', '重複乙.md'), customerNote('重複人', 'cust-dup-02'), 'utf8');
+
+    const fullLegacyFile = path.join(root, '案件', '舊制基本資料案件.md');
+    fs.writeFileSync(fullLegacyFile, [
+      '---', 'title: "舊制基本資料案件"', '案件編號: "CASE-1"', '客戶: "[[王先生]]"', '客戶ID: "cust-legacy-01"',
+      '狀態: "洽談中"', '標籤: "醫療"', '下一步: "追蹤"', 'due: 2026-12-30', '---', '', '# 舊制基本資料案件', '',
+      '> [!info] 下一步', '> **追蹤**　·　到期日：2026-12-30',
+      '> 辦完後：改最上面的 `下一步` 和 `due`，再把新進度記在下面（最新放最上面）。', '',
+      '## 基本資料', '- 險種：醫療', '- 保單號：POL-LEGACY-1', '- 聯絡方式：0912-000-000', '',
+      '## 進度紀錄', '', '### 2026-12-22｜建立案件', '- 建立案件', '',
+    ].join('\n'), 'utf8');
+
+    // Non-legacy custom lines survive while legacy lines are stripped.
+    const customFile = path.join(root, '案件', '自訂基本資料案件.md');
+    fs.writeFileSync(customFile, [
+      '---', 'title: "自訂基本資料案件"', '案件編號: ""', '客戶: "[[王先生]]"', '客戶ID: "cust-legacy-01"',
+      '狀態: "洽談中"', '標籤: ""', '下一步: "追蹤"', 'due: 2026-12-30', '---', '', '# 自訂基本資料案件', '',
+      '## 基本資料', '- 業務員：小美', '- 險種：意外險', '', '## 進度紀錄', '', '### 2026-12-22｜建立案件', '- 建立案件', '',
+    ].join('\n'), 'utf8');
+
+    // Ambiguous customer: never guess link/ID, but still migrate 保單號 and clean the legacy section.
+    const ambiguousFile = path.join(root, '案件', '模糊基本資料案件.md');
+    fs.writeFileSync(ambiguousFile, [
+      '---', 'title: "模糊基本資料案件"', '案件編號: ""', '客戶: 重複人', '狀態: "洽談中"',
+      '標籤: ""', '下一步: "追蹤"', 'due: 2026-12-30', '---', '', '# 模糊基本資料案件', '',
+      '## 基本資料', '- 險種：醫療', '- 保單號：POL-AMB-9', '- 聯絡方式：0912-000-000', '',
+      '## 進度紀錄', '', '### 2026-12-22｜建立案件', '- 建立案件', '',
+    ].join('\n'), 'utf8');
+
+    const first = syncVaultIdentityLinks(root, FIXED_NOW);
+    assert.equal(first.casesUpdated, 3);
+    assert.equal(first.totalUpdated, 3);
+    assert.deepEqual(first.errors, []);
+    assert.deepEqual(first.skippedAmbiguousCases, ['案件/模糊基本資料案件.md']);
+
+    const fullText = fs.readFileSync(fullLegacyFile, 'utf8');
+    assert.match(fullText, /^案件編號: "CASE-1"\n保單號: "POL-LEGACY-1"$/m);
+    assert.doesNotMatch(fullText, /## 基本資料/);
+    assert.doesNotMatch(fullText, /險種|聯絡方式/);
+    assert.match(fullText, /> 辦完後：[^\n]*\n\n## 進度紀錄/);
+
+    const customText = fs.readFileSync(customFile, 'utf8');
+    assert.match(customText, /## 基本資料\n- 業務員：小美\n\n## 進度紀錄/);
+    assert.doesNotMatch(customText, /險種/);
+    assert.doesNotMatch(customText, /^保單號:/m);
+
+    const ambiguousText = fs.readFileSync(ambiguousFile, 'utf8');
+    assert.match(ambiguousText, /^案件編號: ""\n保單號: "POL-AMB-9"$/m);
+    assert.match(ambiguousText, /^客戶: 重複人$/m);
+    assert.doesNotMatch(ambiguousText, /客戶ID:/);
+    assert.doesNotMatch(ambiguousText, /## 基本資料/);
+    assert.doesNotMatch(ambiguousText, /險種|聯絡方式/);
+
+    const beforeSecond = new Map();
+    for (const folder of ['客戶', '案件']) {
+      for (const name of fs.readdirSync(path.join(root, folder))) {
+        beforeSecond.set(folder + '/' + name, fs.readFileSync(path.join(root, folder, name), 'utf8'));
+      }
+    }
+    const second = syncVaultIdentityLinks(root, FIXED_NOW);
+    assert.equal(second.casesUpdated, 0);
+    assert.equal(second.totalUpdated, 0);
+    assert.deepEqual(second.skippedAmbiguousCases, ['案件/模糊基本資料案件.md']);
+    for (const [relative, content] of beforeSecond) {
+      assert.equal(fs.readFileSync(path.join(root, relative), 'utf8'), content, relative + ' unchanged');
+    }
   } finally { removeDirectory(parent); }
 });
 

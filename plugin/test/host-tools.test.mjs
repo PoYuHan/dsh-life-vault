@@ -1470,6 +1470,85 @@ test('live legacy files trigger on-use background backfill once', async () => {
   }
 });
 
+test('background auto-sync cleans legacy 基本資料 and migrates 保單號 automatically', async () => {
+  const ws = makeWorkspace();
+  try {
+    const legacy = path.join(ws.root, 'LegacyDetailsVault');
+    fs.mkdirSync(path.join(legacy, '客戶'), { recursive: true });
+    fs.mkdirSync(path.join(legacy, '案件'), { recursive: true });
+    fs.writeFileSync(path.join(legacy, '客戶', '王先生.md'), [
+      '---', '姓名: "王先生"', '客戶ID: "cust-legacy-01"', '電話: "0912-000-000"', 'Email: ""', '狀態: "C"',
+      '標籤: []', '關係: []', '---', '', '# 王先生', '', '## 備註', '', '## 拜訪紀錄', '', '## 關聯案件', '',
+    ].join('\n'), 'utf8');
+    const caseFile = path.join(legacy, '案件', '舊版基本資料案件.md');
+    fs.writeFileSync(caseFile, [
+      '---', 'title: "舊版基本資料案件"', '案件編號: ""', '客戶: "[[王先生]]"', '客戶ID: "cust-legacy-01"',
+      '狀態: "洽談中"', '標籤: "醫療"', '下一步: "追蹤"', 'due: 2026-12-30', '---', '', '# 舊版基本資料案件', '',
+      '> [!info] 下一步', '> **追蹤**　·　到期日：2026-12-30',
+      '> 辦完後：改最上面的 `下一步` 和 `due`，再把新進度記在下面（最新放最上面）。', '',
+      '## 基本資料', '- 險種：醫療', '- 保單號：POL-BG-001', '- 聯絡方式：0912-000-000', '',
+      '## 進度紀錄', '', '### 2026-12-22｜建立案件', '- 建立案件', '',
+    ].join('\n'), 'utf8');
+    const configDir = path.join(ws.root, 'legacy-details-config');
+    const service = createHostService({
+      vaultPath: legacy,
+      configFile: path.join(configDir, 'host.json'),
+      legacyConfigFile: path.join(configDir, 'legacy.json'),
+      demoVaultDir: demoVault,
+      demoTargetDir: path.join(configDir, 'demo'),
+      clock: () => FIXED_NOW,
+      discoverEnv: false,
+    });
+    const events = [];
+    service.subscribe(event => events.push(event));
+    const result = await service.waitForBackgroundSync();
+    assert.ok(result && result.casesUpdated >= 1);
+    const autoEvents = events.filter(event => event.type === 'vault_updated' && event.action === 'autoBackfill');
+    assert.ok(autoEvents.length >= 1);
+    assert.equal(autoEvents[0].source, 'background');
+
+    const text = fs.readFileSync(caseFile, 'utf8');
+    assert.match(text, /^案件編號: ""\n保單號: "POL-BG-001"$/m);
+    assert.doesNotMatch(text, /## 基本資料/);
+    assert.doesNotMatch(text, /險種|聯絡方式/);
+
+    const snapshot = service.getSnapshot(FIXED_MONTH);
+    assert.equal(snapshot.snapshot.cases.find(item => item.id === '舊版基本資料案件').policyNumber, 'POL-BG-001');
+    await service.waitForBackgroundSync();
+    assert.equal(
+      events.filter(event => event.type === 'vault_updated' && event.action === 'autoBackfill').length,
+      autoEvents.length,
+    );
+  } finally {
+    removeDirectory(ws.root);
+  }
+});
+
+test('query_vault_items searches and returns case policyNumber', async () => {
+  const ws = makeWorkspace();
+  try {
+    const service = makeService(ws);
+    const tools = createLifeVaultTools(service);
+    const query = tools.find(item => item.name === 'query_vault_items');
+    const found = await query.execute({ kind: 'cases', query: 'DEMO-0001' });
+    assert.equal(found.ok, true);
+    assert.equal(found.total, 1);
+    assert.equal(found.items[0].title, '王先生｜理賠（意外骨折）');
+    assert.equal(found.items[0].policyNumber, 'DEMO-0001（示範資料）');
+    const rendered = query.output.render({}, found)[0].text;
+    assert.match(rendered, /保單號/);
+    assert.match(rendered, /DEMO-0001/);
+
+    const summary = await tools.find(item => item.name === 'get_vault_summary').execute({});
+    assert.equal(summary.ok, true);
+    const active = summary.activeCases.find(item => item.title === '王先生｜理賠（意外骨折）');
+    assert.ok(active);
+    assert.equal(active.policyNumber, 'DEMO-0001（示範資料）');
+  } finally {
+    removeDirectory(ws.root);
+  }
+});
+
 test('inspectVault stays pure read-only on an unattached legacy folder', async () => {
   const ws = makeWorkspace();
   try {
