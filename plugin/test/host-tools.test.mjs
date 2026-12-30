@@ -460,6 +460,7 @@ test('manage_life_vault runs store mutations, keeps receipts compact, and broadc
     let updates = events.filter(event => event.type === 'vault_updated');
     assert.equal(updates.length, 1);
     assert.equal(updates[0].action, 'createCase');
+    assert.equal(updates[0].source, 'agent');
     assert.equal(updates[0].isDemo, false);
     assert.equal(updates[0].vaultPath, path.resolve(ws.vault));
     assert.equal(updates[0].snapshot.isDemo, false);
@@ -499,6 +500,7 @@ test('manage_life_vault runs store mutations, keeps receipts compact, and broadc
       assert.equal(update.snapshot.isDemo, false);
       assert.equal(typeof update.vaultPath, 'string');
       assert.equal(typeof update.nonce, 'number');
+      assert.equal(update.source, 'agent');
     }
 
     const activities = events.filter(event => event.type === 'tool_activity' && event.tool === 'manage_life_vault');
@@ -987,11 +989,23 @@ test('HTTP routes enforce owner auth, dispatch actions, raise the body limit, an
     const updatedFrame = frames.find(frame => frame.event === 'vault_updated');
     assert.ok(updatedFrame, 'vault_updated frame streamed');
     assert.equal(updatedFrame.data.action, 'createCase');
+    assert.equal(updatedFrame.data.source, 'agent');
     assert.equal(updatedFrame.data.vaultPath, path.resolve(ws.vault));
     assert.equal(updatedFrame.data.isDemo, false);
     assert.equal(updatedFrame.data.snapshot.isDemo, false);
     assert.ok(updatedFrame.data.snapshot.cases.some(item => item.title === 'SSE 測試案件'));
     assert.equal(typeof updatedFrame.data.nonce, 'number');
+
+    // HTTP /action setPrefs emits vault_updated with action setPrefs and source ui
+    const setPrefsRes = await invoke(api, createMockRequest({
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: { action: 'setPrefs', calendarView: 'month' },
+    }), OWNER);
+    assert.equal(setPrefsRes.statusCode, 200);
+    frames = parseSseFrames(sseRes.chunks);
+    const setPrefsFrame = frames.find(frame => frame.event === 'vault_updated' && frame.data.action === 'setPrefs');
+    assert.ok(setPrefsFrame, 'setPrefs vault_updated frame streamed');
+    assert.equal(setPrefsFrame.data.source, 'ui');
 
     // Closing the response unsubscribes cleanly (no further writes)
     const writesBeforeClose = sseRes.chunks.length;

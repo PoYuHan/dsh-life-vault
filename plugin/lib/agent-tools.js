@@ -599,7 +599,7 @@ export function createLifeVaultTools(hostService) {
       }
       let result;
       try {
-        result = await hostService.dispatchMutation(requested, args);
+        result = await hostService.dispatchMutation(requested, args, { source: 'agent' });
       } catch (error) {
         const message = error && error.message ? error.message : '操作失敗。';
         const code = error && error.code ? error.code : 'internal';

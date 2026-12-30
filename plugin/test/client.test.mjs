@@ -252,6 +252,8 @@ test('locale dictionaries keep parity and cover every t() key used by the client
   assert.equal(dict.zh['case.overdue'], '逾期 {n} 天');
   assert.equal(dict.zh['case.completeCta'], '完成本次活動');
   assert.equal(dict.zh['customers.pageTitle'], '客戶管理');
+  assert.equal(dict.zh['customers.searchPlaceholder'], '搜尋姓名、電話或地址');
+  assert.equal(dict.en['customers.searchPlaceholder'], 'Search name, phone or address');
   assert.equal(dict.zh['customers.contactTitle'], '聯絡方式');
   assert.equal(dict.zh['customers.relationsTitle'], '家庭關係');
   assert.equal(dict.en['customers.relationsTitle'], 'Family relations');
@@ -1037,7 +1039,12 @@ test('live agent sync wires SSE vault_updated, navigate and tool_activity into t
   assert.match(source, /source\.addEventListener\('tool_activity', onToolActivity\)/);
   assert.match(source, /source\.close\(\)/);
   assert.match(source, /toolFeed\.slice\(-12\)|current\.concat\(\[item\]\)\.slice\(-12\)/);
-  assert.match(source, /setNotice\(\{ kind: 'success', text: t\('agent\.updated'\), nonce: Date\.now\(\) \}\)/);
+  assert.match(source, /if \(data\.action !== 'setPrefs' && data\.source === 'agent'\) \{\s*setNotice\(\{ kind: 'success', text: t\('agent\.updated'\), nonce: Date\.now\(\) \}\);\s*\}/);
+  const onVaultUpdatedStart = source.indexOf('const onVaultUpdated = (event) => {');
+  const onVaultUpdatedEnd = source.indexOf('const onNavigate = (event) => {', onVaultUpdatedStart);
+  const onVaultUpdated = source.slice(onVaultUpdatedStart, onVaultUpdatedEnd);
+  assert.ok(onVaultUpdated.indexOf("data.action !== 'setPrefs' && data.source === 'agent'") >= 0 && onVaultUpdated.indexOf("data.action !== 'setPrefs' && data.source === 'agent'") < onVaultUpdated.indexOf("setNotice({ kind: 'success', text: t('agent.updated')"), 'toast must be guarded by setPrefs/agent check');
+  assert.match(onVaultUpdated, /if \(data\.action !== 'setPrefs' && data\.source === 'agent'\) \{\s*setNotice\(\{ kind: 'success', text: t\('agent\.updated'\), nonce: Date\.now\(\) \}\);\s*\}/);
   assert.match(source, /attachReplyMeta\(data\.snapshot, data\)/);
   assert.match(source, /setIsDemo\(data\.isDemo === true \|\| data\.snapshot\.isDemo === true\)/);
   assert.match(source, /data\.prefs && data\.prefs\.calendarView/);

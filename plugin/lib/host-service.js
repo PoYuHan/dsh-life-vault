@@ -409,7 +409,7 @@ export function createHostService(options = {}) {
     };
   }
 
-  function emitVaultUpdated(action, snapshot) {
+  function emitVaultUpdated(action, snapshot, source = 'ui') {
     emit({
       type: 'vault_updated',
       action: action || '',
@@ -417,11 +417,12 @@ export function createHostService(options = {}) {
       isDemo: state.isDemo,
       vaultPath: state.vaultPath,
       prefs: prefsSnapshot(),
+      source: source === 'agent' ? 'agent' : 'ui',
       nonce: Date.now(),
     });
   }
 
-  async function setupVault(body = {}) {
+  async function setupVault(body = {}, source = 'ui') {
     const input = isPlainObject(body) ? body : {};
     if (state.store && !input.allowSwitch) {
       throw new VaultError('vault-already-configured', '已經設定過 Obsidian Vault。');
@@ -438,7 +439,7 @@ export function createHostService(options = {}) {
     ensureVaultAgents(initialized);
     attachVault(initialized, false, { save: true, ensureAgents: false });
     const snapshot = currentSnapshot();
-    emitVaultUpdated('setupVault', snapshot);
+    emitVaultUpdated('setupVault', snapshot, source);
     return {
       ok: true,
       vaultPath: state.vaultPath,
@@ -448,7 +449,7 @@ export function createHostService(options = {}) {
     };
   }
 
-  async function switchVault(body = {}) {
+  async function switchVault(body = {}, source = 'ui') {
     const input = isPlainObject(body) ? body : {};
     const requested = expandHomePath(input.path);
     if (!requested) {
@@ -466,7 +467,7 @@ export function createHostService(options = {}) {
     }
     attachVault(resolved, false, { save: true, ensureAgents: true });
     const snapshot = currentSnapshot();
-    emitVaultUpdated('switchVault', snapshot);
+    emitVaultUpdated('switchVault', snapshot, source);
     return {
       ok: true,
       vaultPath: state.vaultPath,
@@ -476,25 +477,25 @@ export function createHostService(options = {}) {
     };
   }
 
-  function useDemoVault(body = {}) {
+  function useDemoVault(body = {}, source = 'ui') {
     const input = isPlainObject(body) ? body : {};
     const reset = input.reset === true || input.reset === 'true';
-    const source = demoVaultDir;
-    if (!isDirectory(source)) {
+    const sourceDir = demoVaultDir;
+    if (!isDirectory(sourceDir)) {
       throw new VaultError('demo-vault-missing', '找不到內建示範 Vault。');
     }
     const target = demoTargetDir;
-    const samePath = path.resolve(target) === path.resolve(source);
+    const samePath = path.resolve(target) === path.resolve(sourceDir);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     if (reset && !samePath && fs.existsSync(target)) {
       removeDirectory(target);
     }
     if (!samePath && !fs.existsSync(target)) {
-      fs.cpSync(source, target, { recursive: true });
+      fs.cpSync(sourceDir, target, { recursive: true });
     }
-    attachVault(samePath ? source : target, true, { save: true, ensureAgents: true });
+    attachVault(samePath ? sourceDir : target, true, { save: true, ensureAgents: true });
     const snapshot = currentSnapshot();
-    emitVaultUpdated('useDemoVault', snapshot);
+    emitVaultUpdated('useDemoVault', snapshot, source);
     return {
       ok: true,
       vaultPath: state.vaultPath,
@@ -504,7 +505,7 @@ export function createHostService(options = {}) {
     };
   }
 
-  function setPrefs(body = {}) {
+  function setPrefs(body = {}, source = 'ui') {
     const input = isPlainObject(body) ? body : {};
     const hasCalendarView = input.calendarView !== undefined;
     const hasDisplayMode = input.defaultDisplayMode !== undefined;
@@ -522,7 +523,7 @@ export function createHostService(options = {}) {
     if (hasDisplayMode) next.defaultDisplayMode = input.defaultDisplayMode;
     state.prefs = next;
     saveConfig();
-    emitVaultUpdated('setPrefs', currentSnapshot());
+    emitVaultUpdated('setPrefs', currentSnapshot(), source);
     return { ok: true, prefs: prefsSnapshot() };
   }
 
@@ -923,7 +924,8 @@ export function createHostService(options = {}) {
     }
   }
 
-  async function dispatchMutation(rawAction, rawBody) {
+  async function dispatchMutation(rawAction, rawBody, options = {}) {
+    const source = options && options.source === 'agent' ? 'agent' : 'ui';
     if (isPlainObject(rawAction) && rawBody === undefined) {
       rawBody = rawAction;
       rawAction = typeof rawAction.action === 'string' ? rawAction.action : '';
@@ -945,10 +947,10 @@ export function createHostService(options = {}) {
 
     try {
       if (canonical === 'getSetup') return getSetup();
-      if (canonical === 'setPrefs') return setPrefs(body);
-      if (canonical === 'setupVault') return { ...(await setupVault(body)), action: canonical };
-      if (canonical === 'switchVault') return { ...(await switchVault(body)), action: canonical };
-      if (canonical === 'useDemoVault') return { ...useDemoVault(body), action: canonical };
+      if (canonical === 'setPrefs') return setPrefs(body, source);
+      if (canonical === 'setupVault') return { ...(await setupVault(body, source)), action: canonical };
+      if (canonical === 'switchVault') return { ...(await switchVault(body, source)), action: canonical };
+      if (canonical === 'useDemoVault') return { ...useDemoVault(body, source), action: canonical };
       if (canonical === 'getSnapshot') return getSnapshot(body.month);
       if (canonical === 'getSummary') return getSummary({ month: body.month });
       if (canonical === 'queryItems') return queryItems(body);
@@ -956,7 +958,7 @@ export function createHostService(options = {}) {
         if (!state.store) throw new VaultError('vault-not-configured', '尚未設定 Obsidian Vault。');
         const rawSnapshot = await state.store[canonical](body);
         const snapshot = withDemoFlag(rawSnapshot);
-        emitVaultUpdated(canonical, snapshot);
+        emitVaultUpdated(canonical, snapshot, source);
         return {
           ok: true,
           action: canonical,
