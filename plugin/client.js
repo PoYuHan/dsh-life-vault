@@ -1920,16 +1920,33 @@ select.lv-input { appearance: auto; }
       return t('customers.tierD');
     }
 
-    function caseNextSchedule(item) {
+    function caseNextSchedule(item, today) {
       if (!item || isClosed(item)) return null;
       const events = Array.isArray(item.events) ? item.events : [];
       if (events.length) {
-        const next = events
-          .filter(event => !event.completed && event.due && isValidDate(event.due))
+        const active = events.filter(event => !event.completed && event.due && isValidDate(event.due));
+        if (!active.length) return null;
+        if (today && isValidDate(today)) {
+          const upcoming = active.filter(event => event.due >= today);
+          if (upcoming.length) {
+            const picked = upcoming
+              .slice()
+              .sort((a, b) => a.due.localeCompare(b.due) || String(a.startTime || '').localeCompare(String(b.startTime || '')))[0];
+            return { date: picked.due, time: picked.startTime || '', next: picked.next || '' };
+          }
+          const picked = active
+            .slice()
+            .sort((a, b) => b.due.localeCompare(a.due) || String(b.startTime || '').localeCompare(String(a.startTime || '')))[0];
+          return { date: picked.due, time: picked.startTime || '', next: picked.next || '' };
+        }
+        const picked = active
+          .slice()
           .sort((a, b) => a.due.localeCompare(b.due) || String(a.startTime || '').localeCompare(String(b.startTime || '')))[0];
-        return next ? { date: next.due, time: next.startTime || '' } : null;
+        return { date: picked.due, time: picked.startTime || '', next: picked.next || '' };
       }
-      if (item.due && !item.completed && isValidDate(item.due)) return { date: item.due, time: '' };
+      if (item.due && !item.completed && isValidDate(item.due)) {
+        return { date: item.due, time: item.startTime || '', next: item.next || '' };
+      }
       return null;
     }
     function caseTitleCompare(a, b) {
@@ -1940,21 +1957,27 @@ select.lv-input { appearance: auto; }
       const bClosed = isClosed(b);
       if (aClosed !== bClosed) return aClosed ? 1 : -1;
       if (aClosed) return caseTitleCompare(a, b);
-      const aNext = scheduleOf(a);
-      const bNext = scheduleOf(b);
+      const aNext = scheduleOf(a, today);
+      const bNext = scheduleOf(b, today);
       if (!aNext && !bNext) return caseTitleCompare(a, b);
       if (!aNext) return 1;
       if (!bNext) return -1;
-      const aDist = Math.abs(diffDays(today, aNext.date));
-      const bDist = Math.abs(diffDays(today, bNext.date));
-      if (aDist !== bDist) return aDist - bDist;
-      if (aNext.date !== bNext.date) return aNext.date.localeCompare(bNext.date);
+      const aDiff = diffDays(today, aNext.date);
+      const bDiff = diffDays(today, bNext.date);
+      const aUpcoming = aDiff >= 0;
+      const bUpcoming = bDiff >= 0;
+      if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
+      if (aUpcoming && bUpcoming) {
+        if (aDiff !== bDiff) return aDiff - bDiff;
+      } else if (!aUpcoming && !bUpcoming) {
+        if (aDiff !== bDiff) return bDiff - aDiff;
+      }
       if (aNext.time !== bNext.time) return String(aNext.time).localeCompare(String(bNext.time));
       return caseTitleCompare(a, b);
     }
     function linkedCaseMeta(item, t, lang, today) {
       if (isClosed(item)) return t('customers.closedCase');
-      const next = caseNextSchedule(item);
+      const next = caseNextSchedule(item, today);
       if (next) return fill(t('customers.nextEvent'), { date: shortDate(next.date, lang) });
       return t('customers.noNextEvent');
     }
@@ -4243,11 +4266,13 @@ select.lv-input { appearance: auto; }
     }
 
     function CaseCard({ item, t, lang, today, onOpen, onHold, className }) {
-      const tone = caseTone(item, today);
-      const info = dueInfo(item, today, t, lang);
-      const heading = caseCardText(item);
       const closed = isClosed(item);
-      const soon = caseComingSoon(item, today);
+      const schedule = closed ? null : caseNextSchedule(item, today);
+      const displayItem = schedule ? Object.assign({}, item, { due: schedule.date, next: schedule.next || item.next }) : item;
+      const tone = caseTone(displayItem, today);
+      const info = dueInfo(displayItem, today, t, lang);
+      const heading = caseCardText(item);
+      const soon = caseComingSoon(displayItem, today);
       const avatarKind = closed ? 'closed' : (/理賠/.test(String(item.title || '')) ? 'claim' : 'new');
       const letter = (heading.name || '?').trim().charAt(0);
       const closedRecord = item.history.find(record => record.date && String(record.title || '').includes('結案')) || item.history.find(record => record.date);
@@ -4256,15 +4281,15 @@ select.lv-input { appearance: auto; }
       const badge = closed
         ? h('span', { className: 'lv-status is-closed' }, t('case.closedStatus'))
         : (soon ? h('span', { className: 'lv-status is-soon' }, t('case.soonStatus')) : null);
-      const goalText = caseGoalText(item, t);
+      const goalText = caseGoalText(displayItem, t);
       const caseNumber = item.caseNumber || '';
       const tag = item.tag || '';
       const ariaName = heading.name + (heading.subtitle ? ' · ' + heading.subtitle : '') + (tag ? ' · ' + t('tags.label') + ' ' + tag : '') + (caseNumber ? ' · ' + t('dialog.caseNumber') + ' ' + caseNumber : '');
-      const relative = item.due && tone !== 'overdue' ? dueRelativeText(item.due, today, t) : '';
+      const relative = displayItem.due && tone !== 'overdue' ? dueRelativeText(displayItem.due, today, t) : '';
       const dueText = info.date;
       const aria = closed
         ? ariaName + ' · ' + statusLabel + ' · ' + t('case.closedShort') + ' · ' + t('case.view')
-        : ariaName + ' · ' + statusLabel + (soon ? ' · ' + t('case.soonStatus') : '') + ' · ' + t('case.next') + ' · ' + goalText + (item.due ? ' · ' + dueText + (relative ? ' · ' + relative : '') : '') + ' · ' + t('case.view');
+        : ariaName + ' · ' + statusLabel + (soon ? ' · ' + t('case.soonStatus') : '') + ' · ' + t('case.next') + ' · ' + goalText + (displayItem.due ? ' · ' + dueText + (relative ? ' · ' + relative : '') : '') + ' · ' + t('case.view');
       const dueIcon = closed ? 'check' : 'calendar';
       const leaving = Boolean(className && className.indexOf('lv-search-leaving') !== -1);
       return h(HoldCard, {
@@ -4292,39 +4317,41 @@ select.lv-input { appearance: auto; }
         h('span', { className: 'lv-case-foot' },
           closed
             ? h('span', { className: 'lv-due is-closed' }, h(Icon, { name: 'check', size: 12 }), closedDate)
-            : item.due ? h('span', { className: 'lv-due' + caseDueClass(item, today) },
+            : displayItem.due ? h('span', { className: 'lv-due' + caseDueClass(displayItem, today) },
                 h(Icon, { name: dueIcon, size: 12 }),
                 h('span', null, h('strong', null, dueText), relative ? ' · ' + relative : '')) : null,
           h('span', { className: 'lv-case-link' }, t('case.view'), h(Icon, { name: 'chevronRight', size: 12 }))));
     }
 
     function CaseListRow({ item, t, lang, today, onOpen, onHold, className }) {
-      const tone = caseTone(item, today);
-      const info = dueInfo(item, today, t, lang);
-      const heading = caseCardText(item);
       const closed = isClosed(item);
-      const soon = caseComingSoon(item, today);
+      const schedule = closed ? null : caseNextSchedule(item, today);
+      const displayItem = schedule ? Object.assign({}, item, { due: schedule.date, next: schedule.next || item.next }) : item;
+      const tone = caseTone(displayItem, today);
+      const info = dueInfo(displayItem, today, t, lang);
+      const heading = caseCardText(item);
+      const soon = caseComingSoon(displayItem, today);
       const avatarKind = closed ? 'closed' : (/理賠/.test(String(item.title || '')) ? 'claim' : 'new');
       const letter = (heading.name || '?').trim().charAt(0);
       const closedRecord = item.history.find(record => record.date && String(record.title || '').includes('結案')) || item.history.find(record => record.date);
       const closedDate = closedRecord ? fill(t('case.closedOn'), { date: shortDate(closedRecord.date, lang) }) : t('case.closedShort');
       const statusLabel = item.status || '—';
-      const goalText = caseGoalText(item, t);
+      const goalText = caseGoalText(displayItem, t);
       const caseNumber = item.caseNumber || '';
       const tag = item.tag || '';
       const titleText = heading.subtitle ? heading.name + '｜' + heading.subtitle : heading.name;
       const ariaName = heading.name + (heading.subtitle ? ' · ' + heading.subtitle : '') + (tag ? ' · ' + t('tags.label') + ' ' + tag : '') + (caseNumber ? ' · ' + t('dialog.caseNumber') + ' ' + caseNumber : '');
-      const relative = item.due && tone !== 'overdue' ? dueRelativeText(item.due, today, t) : '';
+      const relative = displayItem.due && tone !== 'overdue' ? dueRelativeText(displayItem.due, today, t) : '';
       const dueText = info.date;
       const aria = closed
         ? ariaName + ' · ' + statusLabel + ' · ' + t('case.closedShort') + ' · ' + t('case.view')
-        : ariaName + ' · ' + statusLabel + (soon ? ' · ' + t('case.soonStatus') : '') + ' · ' + t('case.next') + ' · ' + goalText + (item.due ? ' · ' + dueText + (relative ? ' · ' + relative : '') : '') + ' · ' + t('case.view');
+        : ariaName + ' · ' + statusLabel + (soon ? ' · ' + t('case.soonStatus') : '') + ' · ' + t('case.next') + ' · ' + goalText + (displayItem.due ? ' · ' + dueText + (relative ? ' · ' + relative : '') : '') + ' · ' + t('case.view');
       const leaving = Boolean(className && className.indexOf('lv-search-leaving') !== -1);
       const trailing = closed
         ? h('span', { className: 'lv-status is-closed' }, t('case.closedStatus'))
         : (soon
           ? h('span', { className: 'lv-status is-soon' }, t('case.soonStatus'))
-          : (item.due ? h('span', { className: 'lv-due' + caseDueClass(item, today) }, h(Icon, { name: 'calendar', size: 13 }), h('strong', null, dueText)) : null));
+          : (displayItem.due ? h('span', { className: 'lv-due' + caseDueClass(displayItem, today) }, h(Icon, { name: 'calendar', size: 13 }), h('strong', null, dueText)) : null));
       const subText = closed
         ? [closedDate, caseNumber ? '#' + caseNumber : ''].filter(Boolean).join(' · ')
         : [t('case.next') + ' · ' + goalText, caseNumber ? '#' + caseNumber : ''].filter(Boolean).join(' · ');

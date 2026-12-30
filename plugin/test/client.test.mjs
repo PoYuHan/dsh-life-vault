@@ -93,10 +93,11 @@ function instrumentSource(source) {
     'PageTabs', 'ViewToggle',
     'toneFromDue', 'caseComingSoon', 'dueInfo', 'dateWithWeekday', 'dueRelativeText', 'linkedCaseMeta', 'computeInsuranceAge', 'daysInMonth', 'formatBirthday', 'toolActivityLabel',
     'parseSearchTokens', 'removeSearchToken', 'searchMatchesAllTokens', 'textMatchesAnyToken', 'highlightMatchText',
-    'CustomerCard', 'CustomerListRow',
+    'CustomerCard', 'CustomerListRow', 'CaseCard', 'CaseListRow',
     'readStoredViewMode', 'writeStoredViewMode', 'showStatsForPage', 'CalendarPage',
     'findCustomerForCase', 'casesForCustomer', 'duplicateCustomerNames', 'customerDisambigMeta', 'customerOptionLabel',
     'CustomerCombobox', 'CustomerMultiCombobox', 'NewCaseDialog', 'EditCaseDialog',
+    'caseNextSchedule', 'compareCaseSchedule', 'sortCasesByProximity',
     'routineRepeatText', 'routineDateRangeText', 'routineTimeLabel', 'calendarEntriesForDate', 'monthLabel',
     'weekRangeLabel',
   ];
@@ -129,7 +130,7 @@ function renderNode(node) {
   }
   if (node.type === 'fragment') return node.children.map(renderNode).join('');
   const attrs = Object.keys(node.props || {})
-    .filter(key => key === 'class' || key === 'className' || key === 'id' || key === 'title' || key === 'aria-label' || key === 'aria-pressed' || key === 'aria-expanded' || key === 'aria-controls' || key === 'role' || key === 'value')
+    .filter(key => key === 'class' || key === 'className' || key === 'id' || key === 'title' || key === 'aria-label' || key === 'aria-pressed' || key === 'aria-expanded' || key === 'aria-controls' || key === 'role' || key === 'value' || key === 'data-flip-id')
     .map(key => {
       const value = node.props[key];
       const name = key === 'className' ? 'class' : key;
@@ -635,13 +636,13 @@ test('cases page renders past due dates in neutral secondary text without overdu
   const rowEnd = source.indexOf('function CasesSection(');
   const row = source.slice(rowStart, rowEnd);
   for (const [label, block] of [['CaseCard', card], ['CaseListRow', row]]) {
-    assert.match(block, /const relative = item\.due && tone !== 'overdue' \? dueRelativeText\(item\.due, today, t\) : '';/, label + ' must not show overdue relative text');
+    assert.match(block, /const relative = displayItem\.due && tone !== 'overdue' \? dueRelativeText\(displayItem\.due, today, t\) : '';/, label + ' must not show overdue relative text');
     assert.match(block, /const dueText = info\.date;/, label + ' must show clean info.date');
     assert.equal(block.includes('dateWithWeekday'), false, label + ' must not use dateWithWeekday for overdue');
     assert.equal(block.includes("t('case.overdue')"), false, label + ' must not render 逾期 N 天');
   }
-  assert.match(card, /h\('span', \{ className: 'lv-due' \+ caseDueClass\(item, today\) \}/);
-  assert.match(row, /h\('span', \{ className: 'lv-due' \+ caseDueClass\(item, today\) \}/);
+  assert.match(card, /h\('span', \{ className: 'lv-due' \+ caseDueClass\(displayItem, today\) \}/);
+  assert.match(row, /h\('span', \{ className: 'lv-due' \+ caseDueClass\(displayItem, today\) \}/);
   assert.match(source, /className: 'lv-status is-soon' \}, t\('case\.soonStatus'\)/);
   assert.match(source, /className: 'lv-case-next-callout'/);
   assert.match(source, /h\('button', \{ type: 'button', className: 'lv-btn-primary', onClick: onCreate \},\s*h\(Icon, \{ name: 'plus', size: 16 \}\), t\('cases\.add'\)\)/);
@@ -1474,6 +1475,78 @@ test('stored per-page view modes, calendar-only stats and collapsible todo panel
   assert.match(css, /\.lv-page \.lv-month-layout\.is-todo-collapsed \{ grid-template-columns: minmax\(0, 1fr\); \}/);
   assert.match(css, /\.lv-stat-go \{ display: inline-flex; align-items: center; gap: 3px; margin-left: auto; color: var\(--lv-text-2\); font-size: var\(--lv-font-caption\); font-weight: var\(--lv-weight-medium\); \}/);
   assert.ok(css.lastIndexOf('.lv-month-layout.is-todo-collapsed') > css.lastIndexOf('@container workbench (max-width: 520px)'), 'collapse rule comes after container query overrides');
+});
+
+test('case schedule sorting puts upcoming first, then closest past, then undated, then closed', () => {
+  const { internals, t, h } = loadRenderHarness();
+  const today = '2026-12-30';
+  const makeCase = (id, due, extra = {}) => Object.assign({
+    id, title: id + '｜案件', customer: '客戶', caseNumber: '', tag: '', status: '待簽回',
+    next: '下一步-' + id, due: due || '', completed: false, closed: false, allDay: true, startTime: '', endTime: '',
+    events: [], history: [],
+  }, extra);
+  const cases = [
+    makeCase('past-21', '2026-12-21'),
+    makeCase('past-28', '2026-12-28'),
+    makeCase('past-29', '2026-12-29'),
+    makeCase('today-30', '2026-12-30'),
+    makeCase('up-31', '2026-12-31'),
+    makeCase('up-0101', '2027-01-01'),
+    makeCase('up-0107', '2027-01-07'),
+    makeCase('undated', ''),
+    makeCase('closed', '2026-12-25', { status: '已結案', closed: true }),
+  ];
+  const sorted = internals.sortCasesByProximity(cases, today);
+  assert.deepEqual(Array.from(sorted).map(item => item.id), [
+    'today-30', 'up-31', 'up-0101', 'up-0107', 'past-29', 'past-28', 'past-21', 'undated', 'closed',
+  ]);
+  // Same-day tie-breaker: earlier startTime first, then title.
+  const sameDay = [
+    makeCase('late-b', '2026-12-31', { startTime: '09:00', title: 'B案件' }),
+    makeCase('early-z', '2026-12-31', { startTime: '08:00', title: 'Z案件' }),
+    makeCase('late-a', '2026-12-31', { startTime: '09:00', title: 'A案件' }),
+  ];
+  assert.deepEqual(Array.from(internals.sortCasesByProximity(sameDay, today)).map(item => item.id), ['early-z', 'late-a', 'late-b']);
+  // Multi-event case with both past and upcoming events picks the upcoming event.
+  const mixed = makeCase('mixed', '2026-12-20', {
+    events: [
+      { id: 'e-past', next: '過去行程', due: '2026-12-22', completed: false, allDay: true },
+      { id: 'e-up', next: '未來行程', due: '2026-12-31', completed: false, allDay: true },
+    ],
+  });
+  const mixedSchedule = internals.caseNextSchedule(mixed, today);
+  assert.equal(mixedSchedule.date, '2026-12-31');
+  assert.equal(mixedSchedule.next, '未來行程');
+  assert.deepEqual(Array.from(internals.sortCasesByProximity([makeCase('past-29', '2026-12-29'), mixed, makeCase('undated', '')], today)).map(item => item.id), ['mixed', 'past-29', 'undated']);
+  // Multi-event case with only past events uses the closest past date.
+  const onlyPast = makeCase('only-past', '2026-12-01', {
+    events: [
+      { id: 'e-a', next: '較早', due: '2026-12-20', completed: false, allDay: true },
+      { id: 'e-b', next: '較近', due: '2026-12-29', completed: false, allDay: true },
+    ],
+  });
+  const pastSchedule = internals.caseNextSchedule(onlyPast, today);
+  assert.equal(pastSchedule.date, '2026-12-29');
+  assert.equal(pastSchedule.next, '較近');
+  // linkedCaseMeta follows the same upcoming-first schedule.
+  assert.match(internals.linkedCaseMeta(mixed, t, 'zh-TW', today), /下一個行程/);
+  assert.ok(internals.linkedCaseMeta(mixed, t, 'zh-TW', today).includes('12/31'));
+  // CaseCard / CaseListRow render the sorted schedule date and goal for multi-event cases.
+  const noop = () => Promise.resolve({ ok: true });
+  const cardHtml = renderNode(h(internals.CaseCard, { item: mixed, t, lang: 'zh-TW', today, onOpen: noop, onHold: noop }));
+  assert.ok(cardHtml.includes('12/31'));
+  assert.ok(cardHtml.includes('未來行程'));
+  assert.equal(cardHtml.includes('12/20'), false);
+  const rowHtml = renderNode(h(internals.CaseListRow, { item: mixed, t, lang: 'zh-TW', today, onOpen: noop, onHold: noop }));
+  assert.ok(rowHtml.includes('12/31'));
+  assert.ok(rowHtml.includes('未來行程'));
+  // CasesSection renders cards in the exact sorted DOM order.
+  const sectionHtml = renderNode(h(internals.CasesSection, {
+    cases, statusOrder: ['待簽回', '已結案'], t, lang: 'zh-TW', today,
+    onOpenCase: noop, onHoldCase: noop, onCreate: noop, onDeleteTag: noop,
+  }));
+  const order = Array.from(sectionHtml.matchAll(/data-flip-id="([^"]+)"/g)).map(match => match[1]);
+  assert.deepEqual(order, ['today-30', 'up-31', 'up-0101', 'up-0107', 'past-29', 'past-28', 'past-21', 'undated', 'closed']);
 });
 
 function buildFixtures() {
