@@ -1170,6 +1170,67 @@ test('manage_life_vault createCustomer and updateCustomer persist gender, birthd
   }
 });
 
+test('manage_life_vault creates duplicate-named customers, rejects ambiguous createCase, and accepts explicit customerId', async () => {
+  const ws = makeWorkspace();
+  try {
+    const service = makeService(ws);
+    const tool = createLifeVaultTools(service).find(item => item.name === 'manage_life_vault');
+    const createdFirst = await tool.execute({
+      action: 'create_customer',
+      payload: { name: '重複名客戶', phone: '0912-333-001' },
+    });
+    assert.equal(createdFirst.ok, true);
+    const createdSecond = await tool.execute({
+      action: 'create_customer',
+      payload: { name: '重複名客戶', phone: '0912-333-002' },
+    });
+    assert.equal(createdSecond.ok, true);
+    let snapshot = service.getSnapshot(FIXED_MONTH).snapshot;
+    const duplicates = snapshot.customers.filter(item => item.name === '重複名客戶');
+    assert.equal(duplicates.length, 2);
+    assert.deepEqual(duplicates.map(item => item.id).sort(), ['重複名客戶', '重複名客戶-2'].sort());
+    const first = duplicates.find(item => item.id === '重複名客戶');
+    const second = duplicates.find(item => item.id === '重複名客戶-2');
+    assert.match(first.customerId, /^cust-\d{8}-[0-9a-f]{6}$/);
+    assert.match(second.customerId, /^cust-\d{8}-[0-9a-f]{6}$/);
+    assert.notEqual(first.customerId, second.customerId);
+
+    const ambiguous = await tool.execute({
+      action: 'create_case',
+      payload: { customer: '重複名客戶', title: '模糊案件', next: '追蹤', due: '2026-12-30' },
+    });
+    assert.equal(ambiguous.ok, false);
+    assert.equal(ambiguous.error.code, 'customer-ambiguous');
+
+    const created = await tool.execute({
+      action: 'create_case',
+      payload: {
+        customerId: first.customerId, title: '指定客戶案件', next: '追蹤', due: '2026-12-30',
+      },
+    });
+    assert.equal(created.ok, true);
+    snapshot = service.getSnapshot(FIXED_MONTH).snapshot;
+    const caseItem = snapshot.cases.find(item => item.title === '指定客戶案件');
+    assert.ok(caseItem);
+    assert.equal(caseItem.customer, '重複名客戶');
+    assert.equal(caseItem.customerId, first.customerId);
+    assert.equal(caseItem.customerFileId, '重複名客戶');
+
+    const caseQueryTool = createLifeVaultTools(service).find(item => item.name === 'query_vault_items');
+    const caseQuery = await caseQueryTool.execute({ kind: 'cases', query: '指定客戶案件' });
+    assert.equal(caseQuery.ok, true);
+    assert.equal(caseQuery.items.length, 1);
+    assert.equal(caseQuery.items[0].customerId, first.customerId);
+    assert.equal(caseQuery.items[0].customerFileId, '重複名客戶');
+    const customerQuery = await caseQueryTool.execute({ kind: 'customers', query: first.customerId });
+    assert.equal(customerQuery.ok, true);
+    assert.equal(customerQuery.total, 1);
+    assert.equal(customerQuery.items[0].customerId, first.customerId);
+  } finally {
+    removeDirectory(ws.root);
+  }
+});
+
 test('HTTP inspectVault reports schema and switchVault existingOnly validates existing folders', async () => {
   const ws = makeWorkspace();
   try {

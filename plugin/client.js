@@ -1996,10 +1996,66 @@ select.lv-input { appearance: auto; }
     function sortCasesByProximity(cases, today) {
       return cases.slice().sort((a, b) => compareCaseSchedule(a, b, today, caseNextSchedule));
     }
+    function findCustomerForCase(customers, caseItem) {
+      if (!caseItem || !Array.isArray(customers)) return null;
+      if (caseItem.customerId) {
+        const byCustomerId = customers.find(item => item && item.customerId && item.customerId === caseItem.customerId);
+        if (byCustomerId) return byCustomerId;
+      }
+      if (caseItem.customerFileId) {
+        const byStem = customers.find(item => item && item.id === caseItem.customerFileId);
+        if (byStem) return byStem;
+      }
+      if (caseItem.customer) {
+        const name = String(caseItem.customer).trim();
+        const byName = customers.filter(item => item && String(item.name || '').trim() === name);
+        if (byName.length) return byName[0];
+      }
+      return null;
+    }
     function casesForCustomer(cases, customer) {
       if (!customer) return [];
+      const list = Array.isArray(cases) ? cases : [];
       const name = String(customer.name || '').trim();
-      return cases.filter(item => String(item.customer || '').trim() === name);
+      return list.filter(item => {
+        if (!item) return false;
+        if (item.customerId && customer.customerId && item.customerId === customer.customerId) return true;
+        if (item.customerFileId && customer.id && item.customerFileId === customer.id) return true;
+        if (!item.customerId && !item.customerFileId) return String(item.customer || '').trim() === name;
+        return false;
+      });
+    }
+    function duplicateCustomerNames(customers) {
+      const counts = new Map();
+      for (const item of Array.isArray(customers) ? customers : []) {
+        const name = item && item.name ? String(item.name).trim() : '';
+        if (!name) continue;
+        counts.set(name, (counts.get(name) || 0) + 1);
+      }
+      const duplicates = new Set();
+      counts.forEach((count, name) => { if (count >= 2) duplicates.add(name); });
+      return duplicates;
+    }
+    function customerDisambigMeta(item) {
+      if (!item) return '';
+      return [
+        item.gender,
+        item.birthday ? String(item.birthday).slice(0, 7) : '',
+        item.phone,
+        item.status,
+      ].filter(Boolean).join(' · ');
+    }
+    function customerOptionLabel(item, dupSet) {
+      if (!item) return '';
+      if (dupSet && dupSet.has(item.name)) {
+        const meta = [
+          item.gender,
+          item.birthday ? String(item.birthday).slice(0, 7) : '',
+          item.phone,
+        ].filter(Boolean).join(' · ');
+        if (meta) return item.name + '（' + meta + '）';
+      }
+      return item.name;
     }
     function nextOpenCase(cases) {
       return sortCasesByDue(cases.filter(item => !isClosed(item) && !item.completed && item.due))[0] || null;
@@ -5244,39 +5300,56 @@ select.lv-input { appearance: auto; }
             h('p', { className: 'lv-source-note' }, t('dialog.source')))));
     }
 
-    function CustomerCombobox({ customers, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError }) {
+    function CustomerCombobox({ customers, value, valueId, onChange, onSelectCustomer, t, invalid, describedBy, disabled, inputId, onClearError }) {
       const wrapRef = useRef(null);
       const inputRef = useRef(null);
       const listRef = useRef(null);
-      const lastSelectedRef = useRef(value || '');
-      const [query, setQuery] = useState(value || '');
+      const safeCustomers = Array.isArray(customers) ? customers : [];
+      const dupSet = duplicateCustomerNames(safeCustomers);
+      const hasValueId = valueId !== undefined && valueId !== null && valueId !== '';
+      const selected = hasValueId
+        ? (safeCustomers.find(item => item && item.id === valueId) || null)
+        : (value ? (safeCustomers.find(item => item && item.name === value) || null) : null);
+      const currentLabel = selected ? customerOptionLabel(selected, dupSet) : (value || '');
+      const lastSelectedRef = useRef(selected || null);
+      const [query, setQuery] = useState(currentLabel);
       const [open, setOpen] = useState(false);
       const [active, setActive] = useState(-1);
       const listboxId = 'lv-customer-listbox';
       const typed = query.trim();
-      const filterText = typed && typed !== value ? typed : '';
+      const filterText = typed && typed !== currentLabel && typed !== value ? typed : '';
       const matches = filterText
-        ? customers.filter(item => searchMatches(filterText, [item.name, item.phone, item.email]))
-        : customers;
+        ? safeCustomers.filter(item => searchMatches(filterText, [item.name, item.customerId, item.phone, item.email, item.address, item.birthday]))
+        : safeCustomers;
       const activeId = open && active >= 0 && matches[active] ? inputId + '-option-' + active : undefined;
 
       useEffect(() => {
-        if (value) lastSelectedRef.current = value;
-      }, [value]);
+        if (selected) lastSelectedRef.current = selected;
+        if (hasValueId || value) setQuery(currentLabel);
+      }, [value, valueId]);
+
+      function isSelectedItem(item) {
+        if (hasValueId) return item.id === valueId;
+        return item.name === value;
+      }
 
       function openList() {
-        if (disabled || !customers.length) return;
+        if (disabled || !safeCustomers.length) return;
         const list = matches;
-        const index = list.findIndex(item => item.name === value);
+        const index = list.findIndex(item => isSelectedItem(item));
         setOpen(true);
         setActive(index >= 0 ? index : (list.length ? 0 : -1));
       }
 
-      function selectCustomer(name) {
-        setQuery(name);
+      function selectCustomer(item) {
+        if (!item) return;
+        const label = customerOptionLabel(item, dupSet);
+        lastSelectedRef.current = item;
+        setQuery(label);
         setOpen(false);
         setActive(-1);
-        onChange(name);
+        if (onSelectCustomer) onSelectCustomer(item);
+        if (onChange) onChange(item.name);
         if (onClearError) onClearError();
       }
 
@@ -5284,19 +5357,28 @@ select.lv-input { appearance: auto; }
         setOpen(false);
         setActive(-1);
         const trimmed = query.trim();
-        if (commitExact && !value && trimmed) {
-          const exact = customers.find(item => item.name === trimmed);
-          if (exact) {
-            setQuery(exact.name);
-            onChange(exact.name);
-            if (onClearError) onClearError();
+        if (commitExact && !hasValueId && !value && trimmed) {
+          const exactMatches = safeCustomers.filter(item => {
+            const label = customerOptionLabel(item, dupSet);
+            return item.name === trimmed || label === trimmed || (item.customerId && item.customerId === trimmed);
+          });
+          if (exactMatches.length === 1) {
+            selectCustomer(exactMatches[0]);
             return;
           }
         }
-        const fallback = value || (restoreFallback ? lastSelectedRef.current : '') || '';
-        if (fallback) {
-          if (query !== fallback) setQuery(fallback);
-          if (!value) onChange(fallback);
+        if (currentLabel) {
+          if (query !== currentLabel) setQuery(currentLabel);
+          return;
+        }
+        if (restoreFallback && lastSelectedRef.current) {
+          const restored = lastSelectedRef.current;
+          const label = customerOptionLabel(restored, dupSet);
+          if (query !== label) setQuery(label);
+          if (!hasValueId && !value) {
+            if (onSelectCustomer) onSelectCustomer(restored);
+            if (onChange) onChange(restored.name);
+          }
           return;
         }
         if (restoreFallback && query) setQuery('');
@@ -5311,16 +5393,21 @@ select.lv-input { appearance: auto; }
       function handleChange(event) {
         const nextQuery = event.target.value;
         setQuery(nextQuery);
-        if (nextQuery !== value) {
-          if (value) onChange('');
+        const text = nextQuery.trim();
+        const nextList = text
+          ? safeCustomers.filter(item => searchMatches(text, [item.name, item.customerId, item.phone, item.email, item.address, item.birthday]))
+          : safeCustomers;
+        if (nextQuery !== currentLabel && nextQuery !== value) {
+          if (hasValueId || value) {
+            if (onSelectCustomer) onSelectCustomer(null);
+            if (onChange) onChange('');
+          }
           setOpen(true);
-          const text = nextQuery.trim();
-          const nextList = text
-            ? customers.filter(item => searchMatches(text, [item.name, item.phone, item.email]))
-            : customers;
           setActive(nextList.length ? 0 : -1);
         } else {
-          setActive(customers.findIndex(item => item.name === value));
+          setOpen(true);
+          const index = nextList.findIndex(item => isSelectedItem(item));
+          setActive(index >= 0 ? index : (nextList.length ? 0 : -1));
         }
         if (onClearError) onClearError();
       }
@@ -5342,7 +5429,7 @@ select.lv-input { appearance: auto; }
           if (!open) return;
           event.preventDefault();
           const picked = matches[active];
-          if (picked) selectCustomer(picked.name);
+          if (picked) selectCustomer(picked);
           else settle(true);
           return;
         }
@@ -5365,7 +5452,7 @@ select.lv-input { appearance: auto; }
         }
         document.addEventListener('mousedown', handleOutside, true);
         return () => document.removeEventListener('mousedown', handleOutside, true);
-      }, [open, query, value, customers, onClearError]);
+      }, [open, query, value, valueId, customers, onClearError]);
 
       useEffect(() => {
         if (!open || active < 0 || !listRef.current) return;
@@ -5393,37 +5480,47 @@ select.lv-input { appearance: auto; }
           h('span', { className: 'lv-combobox-chevron', 'aria-hidden': 'true' }, h(Icon, { name: 'chevronRight', size: 14 }))),
         open ? h('ul', { id: listboxId, role: 'listbox', className: 'lv-combobox-list', 'aria-label': t('cases.customerLabel'), ref: listRef },
           matches.length
-            ? matches.map((item, index) => h('li', {
-                key: item.id, id: inputId + '-option-' + index, role: 'option',
-                'aria-selected': item.name === value ? 'true' : 'false',
-                className: 'lv-combobox-option' + (index === active ? ' is-active' : '') + (item.name === value ? ' is-selected' : ''),
-                onMouseDown: (event) => event.preventDefault(),
-                onMouseEnter: () => setActive(index),
-                onClick: () => selectCustomer(item.name),
-              },
-                h('span', { className: 'lv-combobox-option-main' },
-                  h('span', { className: 'lv-combobox-option-name' }, item.name),
-                  item.phone || item.status ? h('span', { className: 'lv-combobox-option-meta' }, [item.phone, item.status].filter(Boolean).join(' · ')) : null),
-                item.name === value ? h(Icon, { name: 'check', size: 15, className: 'lv-combobox-option-check' }) : null))
+            ? matches.map((item, index) => {
+                const meta = customerDisambigMeta(item);
+                const itemSelected = isSelectedItem(item);
+                return h('li', {
+                  key: item.id || (item.customerId || item.name) + ':' + index, id: inputId + '-option-' + index, role: 'option',
+                  'aria-selected': itemSelected ? 'true' : 'false',
+                  className: 'lv-combobox-option' + (index === active ? ' is-active' : '') + (itemSelected ? ' is-selected' : ''),
+                  onMouseDown: (event) => event.preventDefault(),
+                  onMouseEnter: () => setActive(index),
+                  onClick: () => selectCustomer(item),
+                },
+                  h('span', { className: 'lv-combobox-option-main' },
+                    h('span', { className: 'lv-combobox-option-name' }, item.name),
+                    meta ? h('span', { className: 'lv-combobox-option-meta' }, meta) : null),
+                  itemSelected ? h(Icon, { name: 'check', size: 15, className: 'lv-combobox-option-check' }) : null);
+              })
             : h('li', { key: 'empty', className: 'lv-combobox-empty', role: 'option', 'aria-disabled': 'true' }, t('cases.customerNoMatches'))) : null);
     }
 
-    function CustomerMultiCombobox({ customers, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError, excludeNames }) {
+    function CustomerMultiCombobox({ customers, value, onChange, t, invalid, describedBy, disabled, inputId, onClearError, excludeNames, excludeIds }) {
       const wrapRef = useRef(null);
       const inputRef = useRef(null);
       const listRef = useRef(null);
+      const safeCustomers = Array.isArray(customers) ? customers : [];
+      const dupSet = duplicateCustomerNames(safeCustomers);
       const [query, setQuery] = useState('');
       const [open, setOpen] = useState(false);
       const [active, setActive] = useState(-1);
       const listboxId = inputId + '-listbox';
       const hintId = inputId + '-hint';
-      const selected = Array.isArray(value) ? value.filter(Boolean) : [];
-      const excluded = new Set((Array.isArray(excludeNames) ? excludeNames : []).filter(Boolean));
-      const candidates = (Array.isArray(customers) ? customers : []).filter(item => item && item.name && !excluded.has(item.name));
-      const selectedSet = new Set(selected);
-      const available = candidates.filter(item => !selectedSet.has(item.name));
+      const selectedKeys = Array.isArray(value) ? value.filter(Boolean) : [];
+      const hasExcludeIds = Array.isArray(excludeIds) && excludeIds.length > 0;
+      const excludedIdSet = new Set(hasExcludeIds ? excludeIds.filter(Boolean) : []);
+      const excludedNameSet = new Set((Array.isArray(excludeNames) ? excludeNames : []).filter(Boolean));
+      const isExcludedItem = item => hasExcludeIds ? excludedIdSet.has(item.id) : excludedNameSet.has(item.name);
+      const matchesSelectedKey = (item, key) => item.id === key || (item.customerId && item.customerId === key) || item.name === key;
+      const isSelectedItem = item => selectedKeys.some(key => matchesSelectedKey(item, key));
+      const candidates = safeCustomers.filter(item => item && item.name && !isExcludedItem(item));
+      const available = candidates.filter(item => !isSelectedItem(item));
       const typed = query.trim();
-      const matches = typed ? available.filter(item => searchMatches(typed, [item.name, item.phone, item.email])) : available;
+      const matches = typed ? available.filter(item => searchMatches(typed, [item.name, item.customerId, item.phone, item.email, item.address, item.birthday])) : available;
       const activeId = open && active >= 0 && matches[active] ? inputId + '-option-' + active : undefined;
 
       useEffect(() => {
@@ -5450,8 +5547,13 @@ select.lv-input { appearance: auto; }
         setActive(-1);
       }
 
-      function toggle(name) {
-        const next = selected.includes(name) ? selected.filter(item => item !== name) : [...selected, name];
+      function toggle(item) {
+        if (!item) return;
+        const exists = selectedKeys.some(key => matchesSelectedKey(item, key));
+        const keyValue = item.id || item.name;
+        const next = exists
+          ? selectedKeys.filter(key => !matchesSelectedKey(item, key))
+          : [...selectedKeys, keyValue];
         onChange(next);
         if (onClearError) onClearError();
         setQuery('');
@@ -5475,12 +5577,15 @@ select.lv-input { appearance: auto; }
         if (event.key === 'Enter') {
           if (!open) return;
           const picked = matches[active];
-          if (picked) { event.preventDefault(); toggle(picked.name); }
+          if (picked) { event.preventDefault(); toggle(picked); }
           return;
         }
-        if (event.key === 'Backspace' && !query && selected.length) {
+        if (event.key === 'Backspace' && !query && selectedKeys.length) {
           event.preventDefault();
-          toggle(selected[selected.length - 1]);
+          const lastKey = selectedKeys[selectedKeys.length - 1];
+          const lastItem = safeCustomers.find(item => matchesSelectedKey(item, lastKey));
+          if (lastItem) toggle(lastItem);
+          else onChange(selectedKeys.slice(0, -1));
           return;
         }
         if (event.key === 'Escape') {
@@ -5502,12 +5607,17 @@ select.lv-input { appearance: auto; }
       const described = describedBy ? hintId + ' ' + describedBy : hintId;
       return h('div', { className: 'lv-field lv-combobox lv-tag-multi lv-relation-field' + (open ? ' is-open' : ''), ref: wrapRef },
         h('label', { className: 'lv-field-label', htmlFor: inputId }, t('customers.relationLabel')),
-        selected.length ? h('div', { className: 'lv-multi-tags' }, selected.map(name => h('span', { key: name, className: 'lv-tag-selected' },
-          h('span', { className: 'lv-tag-selected-text', title: name }, name),
-          h('button', {
-            type: 'button', className: 'lv-tag-remove', 'aria-label': fill(t('customers.relationRemove'), { name }), title: fill(t('customers.relationRemove'), { name }),
-            onMouseDown: (event) => event.preventDefault(), onClick: () => toggle(name),
-          }, h(Icon, { name: 'close', size: 12 }))))) : null,
+        selectedKeys.length ? h('div', { className: 'lv-multi-tags' }, selectedKeys.map((key, index) => {
+          const item = safeCustomers.find(candidate => matchesSelectedKey(candidate, key)) || null;
+          const label = item ? customerOptionLabel(item, dupSet) : key;
+          return h('span', { key: key + ':' + index, className: 'lv-tag-selected' },
+            h('span', { className: 'lv-tag-selected-text', title: label }, label),
+            h('button', {
+              type: 'button', className: 'lv-tag-remove', 'aria-label': fill(t('customers.relationRemove'), { name: label }), title: fill(t('customers.relationRemove'), { name: label }),
+              onMouseDown: (event) => event.preventDefault(),
+              onClick: () => { if (item) toggle(item); else onChange(selectedKeys.filter((_, idx) => idx !== index)); },
+            }, h(Icon, { name: 'close', size: 12 })));
+        })) : null,
         h('div', { className: 'lv-combobox-control' },
           h('input', {
             id: inputId, ref: inputRef, className: 'lv-input lv-combobox-input', type: 'text', role: 'combobox',
@@ -5524,16 +5634,19 @@ select.lv-input { appearance: auto; }
         h('span', { className: 'lv-field-hint', id: hintId }, t('customers.relationHint')),
         open ? h('ul', { id: listboxId, role: 'listbox', 'aria-multiselectable': 'true', 'aria-label': t('customers.relationListAria'), className: 'lv-combobox-list', ref: listRef },
           matches.length
-            ? matches.map((item, index) => h('li', {
-                key: item.id, id: inputId + '-option-' + index, role: 'option', 'aria-selected': 'false',
-                className: 'lv-combobox-option' + (index === active ? ' is-active' : ''),
-                onMouseDown: (event) => event.preventDefault(), onMouseEnter: () => setActive(index),
-                onClick: () => toggle(item.name),
-              },
-                h('span', { className: 'lv-combobox-option-main' },
-                  h('span', { className: 'lv-combobox-option-name' }, item.name),
-                  item.phone ? h('span', { className: 'lv-combobox-option-meta' }, item.phone) : null),
-                h(Icon, { name: 'plus', size: 15, className: 'lv-combobox-option-check' })))
+            ? matches.map((item, index) => {
+                const meta = customerDisambigMeta(item);
+                return h('li', {
+                  key: item.id || item.name + ':' + index, id: inputId + '-option-' + index, role: 'option', 'aria-selected': 'false',
+                  className: 'lv-combobox-option' + (index === active ? ' is-active' : ''),
+                  onMouseDown: (event) => event.preventDefault(), onMouseEnter: () => setActive(index),
+                  onClick: () => toggle(item),
+                },
+                  h('span', { className: 'lv-combobox-option-main' },
+                    h('span', { className: 'lv-combobox-option-name' }, item.name),
+                    meta ? h('span', { className: 'lv-combobox-option-meta' }, meta) : null),
+                  h(Icon, { name: 'plus', size: 15, className: 'lv-combobox-option-check' }));
+              })
             : h('li', { key: 'empty', className: 'lv-combobox-empty', role: 'option', 'aria-disabled': 'true' }, t('customers.relationNoMatches'))) : null);
     }
 
@@ -6117,7 +6230,7 @@ select.lv-input { appearance: auto; }
         event.preventDefault();
         if (busy) return;
         const cleanTitle = title.trim().replace(/\s+/g, ' ');
-        const customer = safeCustomers.find(item => item.id === customerId || item.name === customerId) || null;
+        const customer = safeCustomers.find(item => item.id === customerId) || null;
         const pickedCase = safeCases.find(item => item.id === caseId) || null;
         if (binding === 'customer' && !customer) { setError(t('event.errorCustomer')); setErrorField('customer'); return; }
         if (binding === 'case' && !pickedCase) { setError(t('event.errorCase')); setErrorField('case'); return; }
@@ -6151,6 +6264,7 @@ select.lv-input { appearance: auto; }
         h('span', { className: 'lv-binding-icon', 'aria-hidden': 'true' }, h(Icon, { name: iconName, size: 16 })),
         h('span', { className: 'lv-binding-copy' }, h('span', { className: 'lv-binding-name' }, label), h('span', { className: 'lv-binding-desc' }, desc)));
       const selectedCase = safeCases.find(item => item.id === caseId) || null;
+      const selectedCustomer = safeCustomers.find(item => item.id === customerId) || null;
       const fields = h('div', { className: 'lv-form-stack' },
         h('fieldset', { className: 'lv-binding-fieldset' },
           h('legend', { className: 'lv-field-label' }, t('event.bindingLabel')),
@@ -6159,7 +6273,12 @@ select.lv-input { appearance: auto; }
             bindingCard('customer', t('event.bindingCustomer'), t('event.bindingCustomerDesc'), 'users'),
             bindingCard('case', t('event.bindingCase'), t('event.bindingCaseDesc'), 'briefcase'))),
         binding === 'customer' ? h(CustomerCombobox, {
-          customers: safeCustomers, value: customerId, onChange: setCustomerId, t, onClearError: clearError,
+          customers: safeCustomers,
+          value: selectedCustomer ? selectedCustomer.name : '',
+          valueId: selectedCustomer ? selectedCustomer.id : '',
+          onChange: (nextName) => { if (!nextName) setCustomerId(''); },
+          onSelectCustomer: (item) => { setCustomerId(item ? item.id : ''); },
+          t, onClearError: clearError,
           inputId: 'lv-add-event-customer', invalid: errorField === 'customer' ? 'true' : undefined,
           describedBy: errorField === 'customer' ? errorId : undefined,
         }) : null,
@@ -6354,8 +6473,9 @@ select.lv-input { appearance: auto; }
     }
     function NewCaseDialog({ customers, tagOptions, t, lang, today, onClose, onSave, onBack, onGoCustomers, onDeleteTag }) {
       const panelRef = useRef(null);
-      const initialCustomer = customers.length ? customers[0].name : '';
-      const [customer, setCustomer] = useState(initialCustomer);
+      const safeCustomers = Array.isArray(customers) ? customers : [];
+      const initialCustomerId = safeCustomers.length ? safeCustomers[0].id : '';
+      const [customerFileId, setCustomerFileId] = useState(initialCustomerId);
       const [caseNumber, setCaseNumber] = useState('');
       const [tag, setTag] = useState('');
       const [title, setTitle] = useState('');
@@ -6368,7 +6488,8 @@ select.lv-input { appearance: auto; }
       const [busy, setBusy] = useState(false);
       const [error, setError] = useState('');
       const [errorField, setErrorField] = useState('');
-      const dirty = customer !== initialCustomer || caseNumber !== '' || tag !== '' || title !== '' || next !== '' || note !== '' || due !== today || !allDay || startTime !== '09:00' || endTime !== '10:00';
+      const selectedCustomer = safeCustomers.find(item => item.id === customerFileId) || null;
+      const dirty = customerFileId !== initialCustomerId || caseNumber !== '' || tag !== '' || title !== '' || next !== '' || note !== '' || due !== today || !allDay || startTime !== '09:00' || endTime !== '10:00';
       const guard = useDirtyClose(dirty);
       useDialogLifecycle(panelRef, () => (guard.confirming ? guard.keepEditing() : guard.request(onClose)));
       const errorId = 'lv-new-case-error';
@@ -6388,7 +6509,8 @@ select.lv-input { appearance: auto; }
         const cleanCaseNumber = caseNumber.trim().replace(/\s+/g, ' ');
         const cleanTag = tag.trim().replace(/\s+/g, ' ');
         const cleanNext = next.trim();
-        if (!customers.length || !customer) { setError(t('cases.errorCustomer')); setErrorField('customer'); return; }
+        const chosenCustomer = safeCustomers.find(item => item.id === customerFileId) || null;
+        if (!safeCustomers.length || !chosenCustomer || !chosenCustomer.name) { setError(t('cases.errorCustomer')); setErrorField('customer'); return; }
         if (!cleanTitle) { setError(t('cases.errorTitle')); setErrorField('title'); return; }
         if (!cleanNext) { setError(t('cases.errorNext')); setErrorField('next'); return; }
         if (!due || !isValidDate(due)) { setError(t('cases.errorDate')); setErrorField('due'); return; }
@@ -6397,24 +6519,30 @@ select.lv-input { appearance: auto; }
         setError('');
         setErrorField('');
         let result;
-        try { result = await onSave({ customer, caseNumber: cleanCaseNumber, tag: cleanTag, title: cleanTitle, next: cleanNext, note, due, allDay, startTime: allDay ? '' : startTime, endTime: allDay ? '' : endTime }); }
+        try { result = await onSave({ customer: chosenCustomer.name, customerId: chosenCustomer.customerId || '', customerFileId: chosenCustomer.id, caseNumber: cleanCaseNumber, tag: cleanTag, title: cleanTitle, next: cleanNext, note, due, allDay, startTime: allDay ? '' : startTime, endTime: allDay ? '' : endTime }); }
         catch (caught) { result = { ok: false, error: caught && caught.message ? caught.message : String(caught) }; }
         setBusy(false);
         if (!result || !result.ok) {
           setError(fill(t('cases.error'), { message: result && result.error ? result.error : t('error.unknown') }));
           if (result && (result.code === 'case-number-exists' || result.code === 'case-number-too-long')) setErrorField('caseNumber');
           else if (result && result.code === 'tag-too-long') setErrorField('tag');
+          else if (result && (result.code === 'customer-not-found' || result.code === 'customer-required' || result.code === 'customer-ambiguous')) setErrorField('customer');
         }
       }
 
       const fields = h('div', { className: 'lv-form-stack' },
-        !customers.length ? h('div', { className: 'lv-form-warning' },
+        !safeCustomers.length ? h('div', { className: 'lv-form-warning' },
           h(Icon, { name: 'alert', size: 16, strokeWidth: 2 }),
           h('span', null, t('cases.noCustomersHint'), ' ',
             onGoCustomers ? h('button', { type: 'button', className: 'lv-form-link', onClick: () => guard.request(onGoCustomers) }, t('cases.goCustomers')) : null)) : null,
         h(CustomerCombobox, {
-          customers, value: customer, onChange: setCustomer, onClearError: clearError,
-          t, disabled: !customers.length, invalid: invalid('customer'), describedBy: described('customer'),
+          customers: safeCustomers,
+          value: selectedCustomer ? selectedCustomer.name : '',
+          valueId: customerFileId,
+          onChange: (nextName) => { if (!nextName) setCustomerFileId(''); },
+          onSelectCustomer: (item) => { setCustomerFileId(item ? item.id : ''); },
+          onClearError: clearError,
+          t, disabled: !safeCustomers.length, invalid: invalid('customer'), describedBy: described('customer'),
           inputId: 'lv-new-case-customer',
         }),
         h('label', { className: 'lv-field' },
@@ -6492,18 +6620,21 @@ select.lv-input { appearance: auto; }
 
     function EditCaseDialog({ item, customers, tagOptions, t, lang, onClose, onSave, onDeleteTag }) {
       const panelRef = useRef(null);
-      const initialCustomer = item.customer || (customers.length ? customers[0].name : '');
+      const safeCustomers = Array.isArray(customers) ? customers : [];
+      const matchedCustomer = findCustomerForCase(safeCustomers, item);
+      const initialCustomerId = matchedCustomer ? matchedCustomer.id : (safeCustomers.length ? safeCustomers[0].id : '');
       const initialTitle = item.title || '';
       const initialCaseNumber = item.caseNumber || '';
       const initialTag = item.tag || '';
-      const [customer, setCustomer] = useState(initialCustomer);
+      const [customerFileId, setCustomerFileId] = useState(initialCustomerId);
       const [title, setTitle] = useState(initialTitle);
       const [caseNumber, setCaseNumber] = useState(initialCaseNumber);
       const [tag, setTag] = useState(initialTag);
       const [busy, setBusy] = useState(false);
       const [error, setError] = useState('');
       const [errorField, setErrorField] = useState('');
-      const dirty = customer !== initialCustomer || title !== initialTitle || caseNumber !== initialCaseNumber || tag !== initialTag;
+      const selectedCustomer = safeCustomers.find(candidate => candidate.id === customerFileId) || null;
+      const dirty = customerFileId !== initialCustomerId || title !== initialTitle || caseNumber !== initialCaseNumber || tag !== initialTag;
       const guard = useDirtyClose(dirty);
       useDialogLifecycle(panelRef, () => (guard.confirming ? guard.keepEditing() : guard.request(onClose)));
       const errorId = 'lv-edit-case-error';
@@ -6521,13 +6652,14 @@ select.lv-input { appearance: auto; }
         const cleanTitle = title.trim().replace(/\s+/g, ' ');
         const cleanCaseNumber = caseNumber.trim().replace(/\s+/g, ' ');
         const cleanTag = tag.trim().replace(/\s+/g, ' ');
-        if (!customers.length || !customer) { setError(t('cases.errorCustomer')); setErrorField('customer'); return; }
+        const chosenCustomer = safeCustomers.find(candidate => candidate.id === customerFileId) || null;
+        if (!safeCustomers.length || !chosenCustomer || !chosenCustomer.name) { setError(t('cases.errorCustomer')); setErrorField('customer'); return; }
         if (!cleanTitle) { setError(t('cases.errorTitle')); setErrorField('title'); return; }
         setBusy(true);
         setError('');
         setErrorField('');
         let result;
-        try { result = await onSave({ id: item.id, customer, title: cleanTitle, caseNumber: cleanCaseNumber, tag: cleanTag }); }
+        try { result = await onSave({ id: item.id, customer: chosenCustomer.name, customerId: chosenCustomer.customerId || '', customerFileId: chosenCustomer.id, title: cleanTitle, caseNumber: cleanCaseNumber, tag: cleanTag }); }
         catch (caught) { result = { ok: false, error: caught && caught.message ? caught.message : String(caught) }; }
         setBusy(false);
         if (!result || !result.ok) {
@@ -6535,16 +6667,21 @@ select.lv-input { appearance: auto; }
           setError(fill(t('cases.errorUpdate'), { message: result && result.error ? result.error : t('error.unknown') }));
           if (code === 'case-number-exists' || code === 'case-number-too-long') setErrorField('caseNumber');
           else if (code === 'title-required' || code === 'title-too-long') setErrorField('title');
-          else if (code === 'customer-not-found' || code === 'customer-required') setErrorField('customer');
+          else if (code === 'customer-not-found' || code === 'customer-required' || code === 'customer-ambiguous') setErrorField('customer');
           else if (code === 'tag-too-long') setErrorField('tag');
         }
       }
       const fields = h('div', { className: 'lv-form-stack' },
-        !customers.length ? h('div', { className: 'lv-form-warning' },
+        !safeCustomers.length ? h('div', { className: 'lv-form-warning' },
           h(Icon, { name: 'alert', size: 16, strokeWidth: 2 }), h('span', null, t('cases.noCustomersHint'))) : null,
         h(CustomerCombobox, {
-          customers, value: customer, onChange: setCustomer, onClearError: clearError,
-          t, disabled: !customers.length, invalid: invalid('customer'), describedBy: described('customer'),
+          customers: safeCustomers,
+          value: selectedCustomer ? selectedCustomer.name : '',
+          valueId: customerFileId,
+          onChange: (nextName) => { if (!nextName) setCustomerFileId(''); },
+          onSelectCustomer: (customerItem) => { setCustomerFileId(customerItem ? customerItem.id : ''); },
+          onClearError: clearError,
+          t, disabled: !safeCustomers.length, invalid: invalid('customer'), describedBy: described('customer'),
           inputId: 'lv-edit-case-customer',
         }),
         h('label', { className: 'lv-field' },
@@ -6603,7 +6740,9 @@ select.lv-input { appearance: auto; }
         email: customer ? customer.email : '',
         status: customerTier(customer ? customer.status : 'C'),
         tags: customerTags(customer),
-        relations: customer && Array.isArray(customer.relations) ? customer.relations.slice() : [],
+        relations: customer && Array.isArray(customer.relationIds) && customer.relationIds.length
+          ? customer.relationIds.slice()
+          : (customer && Array.isArray(customer.relations) ? customer.relations.slice() : []),
         notes: customer ? (customer.notes || '') : '',
       };
       const [name, setName] = useState(initial.name);
@@ -6690,7 +6829,9 @@ select.lv-input { appearance: auto; }
           email: customer ? customer.email : '',
           status: customerTier(customer ? customer.status : 'C'),
           tags: customerTags(customer),
-          relations: customer && Array.isArray(customer.relations) ? customer.relations.slice() : [],
+          relations: customer && Array.isArray(customer.relationIds) && customer.relationIds.length
+            ? customer.relationIds.slice()
+            : (customer && Array.isArray(customer.relations) ? customer.relations.slice() : []),
           notes: customer ? (customer.notes || '') : '',
         };
         setName(next.name); setGender(next.gender); setBirthday(next.birthday); setAge(next.age); setAddress(next.address);
@@ -6886,6 +7027,7 @@ select.lv-input { appearance: auto; }
         }),
         h(CustomerMultiCombobox, {
           customers, value: relations, onChange: (next) => { setRelations(next); clearError(); }, t,
+          excludeIds: editing && customer ? [customer.id] : [],
           excludeNames: [name.trim(), customer ? customer.name : ''].filter(Boolean),
           invalid: errorField === 'relation' ? 'true' : undefined,
           describedBy: errorField === 'relation' ? errorId : undefined,
@@ -6981,8 +7123,39 @@ select.lv-input { appearance: auto; }
           h('dt', null, label),
           h('dd', null, value));
       }
-      const relationsList = customer && Array.isArray(customer.relations) ? customer.relations : [];
       const allCustomers = Array.isArray(customers) ? customers : [];
+      const relationTargets = (() => {
+        if (!customer) return [];
+        const entries = [];
+        if (Array.isArray(customer.relationRefs) && customer.relationRefs.length) {
+          for (const ref of customer.relationRefs) {
+            if (!ref) continue;
+            const target = allCustomers.find(item => (ref.customerId && item.customerId === ref.customerId) || (ref.id && item.id === ref.id)) || null;
+            entries.push({ label: ref.name || (target && target.name) || ref.id || '', target });
+          }
+        } else if (Array.isArray(customer.relationIds) && customer.relationIds.length) {
+          for (const id of customer.relationIds) {
+            const target = allCustomers.find(item => item.id === id) || null;
+            entries.push({ label: (target && target.name) || id, target });
+          }
+        } else if (Array.isArray(customer.relations) && customer.relations.length) {
+          for (const relName of customer.relations) {
+            const matches = allCustomers.filter(item => item.name === relName);
+            entries.push({ label: relName, target: matches.length ? matches[0] : null });
+          }
+        }
+        const seen = new Set();
+        const out = [];
+        for (const entry of entries) {
+          if (!entry.label) continue;
+          const key = entry.target ? ('id:' + entry.target.id) : ('name:' + entry.label);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          out.push(entry);
+        }
+        return out;
+      })();
+      const duplicateNames = duplicateCustomerNames(allCustomers);
       const computedInsAge = customer && customer.birthday ? computeInsuranceAge(customer.birthday, today) : null;
       const manualAge = customer && customer.age !== null && customer.age !== undefined && customer.age !== '' ? Number(customer.age) : null;
       const ageDisplay = customer
@@ -7014,24 +7187,27 @@ select.lv-input { appearance: auto; }
             h('span', { className: 'lv-customer-hero-meta-value' }, customer.address || t('customers.addressEmpty')))),
         h('div', { className: 'lv-customer-hero-relations' },
           h('span', { className: 'lv-customer-hero-meta-label' }, t('customers.relationsTitle')),
-          relationsList.length
-            ? h('span', { className: 'lv-relation-pills' }, relationsList.map(relName => {
-                const target = allCustomers.find(item => item.name === relName);
+          relationTargets.length
+            ? h('span', { className: 'lv-relation-pills' }, relationTargets.map(({ label, target }) => {
                 const targetTier = target ? customerTier(target.status) : null;
                 const targetLabel = targetTier ? customerTierLabel(targetTier, t) : '';
+                const disambig = target && duplicateNames.has(target.name)
+                  ? [target.phone, target.birthday ? String(target.birthday).slice(0, 7) : ''].filter(Boolean).join(' · ')
+                  : '';
+                const openName = disambig ? label + '（' + disambig + '）' : label;
                 if (target && onOpenCustomer) {
                   return h('button', {
-                    key: relName, type: 'button', className: 'lv-relation-pill',
-                    title: fill(t('customers.relationOpen'), { name: relName }),
-                    'aria-label': targetTier ? fill(t('customers.relationPillAria'), { name: relName, tier: targetTier }) : relName,
+                    key: target.id || label, type: 'button', className: 'lv-relation-pill',
+                    title: fill(t('customers.relationOpen'), { name: openName }),
+                    'aria-label': targetTier ? fill(t('customers.relationPillAria'), { name: openName, tier: targetTier }) : openName,
                     onClick: () => guard.request(() => onOpenCustomer(target.id)),
                   },
                     h(Icon, { name: 'user', size: 13 }),
-                    h('span', null, relName),
+                    h('span', null, label),
                     targetTier ? h('span', { className: 'lv-status lv-tier lv-tier--' + targetTier.toLowerCase(), title: targetLabel }, targetTier) : null,
                     h(Icon, { name: 'chevronRight', size: 13 }));
                 }
-                return h('span', { key: relName, className: 'lv-relation-chip' }, relName);
+                return h('span', { key: label, className: 'lv-relation-chip' }, label);
               }))
             : h('span', { className: 'lv-customer-hero-empty' }, t('customers.noRelations')))) : null;
 
@@ -8713,7 +8889,7 @@ select.lv-input { appearance: auto; }
             })))))),
         openCase ? h(CaseDialog, {
           key: openCase.id + ':' + (openCaseEventId || ''), item: openCase, occurrenceId: openCaseEventId,
-          customer: customers.find(item => String(item.name || '').trim() === String(openCase.customer || '').trim()) || null,
+          customer: findCustomerForCase(customers, openCase),
           t, lang, today: snapshot.today,
           calendarDates: (snapshot.days || []).map(day => day.date),
           onClose: closeCase, onSave: saveCase, onSaveHistoryRecord: saveHistoryRecord, onDeleteCaseEvent: deleteCaseEvent, onDeleteHistoryRecord: deleteHistoryRecord, onCloseCase: markCaseClosed, onReopenCase: markCaseReopened, onViewCalendar: viewCalendar, onOpenCustomer: showCustomer,

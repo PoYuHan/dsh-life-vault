@@ -392,12 +392,20 @@ test('customers can be created and updated in 客戶 notes', async () => {
     assert.equal(attrs.title, undefined);
     assert.equal(attrs.tags, undefined);
     assert.deepEqual(attrs.關係, []);
+    assert.match(created.customerId, /^cust-\d{8}-[0-9a-f]{6}$/);
+    assert.equal(attrs.客戶ID, created.customerId);
 
-    await rejectsCode(store.createCustomer({ name: '新客戶' }), 'customer-exists');
+    // Duplicate customer names are allowed with unique file stems and distinct customer IDs.
+    const duplicateResult = await store.createCustomer({ name: '新客戶', phone: '0912-222-333' });
+    const duplicates = duplicateResult.customers.filter(customer => customer.name === '新客戶');
+    assert.equal(duplicates.length, 2);
+    assert.deepEqual(duplicates.map(item => item.id).sort(), ['新客戶', '新客戶-2'].sort());
+    assert.notEqual(duplicates[0].customerId, duplicates[1].customerId);
+    assert.equal(fs.existsSync(path.join(dir, '客戶', '新客戶-2.md')), true);
     await rejectsCode(store.createCustomer({ name: '' }), 'name-required');
 
     result = await store.updateCustomer({ id: created.id, phone: '0912-333-444', status: '活躍', notes: '更新備註' });
-    created = result.customers.find(customer => customer.name === '新客戶');
+    created = result.customers.find(customer => customer.id === created.id);
     assert.equal(created.phone, '0912-333-444');
     assert.equal(created.status, '活躍');
     assert.equal(created.notes, '更新備註');
@@ -420,7 +428,8 @@ test('renaming a customer renames the note and updates linked cases', async () =
     assert.equal(fs.existsSync(path.join(dir, '客戶', '王先生.md')), false);
     assert.equal(fs.existsSync(path.join(dir, '客戶', '王大明.md')), true);
     const caseText = fs.readFileSync(path.join(dir, '案件', '理賠-王先生-意外骨折.md'), 'utf8');
-    assert.match(caseText, /客戶: "王大明"/);
+    assert.match(caseText, /^客戶: "\[\[王大明\]\]"$/m);
+    assert.match(caseText, new RegExp('^客戶ID: "' + wang.customerId + '"$', 'm'));
   } finally { clean(dir); }
 });
 
@@ -444,7 +453,8 @@ test('createCase writes a vault case note and links it to the customer', async (
     assert.ok(customer.caseIds.includes(created.id));
     const markdown = fs.readFileSync(path.join(dir, '案件', '新投保-陳小姐-重大疾病險.md'), 'utf8');
     assert.match(markdown, /^案件編號: ""$/m);
-    assert.match(markdown, /客戶: "陳小姐"/);
+    assert.match(markdown, /^客戶: "\[\[陳小姐\]\]"$/m);
+    assert.match(markdown, new RegExp('^客戶ID: "' + customer.customerId + '"$', 'm'));
     assert.doesNotMatch(markdown, /^類型:/m);
     assert.doesNotMatch(markdown, /^tags:/m);
     assert.match(markdown, /> \*\*準備建議書\*\*　·　到期日：2026-12-30/);
@@ -969,7 +979,8 @@ test('updateCaseMeta edits title, customer and case number in place and preserve
     assert.match(markdown, /^title: "李小姐｜ 癌症險規劃"$/m);
     assert.match(markdown, /^# 李小姐｜ 癌症險規劃$/m);
     assert.match(markdown, /^案件編號: "CASE-42"$/m);
-    assert.match(markdown, /^客戶: "王先生"$/m);
+    assert.match(markdown, /^客戶: "\[\[王先生\]\]"$/m);
+    assert.match(markdown, /^客戶ID: "cust-demo-\d{2}"$/m);
     assert.match(markdown, /^狀態: .+$/m);
     assert.match(markdown, /- 業務員：小美\n- 保單號：申請編號 DEMO-0005（示範資料）/);
     assert.match(markdown, /> \*\*回覆核保照會：補家族病史說明\*\*　·　到期日：2026-12-29/);
@@ -1893,7 +1904,7 @@ test('renaming and deleting a customer rewrites or removes its relations on othe
     ].join('\n'));
     snapshot = store.snapshot();
     const manual = snapshot.customers.find(customer => customer.name === '手動關係');
-    assert.deepEqual(manual.relations, ['關聯乙', '關聯丙', '關聯甲'].sort((a, b) => a.localeCompare(b, 'zh-Hant')));
+    assert.deepEqual(manual.relations, ['乙', '關聯丙', '關聯甲'].sort((a, b) => a.localeCompare(b, 'zh-Hant')));
     // Reading normalizes in memory only: the raw file stays exactly as hand-written.
     assert.equal(readRelation('手動關係'), '關係: ["[[客戶/關聯乙|乙]]","[[關聯丙#備註]]","[[關聯乙]]","關聯甲"]');
     assert.equal(readRelation('關聯乙'), '關係: ["[[關聯丁]]"]');
@@ -1909,7 +1920,7 @@ test('renaming and deleting a customer rewrites or removes its relations on othe
     assert.equal(readRelation('關聯丙'), '關係: ["[[關聯戊]]"]');
     assert.equal(readRelation('關聯戊'), '關係: ["[[關聯丙]]"]');
     assert.equal(readRelation('手動關係'), '關係: ["[[客戶/關聯乙|乙]]","[[關聯丙#備註]]","[[關聯甲二]]"]');
-    assert.deepEqual(snapshot.customers.find(customer => customer.name === '手動關係').relations, ['關聯乙', '關聯丙', '關聯甲二'].sort((a, b) => a.localeCompare(b, 'zh-Hant')));
+    assert.deepEqual(snapshot.customers.find(customer => customer.name === '手動關係').relations, ['乙', '關聯丙', '關聯甲二'].sort((a, b) => a.localeCompare(b, 'zh-Hant')));
 
     // Delete 丙: it is removed from 戊 and from the hand-written note; the other links stay as written.
     const bing = snapshot.customers.find(customer => customer.name === '關聯丙');
@@ -1927,7 +1938,7 @@ test('renaming and deleting a customer rewrites or removes its relations on othe
     assert.equal(readRelation('關聯乙'), '關係: []');
     assert.equal(snapshot.customers.find(customer => customer.name === '關聯甲二').relations.length, 0);
     assert.equal(snapshot.customers.find(customer => customer.name === '關聯乙').relations.length, 0);
-    assert.deepEqual(snapshot.customers.find(customer => customer.name === '手動關係').relations, ['關聯乙', '關聯甲二'].sort((a, b) => a.localeCompare(b, 'zh-Hant')));
+    assert.deepEqual(snapshot.customers.find(customer => customer.name === '手動關係').relations, ['乙', '關聯甲二'].sort((a, b) => a.localeCompare(b, 'zh-Hant')));
   } finally { clean(dir); }
 });
 
@@ -2679,7 +2690,9 @@ test('renaming a customer syncs linked cases and bidirectional relation mirrors'
     assert.equal(result.cases.find(item => item.id === '理賠-林太太-住院醫療').customer, '林夫人');
     assert.equal(fs.existsSync(path.join(dir, '客戶', '林太太.md')), false);
     assert.equal(fs.existsSync(path.join(dir, '客戶', '林夫人.md')), true);
-    assert.match(fs.readFileSync(path.join(dir, '案件', '理賠-林太太-住院醫療.md'), 'utf8'), /^客戶: "林夫人"$/m);
+    const renamedCaseText = fs.readFileSync(path.join(dir, '案件', '理賠-林太太-住院醫療.md'), 'utf8');
+    assert.match(renamedCaseText, /^客戶: "\[\[林夫人\]\]"$/m);
+    assert.match(renamedCaseText, new RegExp('^客戶ID: "' + lin.customerId + '"$', 'm'));
     assert.equal(relationLine('林夫人'), '關係: ["[[林先生]]","[[林小妹]]"]');
     assert.equal(relationLine('林先生'), '關係: ["[[林夫人]]","[[林小妹]]"]');
     assert.equal(relationLine('林小妹'), '關係: ["[[林夫人]]","[[林先生]]"]');
@@ -2693,6 +2706,15 @@ test('canonical DemoVault snapshot exposes the full expected dataset', () => {
   assert.equal(snapshot.customers.length, 20);
   assert.equal(snapshot.routines.length, 5);
   assert.equal(snapshot.selfEvents.length, 6);
+  assert.equal(snapshot.customers.every(customer => /^cust-demo-\d{2}$/.test(customer.customerId || '')), true);
+  assert.equal(new Set(snapshot.customers.map(customer => customer.customerId)).size, 20);
+  const demoIds = new Set(snapshot.customers.map(customer => customer.id));
+  for (const caseItem of snapshot.cases) {
+    assert.match(caseItem.customerLinkTarget || '', /^.+$/, caseItem.id + ' customer wikilink target');
+    assert.equal(caseItem.customerIsWikilink, true, caseItem.id + ' uses wikilink');
+    assert.match(caseItem.customerId || '', /^cust-demo-\d{2}$/, caseItem.id + ' customerId');
+    assert.equal(demoIds.has(caseItem.customerFileId), true, caseItem.id + ' resolved customer file');
+  }
   const markdownFiles = relative => fs.readdirSync(path.join(demoVault, relative)).filter(name => name.endsWith('.md'));
   assert.equal(markdownFiles('每日').length, 10);
   assert.equal(markdownFiles('範本').length, 4);
@@ -3047,14 +3069,14 @@ test('inspectVault reports a clean up-to-date vault with zero warnings', () => {
     initializeVault(root);
     seedVaultFiles(root);
     fs.writeFileSync(path.join(root, '客戶', '王先生.md'), [
-      '---', '姓名: "王先生"', '性別: "男"', '生日: "1983-05-12"', '年齡: ""',
+      '---', '姓名: "王先生"', '客戶ID: "cust-clean-01"', '性別: "男"', '生日: "1983-05-12"', '年齡: ""',
       '電話: "0912-000-000"', '地址: "台北市中山區民生東路二段 145 號 6 樓"', 'Email: ""',
       '狀態: "C"', '標籤: []', '關係: []', '---', '', '# 王先生', '',
       '## 備註', '', '## 拜訪紀錄', '', '## 關聯案件', '![[客戶案件.base#客戶案件]]', '',
     ].join('\n'), 'utf8');
     fs.writeFileSync(path.join(root, '案件', '測試案件.md'), [
-      '---', 'title: "測試案件"', '案件編號: ""', '客戶: "王先生"', '狀態: "洽談中"',
-      '標籤: "醫療"', '下一步: "追蹤"', 'due: 2026-12-30', '---', '', '# 測試案件', '',
+      '---', 'title: "測試案件"', '案件編號: ""', '客戶: "[[王先生]]"', '客戶ID: "cust-clean-01"',
+      '狀態: "洽談中"', '標籤: "醫療"', '下一步: "追蹤"', 'due: 2026-12-30', '---', '', '# 測試案件', '',
       '## 基本資料', '- 險種：醫療', '', '## 進度紀錄', '', '### 2026-12-22｜建立案件', '- 建立案件', '',
     ].join('\n'), 'utf8');
     fs.writeFileSync(path.join(root, '例行', '晨會.md'), [
@@ -3160,14 +3182,15 @@ test('inspectVault reports missing folders, legacy fields, outdated templates an
 
     const customers = report.categories.find(category => category.key === 'customers');
     assert.equal(customers.checked, 5);
-    assert.equal(customers.issueCount, 15);
-    assert.deepEqual(customers.missingFields, { '性別': 5, '生日 / 年齡': 5, '地址': 5 });
+    assert.equal(customers.issueCount, 20);
+    assert.deepEqual(customers.missingFields, { '客戶ID': 5, '性別': 5, '生日 / 年齡': 5, '地址': 5 });
     assert.equal(customers.truncated, false);
 
     const cases = report.categories.find(category => category.key === 'cases');
     assert.equal(cases.checked, 2);
-    assert.equal(cases.issueCount, 5);
+    assert.equal(cases.issueCount, 9);
     assert.deepEqual(cases.missingFields, {
+      '客戶ID': 2, '客戶未使用 Obsidian 連結': 2,
       '標籤': 1, '下一步': 1, 'due': 1, '## 進度紀錄': 1, '客戶不存在：不存在客戶': 1,
     });
 
@@ -3187,8 +3210,156 @@ test('inspectVault reports missing folders, legacy fields, outdated templates an
     assert.ok(report.legacyItems.some(item => item.includes('案件/舊案件.md') && item.includes('tags')));
     assert.ok(report.legacyItems.some(item => item.includes('例行/舊例.md') && item.includes('endRecur')));
     assert.equal(report.legacyItems.length, 10);
-    assert.equal(report.summary.warningCount, 41);
+    assert.equal(report.summary.warningCount, 50);
     assert.equal(report.summary.missingFoldersCount, 1);
     assert.equal(report.summary.missingTemplatesCount, 4);
+  } finally { removeDirectory(parent); }
+});
+
+test('duplicate-named customers bind cases, mirror visits and isolate rename/delete', async () => {
+  const dir = makeCopy();
+  try {
+    const store = makeStore(dir);
+    let snapshot = await store.createCustomer({ name: '同名客戶', phone: '0912-111-001' });
+    snapshot = await store.createCustomer({ name: '同名客戶', phone: '0912-111-002' });
+    const duplicates = snapshot.customers.filter(customer => customer.name === '同名客戶');
+    assert.equal(duplicates.length, 2);
+    const first = duplicates.find(customer => customer.id === '同名客戶');
+    const second = duplicates.find(customer => customer.id === '同名客戶-2');
+    assert.ok(first);
+    assert.ok(second);
+    assert.match(first.customerId, /^cust-\d{8}-[0-9a-f]{6}$/);
+    assert.match(second.customerId, /^cust-\d{8}-[0-9a-f]{6}$/);
+    assert.notEqual(first.customerId, second.customerId);
+
+    await rejectsCode(
+      store.createCase({ customer: '同名客戶', title: '模糊案件', next: '追蹤', due: '2026-12-30' }),
+      'customer-ambiguous',
+    );
+
+    snapshot = await store.createCase({
+      customerId: first.customerId, title: '同名案件一', next: '追蹤一', due: '2026-12-30',
+    });
+    snapshot = await store.createCase({
+      customerFileId: second.id, title: '同名案件二', next: '追蹤二', due: '2026-12-31',
+    });
+    const caseOne = snapshot.cases.find(item => item.title === '同名案件一');
+    const caseTwo = snapshot.cases.find(item => item.title === '同名案件二');
+    assert.equal(caseOne.customerFileId, '同名客戶');
+    assert.equal(caseOne.customerId, first.customerId);
+    assert.equal(caseTwo.customerFileId, '同名客戶-2');
+    assert.equal(caseTwo.customerId, second.customerId);
+    const caseOneRaw = fs.readFileSync(path.join(dir, '案件', caseOne.id + '.md'), 'utf8');
+    const caseTwoRaw = fs.readFileSync(path.join(dir, '案件', caseTwo.id + '.md'), 'utf8');
+    assert.match(caseOneRaw, /^客戶: "\[\[同名客戶\]\]"$/m);
+    assert.match(caseOneRaw, new RegExp('^客戶ID: "' + first.customerId + '"$', 'm'));
+    assert.match(caseTwoRaw, /^客戶: "\[\[同名客戶-2\|同名客戶\]\]"$/m);
+    assert.match(caseTwoRaw, new RegExp('^客戶ID: "' + second.customerId + '"$', 'm'));
+
+    snapshot = await store.addCaseEvent({ id: caseOne.id, next: '事件一', due: '2027-01-02', note: '備註一' });
+    snapshot = await store.addCaseEvent({ id: caseTwo.id, next: '事件二', due: '2027-01-03', note: '備註二' });
+    const visitOne = snapshot.customers.find(item => item.id === '同名客戶').visits.find(visit => visit.title === '事件一');
+    const visitTwo = snapshot.customers.find(item => item.id === '同名客戶-2').visits.find(visit => visit.title === '事件二');
+    assert.ok(visitOne);
+    assert.ok(visitTwo);
+    assert.equal(snapshot.customers.find(item => item.id === '同名客戶').visits.some(visit => visit.title === '事件二'), false);
+    assert.equal(snapshot.customers.find(item => item.id === '同名客戶-2').visits.some(visit => visit.title === '事件一'), false);
+
+    snapshot = await store.createCustomer({
+      name: '同名朋友',
+      relations: [first.customerId, second.id],
+    });
+    const friend = snapshot.customers.find(item => item.name === '同名朋友');
+    assert.deepEqual(friend.relationIds.slice().sort(), ['同名客戶', '同名客戶-2'].sort());
+    assert.equal(
+      fs.readFileSync(path.join(dir, '客戶', '同名客戶.md'), 'utf8').match(/^關係: .*$/m)?.[0],
+      '關係: ["[[同名朋友]]"]',
+    );
+    assert.equal(
+      fs.readFileSync(path.join(dir, '客戶', '同名客戶-2.md'), 'utf8').match(/^關係: .*$/m)?.[0],
+      '關係: ["[[同名朋友]]"]',
+    );
+
+    // Renaming the second duplicate updates only its own case and relation mirrors.
+    snapshot = await store.updateCustomer({ id: '同名客戶-2', name: '改名客戶' });
+    assert.equal(fs.existsSync(path.join(dir, '客戶', '同名客戶-2.md')), false);
+    assert.equal(fs.existsSync(path.join(dir, '客戶', '改名客戶.md')), true);
+    const caseOneAfterRename = snapshot.cases.find(item => item.id === caseOne.id);
+    const caseTwoAfterRename = snapshot.cases.find(item => item.id === caseTwo.id);
+    assert.equal(caseOneAfterRename.customer, '同名客戶');
+    assert.equal(caseOneAfterRename.customerFileId, '同名客戶');
+    assert.equal(caseOneAfterRename.customerId, first.customerId);
+    assert.equal(caseTwoAfterRename.customer, '改名客戶');
+    assert.equal(caseTwoAfterRename.customerFileId, '改名客戶');
+    assert.equal(caseTwoAfterRename.customerId, second.customerId);
+    assert.equal(
+      fs.readFileSync(path.join(dir, '客戶', '同名朋友.md'), 'utf8').match(/^關係: .*$/m)?.[0],
+      '關係: ["[[同名客戶]]","[[改名客戶]]"]',
+    );
+
+    // Deleting the first duplicate removes only its own relation mirror.
+    snapshot = await store.deleteCustomer({ id: '同名客戶' });
+    assert.equal(fs.existsSync(path.join(dir, '客戶', '同名客戶.md')), false);
+    assert.equal(snapshot.customers.some(item => item.id === '同名客戶'), false);
+    assert.ok(snapshot.customers.some(item => item.id === '改名客戶'));
+    assert.equal(
+      fs.readFileSync(path.join(dir, '客戶', '同名朋友.md'), 'utf8').match(/^關係: .*$/m)?.[0],
+      '關係: ["[[改名客戶]]"]',
+    );
+    assert.equal(
+      fs.readFileSync(path.join(dir, '客戶', '改名客戶.md'), 'utf8').match(/^關係: .*$/m)?.[0],
+      '關係: ["[[同名朋友]]"]',
+    );
+  } finally { clean(dir); }
+});
+
+test('legacy plain-text cases read/link and inspectVault warns until lazily upgraded', async () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-life-vault-legacy-case-'));
+  const root = path.join(parent, 'LegacyCaseVault');
+  try {
+    initializeVault(root);
+    seedVaultFiles(root);
+    const customerFile = path.join(root, '客戶', '王先生.md');
+    fs.writeFileSync(customerFile, [
+      '---', '姓名: "王先生"', '性別: "男"', '生日: "1983-05-12"', '年齡: ""',
+      '電話: "0912-000-000"', '地址: "台北市中山區民生東路二段 145 號 6 樓"', 'Email: ""',
+      '狀態: "C"', '標籤: []', '關係: []', '---', '', '# 王先生', '',
+      '## 備註', '', '## 拜訪紀錄', '', '## 關聯案件', '![[客戶案件.base#客戶案件]]', '',
+    ].join('\n'), 'utf8');
+    const caseFile = path.join(root, '案件', '舊格式案件.md');
+    fs.writeFileSync(caseFile, [
+      '---', 'title: "舊格式案件"', '案件編號: ""', '客戶: 王先生', '狀態: "洽談中"',
+      '標籤: "測試"', '下一步: "追蹤"', 'due: 2026-12-30', '---', '', '# 舊格式案件', '',
+      '## 進度紀錄', '', '### 2026-12-22｜建立案件', '- 建立案件', '',
+    ].join('\n'), 'utf8');
+
+    const store = createVaultStore({ root, clock: () => FIXED_NOW });
+    let snapshot = store.snapshot();
+    const legacyCase = snapshot.cases.find(item => item.id === '舊格式案件');
+    assert.equal(legacyCase.customer, '王先生');
+    assert.equal(legacyCase.customerFileId, '王先生');
+    assert.equal(legacyCase.customerIsWikilink, false);
+    assert.deepEqual(snapshot.customers.find(item => item.id === '王先生').caseIds, ['舊格式案件']);
+
+    let report = inspectVault(root);
+    const customersCategory = report.categories.find(category => category.key === 'customers');
+    const casesCategory = report.categories.find(category => category.key === 'cases');
+    assert.deepEqual(customersCategory.missingFields, { '客戶ID': 1 });
+    assert.deepEqual(casesCategory.missingFields, { '客戶ID': 1, '客戶未使用 Obsidian 連結': 1 });
+    assert.equal(report.summary.warningCount, 3);
+
+    snapshot = await store.updateCustomer({ id: '王先生', phone: '0912-000-999' });
+    const upgradedCustomer = snapshot.customers.find(item => item.id === '王先生');
+    assert.match(upgradedCustomer.customerId, /^cust-\d{8}-[0-9a-f]{6}$/);
+    const upgradedCase = snapshot.cases.find(item => item.id === '舊格式案件');
+    assert.equal(upgradedCase.customerIsWikilink, true);
+    assert.equal(upgradedCase.customerFileId, '王先生');
+    assert.equal(upgradedCase.customerId, upgradedCustomer.customerId);
+    const upgradedRaw = fs.readFileSync(caseFile, 'utf8');
+    assert.match(upgradedRaw, /^客戶: "\[\[王先生\]\]"$/m);
+    assert.match(upgradedRaw, new RegExp('^客戶ID: "' + upgradedCustomer.customerId + '"$', 'm'));
+    report = inspectVault(root);
+    assert.equal(report.summary.warningCount, 0);
+    assert.equal(report.status, 'ok');
   } finally { removeDirectory(parent); }
 });

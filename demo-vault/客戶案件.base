@@ -6,7 +6,8 @@ views:
   - type: table
     name: 客戶案件
     filters:
-      and:
+      or:
+        - file.hasLink(this.file)
         - note["客戶"] == this.file.name
     order:
       - file.name

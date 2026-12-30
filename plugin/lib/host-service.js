@@ -745,7 +745,8 @@ export function createHostService(options = {}) {
           if (date && !(item.due === date || events.some(event => event.due === date))) continue;
           if (month && !((item.due || '').startsWith(month) || events.some(event => (event.due || '').startsWith(month)))) continue;
           if (!matchesQuery([
-            item.id, item.title, item.customer, item.caseNumber, item.tag, item.next, item.status,
+            item.id, item.title, item.customer, item.customerId, item.customerFileId,
+            item.caseNumber, item.tag, item.next, item.status,
             ...events.map(event => event.next), ...events.map(event => event.id),
           ])) continue;
           total++;
@@ -754,6 +755,8 @@ export function createHostService(options = {}) {
             id: item.id,
             title: item.title,
             customer: item.customer,
+            customerId: item.customerId || '',
+            customerFileId: item.customerFileId || '',
             caseNumber: item.caseNumber || '',
             status: item.status,
             tag: item.tag || '',
@@ -788,7 +791,7 @@ export function createHostService(options = {}) {
           if (date && !visits.some(visit => visit.date === date)) continue;
           if (month && !visits.some(visit => (visit.date || '').startsWith(month))) continue;
           if (!matchesQuery([
-            item.id, item.name, item.gender, item.birthday, item.address,
+            item.id, item.customerId, item.name, item.gender, item.birthday, item.address,
             item.phone, item.email, item.status,
             ...(Array.isArray(item.tags) ? item.tags : []),
             ...(Array.isArray(item.relations) ? item.relations : []),
@@ -797,6 +800,7 @@ export function createHostService(options = {}) {
           if (items.length >= MAX_QUERY_ITEMS) continue;
           items.push({
             id: item.id,
+            customerId: item.customerId || '',
             name: item.name,
             gender: item.gender || '',
             birthday: item.birthday || '',

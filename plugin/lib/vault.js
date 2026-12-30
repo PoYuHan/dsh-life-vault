@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
 /** An error whose message is safe to show in the workbench. */
 export class VaultError extends Error {
@@ -796,12 +797,16 @@ function parseCase(name, text) {
   const status = textValue('狀態').trim();
   const next = primary ? (primary.completed ? '—' : primary.next) : textValue('下一步').trim();
   const allDay = primary ? primary.allDay !== false : (attrs.allDay === undefined || attrs.allDay === '' ? true : isTrue(attrs.allDay));
+  const customerLink = parseCustomerLink(textValue('客戶'));
   return {
     id,
     file: name,
     title: textValue('title').trim() || id,
     caseNumber: textValue('案件編號').trim(),
-    customer: textValue('客戶').trim(),
+    customer: customerLink.alias,
+    customerLinkTarget: customerLink.isWikilink ? customerLink.target : '',
+    customerId: textValue('客戶ID').trim(),
+    customerIsWikilink: Boolean(customerLink.isWikilink && customerLink.target),
     tag: textValue('標籤').trim(),
     status,
     next,
@@ -854,14 +859,67 @@ function replaceSectionText(body, name, text) {
   return trimmed + '\n\n## ' + name + '\n' + (content.length ? '\n' + content.join('\n') + '\n' : '');
 }
 
-function normalizeRelationTarget(value) {
-  let text = String(value === null || value === undefined ? '' : value).trim();
-  if (!text) return '';
-  const wrapped = /^\[\[([\s\S]*?)\]\]$/.exec(text);
-  if (wrapped) text = wrapped[1];
-  text = text.split('|')[0].split('#')[0].trim();
-  if (text.startsWith('客戶/')) text = text.slice(3).trim();
-  return text;
+export function newCustomerId(now = new Date()) {
+  return 'cust-' + todayInTaipei(now).replace(/-/g, '') + '-' + crypto.randomBytes(3).toString('hex');
+}
+
+export function formatCustomerLink(fileStem, displayName) {
+  const stem = typeof fileStem === 'string' ? fileStem.trim() : (fileStem == null ? '' : String(fileStem).trim());
+  const name = typeof displayName === 'string' ? displayName.trim() : (displayName == null ? '' : String(displayName).trim());
+  if (!stem) return name;
+  if (!name || stem === name) return '[[' + stem + ']]';
+  return '[[' + stem + '|' + name + ']]';
+}
+
+export function parseCustomerLink(raw) {
+  let text = raw === null || raw === undefined ? '' : String(raw).trim();
+  while (text.length >= 2
+    && ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'")))) {
+    text = text.slice(1, -1).trim();
+  }
+  const match = /^\[\[([\s\S]*?)\]\]$/.exec(text);
+  if (match) {
+    const inner = match[1];
+    const pipeIndex = inner.indexOf('|');
+    let targetPart = pipeIndex >= 0 ? inner.slice(0, pipeIndex) : inner;
+    const aliasPart = pipeIndex >= 0 ? inner.slice(pipeIndex + 1).trim() : '';
+    targetPart = targetPart.split('#')[0].trim();
+    if (targetPart.startsWith('客戶/')) targetPart = targetPart.slice(3).trim();
+    if (/\.md$/i.test(targetPart)) targetPart = targetPart.slice(0, -3).trim();
+    const target = targetPart;
+    const alias = aliasPart || target;
+    return { target, alias, isWikilink: true };
+  }
+  return { target: '', alias: text, isWikilink: false };
+}
+
+export function resolveCustomer(customers, ref) {
+  const list = Array.isArray(customers) ? customers : [];
+  const input = ref && typeof ref === 'object' ? ref : {};
+  const customerId = typeof input.customerId === 'string' ? input.customerId.trim() : '';
+  if (customerId) {
+    const match = list.find(customer => customer && customer.customerId && customer.customerId === customerId);
+    if (match) return { customer: match, ambiguous: false };
+  }
+  const fileCandidates = [input.customerFileId, input.customerLinkTarget, input.customer]
+    .filter(value => typeof value === 'string' && value.trim())
+    .map(value => value.trim());
+  for (const candidate of fileCandidates) {
+    const match = list.find(customer => customer && customer.id === candidate);
+    if (match) return { customer: match, ambiguous: false };
+  }
+  const rawName = typeof input.customer === 'string' ? input.customer.trim() : '';
+  if (rawName) {
+    const matches = list.filter(customer => customer && customer.name === rawName);
+    if (matches.length === 1) return { customer: matches[0], ambiguous: false };
+    if (matches.length > 1) return { customer: null, ambiguous: true, candidates: matches };
+  }
+  return { customer: null, ambiguous: false };
+}
+
+function relationEntryKey(entry) {
+  if (!entry) return '';
+  return entry.target ? 't:' + entry.target : 'n:' + entry.alias;
 }
 
 function relationEntries(raw) {
@@ -886,38 +944,39 @@ function relationEntries(raw) {
     if (typeof value !== 'string') continue;
     const token = value.trim();
     if (!token) continue;
-    const name = normalizeRelationTarget(token);
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
-    out.push({ token, name });
+    const parsed = parseCustomerLink(token);
+    const target = parsed.isWikilink ? parsed.target : '';
+    const alias = parsed.alias || target;
+    if (!target && !alias) continue;
+    const key = target ? 't:' + target : 'n:' + alias;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ token, target, alias });
   }
   return out;
 }
 
 function parseRelationList(raw) {
-  return relationEntries(raw).map(entry => entry.name);
+  return relationEntries(raw).map(entry => entry.alias);
 }
 
-function relationLinks(names) {
-  return names.map(name => '[[' + name + ']]');
-}
-
-function normalizeCustomerRelations(sourceName, sourceOldName, raw, customers) {
-  const names = new Set(customers.map(customer => customer.name));
-  const out = [];
-  const seen = new Set();
-  for (const target of parseRelationList(raw)) {
-    if (target === sourceName || (sourceOldName && target === sourceOldName)) {
-      throw new VaultError('relation-self', '不能把自己加入關係。');
-    }
-    if (!names.has(target)) {
-      throw new VaultError('relation-not-found', '找不到要連結的客戶：' + target);
-    }
-    if (seen.has(target)) continue;
-    seen.add(target);
-    out.push(target);
+function normalizeRelationLink(link) {
+  if (typeof link === 'string') {
+    const token = link.trim();
+    if (!token) return null;
+    const parsed = parseCustomerLink(token);
+    const target = parsed.isWikilink ? parsed.target : '';
+    const alias = parsed.alias || target;
+    return { token, target, alias };
   }
-  return out;
+  if (!link || typeof link !== 'object') return null;
+  const target = typeof link.target === 'string' ? link.target.trim() : '';
+  const alias = typeof link.alias === 'string' ? link.alias.trim() : target;
+  if (!target && !alias) return null;
+  const token = typeof link.token === 'string' && link.token.trim()
+    ? link.token.trim()
+    : formatCustomerLink(target, alias);
+  return { token, target, alias: alias || target };
 }
 
 function readCustomerRelationEntries(text) {
@@ -925,56 +984,144 @@ function readCustomerRelationEntries(text) {
   return relationEntries(attrs.關係);
 }
 
-function updateCustomerRelationFile(root, customerName, transform) {
+function updateCustomerRelationFile(root, customerFileId, transform) {
   const directory = path.join(root, CUSTOMER_DIR);
-  for (const fileName of listFiles(directory, '.md')) {
-    const file = path.join(directory, fileName);
-    const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
-    const customer = parseCustomer(fileName, text);
-    if (customer.name !== customerName) continue;
-    const entries = readCustomerRelationEntries(text);
-    const nextEntries = transform(entries.map(entry => ({ ...entry })));
-    if (!nextEntries) return false;
-    const before = entries.map(entry => entry.name + '\u0000' + entry.token);
-    const after = nextEntries.map(entry => entry.name + '\u0000' + entry.token);
-    if (before.length === after.length && before.every((value, index) => value === after[index])) return false;
-    fs.writeFileSync(file, setFrontmatterFields(text, { 關係: nextEntries.map(entry => entry.token) }), 'utf8');
-    return true;
-  }
-  return false;
+  const fileId = String(customerFileId || '').trim();
+  if (!fileId) return false;
+  const file = path.join(directory, fileId + '.md');
+  if (!fs.existsSync(file)) return false;
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+  const entries = readCustomerRelationEntries(text);
+  const nextEntries = transform(entries.map(entry => ({ ...entry })));
+  if (!nextEntries) return false;
+  const before = entries.map(entry => entry.token);
+  const after = nextEntries.map(entry => entry.token);
+  if (before.length === after.length && before.every((value, index) => value === after[index])) return false;
+  fs.writeFileSync(file, setFrontmatterFields(text, { 關係: nextEntries.map(entry => entry.token) }), 'utf8');
+  return true;
 }
 
-function addRelationEntry(entries, target) {
-  if (entries.some(entry => entry.name === target)) return entries;
-  return [...entries, { token: '[[' + target + ']]', name: target }];
+function addRelationEntry(entries, link) {
+  const next = normalizeRelationLink(link);
+  if (!next) return entries;
+  const key = relationEntryKey(next);
+  if (entries.some(entry => relationEntryKey(entry) === key)) return entries;
+  return [...entries, next];
 }
 
-function removeRelationEntry(entries, target) {
-  return entries.filter(entry => entry.name !== target);
+function removeRelationEntry(entries, targetId, legacyName = '', allowLegacyName = false) {
+  const id = String(targetId || '').trim();
+  return entries.filter(entry => {
+    if (entry.target) return entry.target !== id;
+    if (!allowLegacyName || !legacyName) return true;
+    return entry.alias !== legacyName;
+  });
 }
 
-function replaceRelationEntry(entries, from, to) {
+function replaceRelationEntry(entries, fromId, oldName, toLink, allowLegacyName = false) {
+  const link = normalizeRelationLink(toLink);
+  if (!link) return entries;
+  const from = String(fromId || '').trim();
   const out = [];
   const seen = new Set();
-  let changed = false;
   for (const entry of entries) {
-    let name = entry.name;
-    let token = entry.token;
-    if (name === from) {
-      name = to;
-      token = '[[' + to + ']]';
-      changed = true;
+    let next = entry;
+    if (entry.target) {
+      if (entry.target === from) next = { ...link };
+    } else if (allowLegacyName && oldName && entry.alias === oldName) {
+      next = { ...link };
     }
-    if (seen.has(name)) { changed = true; continue; }
-    seen.add(name);
-    out.push({ token, name });
+    const key = relationEntryKey(next);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(next);
   }
-  return changed ? out : entries;
+  return out;
 }
 
-function removeCustomerFromRelations(root, deletedName) {
+function resolveExistingRelationTargets(entries, customers, selfId) {
+  const out = [];
+  const seen = new Set();
+  for (const entry of entries || []) {
+    let target = null;
+    if (entry.target) {
+      target = customers.find(customer => customer.id === entry.target || customer.customerId === entry.target) || null;
+      if (!target) {
+        const matches = customers.filter(customer => customer.name === entry.target || customer.name === entry.alias);
+        if (matches.length === 1) target = matches[0];
+      }
+    } else {
+      const matches = customers.filter(customer => customer.name === entry.alias);
+      if (matches.length === 1) target = matches[0];
+    }
+    if (!target || (selfId && target.id === selfId)) continue;
+    if (seen.has(target.id)) continue;
+    seen.add(target.id);
+    out.push(target);
+  }
+  return out;
+}
+
+function resolveCustomerRelations(raw, source, customers) {
+  const entries = relationEntries(raw);
+  const out = [];
+  const seen = new Set();
+  for (const entry of entries) {
+    const parsed = parseCustomerLink(entry.token);
+    const display = parsed.isWikilink ? (parsed.target || parsed.alias) : parsed.alias;
+    let resolution;
+    if (parsed.isWikilink) {
+      resolution = resolveCustomer(customers, { customerId: parsed.target, customerFileId: parsed.target });
+      if (!resolution.customer && !resolution.ambiguous && parsed.alias && parsed.alias !== parsed.target) {
+        resolution = resolveCustomer(customers, { customer: parsed.alias });
+      }
+    } else {
+      const nameMatches = customers.filter(customer => customer.name === parsed.alias);
+      if (nameMatches.length > 1) {
+        resolution = { customer: null, ambiguous: true, candidates: nameMatches };
+      } else {
+        resolution = resolveCustomer(customers, {
+          customerId: parsed.alias,
+          customerFileId: parsed.alias,
+          customer: parsed.alias,
+        });
+      }
+    }
+    if (resolution.ambiguous) {
+      throw new VaultError('relation-ambiguous', '有多位同名客戶「' + (parsed.alias || parsed.target) + '」，請改用客戶檔名或客戶ID。');
+    }
+    if (!resolution.customer) {
+      const selfText = parsed.isWikilink ? parsed.target : parsed.alias;
+      if ((source.selfId && selfText === source.selfId)
+        || (source.selfCustomerId && selfText === source.selfCustomerId)
+        || (!parsed.isWikilink && source.selfName && parsed.alias === source.selfName)
+        || (!parsed.isWikilink && source.selfOldName && parsed.alias === source.selfOldName)) {
+        throw new VaultError('relation-self', '不能把自己加入關係。');
+      }
+      throw new VaultError('relation-not-found', '找不到要連結的客戶：' + display);
+    }
+    const target = resolution.customer;
+    if ((source.selfId && target.id === source.selfId)
+      || (source.selfOldId && target.id === source.selfOldId)
+      || (source.selfCustomerId && target.customerId && target.customerId === source.selfCustomerId)) {
+      throw new VaultError('relation-self', '不能把自己加入關係。');
+    }
+    if (seen.has(target.id)) continue;
+    seen.add(target.id);
+    out.push(target);
+  }
+  return out;
+}
+
+function removeCustomerFromRelations(root, deletedCustomer, options = {}) {
+  const allowLegacyName = options.allowLegacyName !== false;
   for (const customer of readCustomers(root)) {
-    updateCustomerRelationFile(root, customer.name, entries => removeRelationEntry(entries, deletedName));
+    if (customer.id === deletedCustomer.id) continue;
+    updateCustomerRelationFile(
+      root,
+      customer.id,
+      entries => removeRelationEntry(entries, deletedCustomer.id, deletedCustomer.name, allowLegacyName),
+    );
   }
 }
 
@@ -984,9 +1131,19 @@ function parseCustomer(name, text) {
   const id = name.slice(0, -3);
   const textValue = key => typeof attrs[key] === 'string' ? attrs[key] : '';
   const displayName = textValue('姓名').trim() || textValue('title').trim() || id;
+  const parsedRelations = relationEntries(attrs.關係);
+  const relationIds = [];
+  const relationIdSeen = new Set();
+  for (const entry of parsedRelations) {
+    const targetId = entry.target || entry.alias;
+    if (!targetId || relationIdSeen.has(targetId)) continue;
+    relationIdSeen.add(targetId);
+    relationIds.push(targetId);
+  }
   return {
     id,
     file: name,
+    customerId: textValue('客戶ID').trim(),
     name: displayName,
     gender: parseCustomerGenderLenient(attrs.性別),
     birthday: parseCustomerBirthdayLenient(attrs.生日),
@@ -996,7 +1153,13 @@ function parseCustomer(name, text) {
     email: textValue('Email').trim() || textValue('email').trim() || textValue('電郵').trim(),
     status: textValue('狀態').trim(),
     tags: parseCustomerTags(attrs.標籤),
-    relations: parseRelationList(attrs.關係),
+    relations: parsedRelations.map(entry => entry.alias),
+    relationIds,
+    relationEntries: parsedRelations.map(entry => ({
+      target: entry.target,
+      alias: entry.alias,
+      token: entry.token,
+    })),
     notes: readSectionText(doc.body, '備註'),
     visits: readCustomerVisits(doc.body),
     body: doc.body,
@@ -1220,12 +1383,56 @@ function safeFileStem(value, fallback) {
   return stem;
 }
 
+function allocateCustomerFileStem(directory, name, excludeFileName = '') {
+  const base = safeFileStem(name, '客戶');
+  let stem = base;
+  let suffix = 2;
+  while (fs.existsSync(path.join(directory, stem + '.md'))
+    && (stem + '.md') !== excludeFileName) {
+    stem = base + '-' + suffix;
+    suffix++;
+  }
+  return stem;
+}
+
+function customerRelationTokens(relations) {
+  const out = [];
+  const seen = new Set();
+  for (const relation of Array.isArray(relations) ? relations : []) {
+    let entry = null;
+    if (typeof relation === 'string') {
+      entry = normalizeRelationLink(relation);
+    } else if (relation && typeof relation === 'object') {
+      if (typeof relation.token === 'string' && !relation.target && !relation.id && !relation.name) {
+        entry = normalizeRelationLink(relation.token);
+      } else {
+        const target = relation.target || relation.id || relation.fileStem || '';
+        const alias = relation.alias || relation.name || relation.displayName || target;
+        if (target || alias) {
+          entry = {
+            token: formatCustomerLink(target, alias),
+            target,
+            alias,
+          };
+        }
+      }
+    }
+    if (!entry) continue;
+    const key = relationEntryKey(entry);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(entry.token);
+  }
+  return out;
+}
+
 function customerText(data) {
   const notes = data.notes ? String(data.notes).replace(/\s+$/, '') : '';
   const ageValue = data.birthday || data.age === null || data.age === undefined ? '' : String(data.age);
   const lines = [
     '---',
     '姓名: ' + JSON.stringify(data.name),
+    '客戶ID: ' + JSON.stringify(data.customerId || ''),
     '性別: ' + JSON.stringify(data.gender || ''),
     '生日: ' + JSON.stringify(data.birthday || ''),
     '年齡: ' + (ageValue === '' ? '""' : ageValue),
@@ -1234,7 +1441,7 @@ function customerText(data) {
     'Email: ' + JSON.stringify(data.email || ''),
     '狀態: ' + JSON.stringify(data.status || 'C'),
     '標籤: ' + JSON.stringify(data.tags || []),
-    formatFrontmatterLine('關係', relationLinks(data.relations || [])),
+    formatFrontmatterLine('關係', customerRelationTokens(data.relations || [])),
     '---',
     '',
     '# ' + data.name,
@@ -1343,7 +1550,7 @@ export function inspectVault(root) {
   // 2. Customers
   const customerDir = path.join(resolved, '客戶');
   const customerFileNames = listFiles(customerDir, '.md');
-  const customerNames = new Set();
+  const inspectCustomers = [];
   const customerMissingFields = {};
   const customerItems = [];
   let customerIssues = 0;
@@ -1357,8 +1564,7 @@ export function inspectVault(root) {
     try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
     const doc = parseFrontmatter(text);
     const attrs = doc.attrs;
-    const name = parseCustomer(fileName, text).name;
-    if (name) customerNames.add(name);
+    inspectCustomers.push(parseCustomer(fileName, text));
     const missing = [];
     const notes = [];
     const addMissing = field => {
@@ -1367,6 +1573,7 @@ export function inspectVault(root) {
     };
 
     if (!hasText(attrs, '姓名')) addMissing('姓名');
+    if (!hasText(attrs, '客戶ID')) addMissing('客戶ID');
 
     const genderRaw = textValue(attrs, '性別');
     if (!genderRaw) {
@@ -1420,7 +1627,7 @@ export function inspectVault(root) {
   const caseMissingFields = {};
   const caseItems = [];
   let caseIssues = 0;
-  const canCheckCustomerBinding = fs.existsSync(customerDir) && customerNames.size > 0;
+  const canCheckCustomerBinding = fs.existsSync(customerDir) && inspectCustomers.length > 0;
   for (const fileName of caseFileNames) {
     const file = path.join(caseDir, fileName);
     let text = '';
@@ -1438,6 +1645,9 @@ export function inspectVault(root) {
     for (const required of ['title', '客戶', '狀態', '標籤']) {
       if (!hasText(attrs, required)) addMissing(required);
     }
+    if (!hasText(attrs, '客戶ID')) addMissing('客戶ID');
+    const customerLink = parseCustomerLink(textValue(attrs, '客戶'));
+    if (!customerLink.isWikilink || !customerLink.target) addMissing('客戶未使用 Obsidian 連結');
 
     const status = textValue(attrs, '狀態');
     const closed = status === '已結案' || status.toLowerCase() === 'closed';
@@ -1451,8 +1661,18 @@ export function inspectVault(root) {
     if (!/^##\s+進度紀錄[ \t]*$/m.test(doc.body)) addMissing('## 進度紀錄');
 
     const boundCustomer = textValue(attrs, '客戶');
-    if (boundCustomer && canCheckCustomerBinding && !customerNames.has(boundCustomer)) {
-      addMissing('客戶不存在：' + boundCustomer);
+    if (boundCustomer && canCheckCustomerBinding) {
+      const boundLink = parseCustomerLink(boundCustomer);
+      const resolved = resolveCustomer(inspectCustomers, {
+        customerId: textValue(attrs, '客戶ID'),
+        customerLinkTarget: boundLink.isWikilink ? boundLink.target : '',
+        customer: boundLink.alias,
+      });
+      if (resolved.ambiguous) {
+        addMissing('客戶無法唯一對應：' + (boundLink.alias || boundLink.target));
+      } else if (!resolved.customer) {
+        addMissing('客戶不存在：' + (boundLink.alias || boundLink.target));
+      }
     }
 
     for (const legacyKey of ['類型', 'tags']) {
@@ -1555,13 +1775,24 @@ export function inspectVault(root) {
   if (fs.existsSync(customerTemplatePath) && fs.statSync(customerTemplatePath).isFile()) {
     let templateText = '';
     try { templateText = fs.readFileSync(customerTemplatePath, 'utf8'); } catch {}
-    const requiredTemplateFields = ['性別', '生日', '地址'];
+    const requiredTemplateFields = ['客戶ID', '性別', '生日', '地址'];
     const absent = requiredTemplateFields.filter(field => !templateText.includes(field));
     if (absent.length) {
       const message = `偵測到舊版客戶範本「範本/客戶範本.md」，缺少：${absent.join('、')}。`;
       addLegacy(message);
       templateIssues++;
       templateItems.push({ file: '範本/客戶範本.md', missing: [], notes: [message] });
+    }
+  }
+  const caseTemplatePath = path.join(resolved, '範本', '案件範本.md');
+  if (fs.existsSync(caseTemplatePath) && fs.statSync(caseTemplatePath).isFile()) {
+    let templateText = '';
+    try { templateText = fs.readFileSync(caseTemplatePath, 'utf8'); } catch {}
+    if (!templateText.includes('客戶ID')) {
+      const message = '偵測到舊版案件範本「範本/案件範本.md」，缺少：客戶ID。';
+      addLegacy(message);
+      templateIssues++;
+      templateItems.push({ file: '範本/案件範本.md', missing: [], notes: [message] });
     }
   }
 
@@ -1952,9 +2183,11 @@ function buildSnapshot(root, now, requestedMonth) {
   const cases = readCases(root);
   const today = todayInTaipei(now);
   const month = isMonth(requestedMonth) ? requestedMonth : today.slice(0, 7);
-  const customers = readCustomers(root).map(customer => ({
+  const rawCustomers = readCustomers(root);
+  const customers = rawCustomers.map(customer => ({
     id: customer.id,
     file: customer.file,
+    customerId: customer.customerId,
     name: customer.name,
     gender: customer.gender,
     birthday: customer.birthday,
@@ -1966,13 +2199,34 @@ function buildSnapshot(root, now, requestedMonth) {
     status: customer.status,
     tags: customer.tags,
     relations: customer.relations.slice().sort((a, b) => a.localeCompare(b, 'zh-Hant')),
+    relationIds: Array.isArray(customer.relationIds) ? customer.relationIds.slice() : [],
+    relationRefs: Array.isArray(customer.relationEntries)
+      ? customer.relationEntries.map(entry => {
+          const resolved = resolveCustomer(rawCustomers, {
+            customerFileId: entry.target,
+            customer: entry.alias,
+          });
+          if (resolved.customer) {
+            return {
+              id: resolved.customer.id,
+              customerId: resolved.customer.customerId || '',
+              name: resolved.customer.name,
+            };
+          }
+          return { id: entry.target || '', customerId: '', name: entry.alias };
+        })
+      : [],
     notes: customer.notes,
     visits: customer.visits,
     caseIds: [],
   }));
-  const byName = new Map(customers.map(customer => [customer.name, customer]));
   for (const item of cases) {
-    const customer = byName.get((item.customer || '').trim());
+    const resolved = resolveCustomer(customers, item);
+    const customer = resolved.customer;
+    item.customerFileId = customer ? customer.id : (item.customerLinkTarget || '');
+    item.customerId = customer ? (customer.customerId || item.customerId) : item.customerId;
+    item.customer = customer ? customer.name : item.customer;
+    item.customerIsWikilink = Boolean(item.customerIsWikilink);
     if (customer) customer.caseIds.push(item.id);
   }
 
@@ -2162,30 +2416,47 @@ function addVisitRecord(body, date, title, bullets, meta) {
   return normalized.replace(/\s+$/, '') + '\n\n## 拜訪紀錄\n\n' + block.join('\n').replace(/\n+$/, '') + '\n';
 }
 
-function findCustomerFileByName(root, customerName) {
-  const cleanName = typeof customerName === 'string'
-    ? customerName.trim()
-    : String(customerName === null || customerName === undefined ? '' : customerName).trim();
-  if (!cleanName) return null;
-  const directory = path.join(root, CUSTOMER_DIR);
-  for (const fileName of listFiles(directory, '.md')) {
-    const file = path.join(directory, fileName);
-    let text;
-    try {
-      text = fs.readFileSync(file, 'utf8');
-    } catch {
-      continue;
+function resolveCustomerFileRef(root, customerRef) {
+  const customers = readCustomers(root);
+  let ref = null;
+  if (typeof customerRef === 'string') {
+    const parsed = parseCustomerLink(customerRef);
+    if (parsed.isWikilink) {
+      ref = {
+        customerFileId: parsed.target,
+        customerLinkTarget: parsed.target,
+        customer: parsed.alias,
+      };
+    } else {
+      ref = { customer: parsed.alias };
     }
-    if (parseCustomer(fileName, text).name === cleanName) return file;
+  } else if (customerRef && typeof customerRef === 'object') {
+    ref = customerRef;
   }
-  return null;
+  if (!ref) return null;
+  const resolved = resolveCustomer(customers, ref);
+  if (resolved.ambiguous || !resolved.customer) return null;
+  return {
+    file: path.join(root, CUSTOMER_DIR, resolved.customer.file),
+    customer: resolved.customer,
+  };
 }
 
-function syncCaseEventToCustomerVisit(root, customerName, caseTitle, event, options = {}) {
+function caseCustomerRefFromAttrs(attrs) {
+  const link = parseCustomerLink(attribute(attrs, '客戶'));
+  return {
+    customerId: attribute(attrs, '客戶ID'),
+    customerLinkTarget: link.isWikilink ? link.target : '',
+    customer: link.alias,
+  };
+}
+
+function syncCaseEventToCustomerVisit(root, customerRef, caseTitle, event, options = {}) {
   const createIfMissing = Boolean(options.createIfMissing);
   if (!event || !event.id) return;
-  const file = findCustomerFileByName(root, customerName);
-  if (!file) return;
+  const resolvedFile = resolveCustomerFileRef(root, customerRef);
+  if (!resolvedFile) return;
+  const file = resolvedFile.file;
   const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
   const noteLines = String(event.note || '')
     .split(/\r?\n/)
@@ -2233,10 +2504,11 @@ function syncCaseEventToCustomerVisit(root, customerName, caseTitle, event, opti
   if (nextText !== text) fs.writeFileSync(file, nextText, 'utf8');
 }
 
-function removeCaseEventFromCustomerVisit(root, customerName, eventId) {
+function removeCaseEventFromCustomerVisit(root, customerRef, eventId) {
   if (!eventId) return;
-  const file = findCustomerFileByName(root, customerName);
-  if (!file) return;
+  const resolvedFile = resolveCustomerFileRef(root, customerRef);
+  if (!resolvedFile) return;
+  const file = resolvedFile.file;
   let current = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
   let changed = false;
   for (let guard = 0; guard < 100; guard++) {
@@ -2429,7 +2701,7 @@ function findCheckboxLine(day, wantedIndex) {
   return -1;
 }
 
-function createCustomerSync(root, input) {
+function createCustomerSync(root, input, now = new Date()) {
   const body = input && typeof input === 'object' ? input : {};
   const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g, ' ') : '';
   const rawGender = body.gender !== undefined ? body.gender : body.性別;
@@ -2454,26 +2726,55 @@ function createCustomerSync(root, input) {
   const tags = normalizeCustomerTags(rawTags);
   if (notes.length > 2000) throw new VaultError('notes-too-long', '備註最多 2000 個字。');
   const directory = path.join(root, CUSTOMER_DIR);
-  const file = path.join(directory, safeFileStem(name, '客戶') + '.md');
   const existingCustomers = readCustomers(root);
-  if (fs.existsSync(file) || existingCustomers.some(customer => customer.name === name)) {
-    throw new VaultError('customer-exists', '已經有同名客戶。');
-  }
-  const relations = normalizeCustomerRelations(name, '', rawRelations, existingCustomers);
   fs.mkdirSync(directory, { recursive: true });
+  const stem = allocateCustomerFileStem(directory, name);
+  const providedId = typeof body.customerId === 'string' && body.customerId.trim()
+    ? body.customerId.trim()
+    : (typeof body.客戶ID === 'string' && body.客戶ID.trim() ? body.客戶ID.trim() : '');
+  let customerId = providedId || newCustomerId(now);
+  if (!providedId) {
+    let guard = 0;
+    while (existingCustomers.some(customer => customer.customerId === customerId) && guard < 20) {
+      customerId = newCustomerId(now);
+      guard++;
+    }
+  }
+  const relations = resolveCustomerRelations(rawRelations, {
+    selfId: stem,
+    selfCustomerId: customerId,
+    selfName: name,
+    selfOldName: '',
+  }, existingCustomers);
+  const file = path.join(directory, stem + '.md');
   fs.writeFileSync(file, customerText({
-    name, gender, birthday, age, phone, address, email, status, notes, tags, relations,
+    name, customerId, gender, birthday, age, phone, address, email, status, notes, tags, relations,
   }), 'utf8');
+  const link = { target: stem, alias: name, token: formatCustomerLink(stem, name) };
   for (const target of relations) {
-    updateCustomerRelationFile(root, target, entries => addRelationEntry(entries, name));
+    updateCustomerRelationFile(root, target.id, entries => addRelationEntry(entries, link));
   }
 }
 
-function updateCustomerSync(root, input) {
+function updateCustomerSync(root, input, now = new Date()) {
   const body = input && typeof input === 'object' ? input : {};
-  const id = typeof body.id === 'string' ? body.id : '';
+  const id = typeof body.id === 'string' ? body.id.trim() : '';
+  const requestedCustomerId = typeof body.customerId === 'string' && body.customerId.trim()
+    ? body.customerId.trim()
+    : (typeof body.客戶ID === 'string' && body.客戶ID.trim() ? body.客戶ID.trim() : '');
   const directory = path.join(root, CUSTOMER_DIR);
-  const fileName = listFiles(directory, '.md').find(file => file.slice(0, -3) === id);
+  const allFiles = listFiles(directory, '.md');
+  let fileName = id ? allFiles.find(file => file.slice(0, -3) === id) : '';
+  let existingCustomers = null;
+  if (!fileName) {
+    const lookupId = requestedCustomerId || id;
+    if (lookupId) {
+      existingCustomers = readCustomers(root);
+      const found = existingCustomers.find(customer => customer.id === lookupId
+        || (customer.customerId && customer.customerId === lookupId));
+      if (found) fileName = found.file;
+    }
+  }
   if (!fileName) throw new VaultError('customer-not-found', '找不到這位客戶，請重新整理後再試。');
   const oldFile = path.join(directory, fileName);
   const oldText = fs.readFileSync(oldFile, 'utf8').replace(/\r\n?/g, '\n');
@@ -2519,40 +2820,96 @@ function updateCustomerSync(root, input) {
   const tags = normalizeCustomerTags(hasTagInput ? rawTags : existing.tags);
   if (notes.length > 2000) throw new VaultError('notes-too-long', '備註最多 2000 個字。');
 
-  const existingCustomers = readCustomers(root);
-  const oldRelations = existing.relations;
-  const desiredRelations = hasRelationInput
-    ? normalizeCustomerRelations(name, existing.name, rawRelations, existingCustomers)
-    : oldRelations.filter(target => target !== name && target !== existing.name);
+  existingCustomers = existingCustomers || readCustomers(root);
+  const customerId = existing.customerId || newCustomerId(now);
+  const oldRelationTargets = resolveExistingRelationTargets(existing.relationEntries, existingCustomers, existing.id);
+  const desiredRelationTargets = hasRelationInput
+    ? resolveCustomerRelations(rawRelations, {
+        selfId: existing.id,
+        selfOldId: existing.id,
+        selfCustomerId: customerId,
+        selfName: name,
+        selfOldName: existing.name,
+      }, existingCustomers)
+    : oldRelationTargets;
+
+  const newFileId = name !== existing.name
+    ? allocateCustomerFileStem(directory, name, fileName)
+    : existing.id;
+  const newFile = path.join(directory, newFileId + '.md');
+  const identityChanged = newFileId !== existing.id || name !== existing.name || customerId !== existing.customerId;
+  const duplicateOldName = existingCustomers.some(customer => customer.id !== existing.id && customer.name === existing.name);
+  const allowLegacyOldName = !duplicateOldName;
+  const newLink = {
+    target: newFileId,
+    alias: name,
+    token: formatCustomerLink(newFileId, name),
+  };
 
   let targetFile = oldFile;
-  if (name !== existing.name) {
-    const candidate = path.join(directory, safeFileStem(name, '客戶') + '.md');
-    if (candidate !== oldFile && fs.existsSync(candidate)) {
-      throw new VaultError('customer-exists', '已經有同名客戶。');
-    }
-    if (readCustomers(root).some(customer => customer.id !== existing.id && customer.name === name)) {
-      throw new VaultError('customer-exists', '已經有同名客戶。');
-    }
-    fs.renameSync(oldFile, candidate);
-    targetFile = candidate;
+  if (newFileId !== existing.id) {
+    fs.renameSync(oldFile, newFile);
+    targetFile = newFile;
+  }
+
+  if (identityChanged) {
     for (const caseName of listFiles(path.join(root, CASE_DIR), '.md')) {
       const caseFile = path.join(root, CASE_DIR, caseName);
       const caseText = fs.readFileSync(caseFile, 'utf8').replace(/\r\n?/g, '\n');
       const caseDoc = parseFrontmatter(caseText);
-      if (typeof caseDoc.attrs.客戶 === 'string' && caseDoc.attrs.客戶.trim() === existing.name) {
-        fs.writeFileSync(caseFile, setFrontmatterFields(caseText, { 客戶: name }), 'utf8');
-      }
+      const caseAttrs = caseDoc.attrs;
+      const caseLink = parseCustomerLink(typeof caseAttrs.客戶 === 'string' ? caseAttrs.客戶 : '');
+      const caseCustomerId = typeof caseAttrs.客戶ID === 'string' ? caseAttrs.客戶ID.trim() : '';
+      const matchesCustomerId = Boolean(existing.customerId && caseCustomerId && caseCustomerId === existing.customerId);
+      const matchesLinkTarget = Boolean(caseLink.isWikilink && caseLink.target === existing.id);
+      const matchesLegacyPlain = Boolean(!caseLink.isWikilink
+        && !caseCustomerId
+        && caseLink.alias === existing.name
+        && !duplicateOldName);
+      if (!matchesCustomerId && !matchesLinkTarget && !matchesLegacyPlain) continue;
+      fs.writeFileSync(caseFile, setFrontmatterFields(caseText, {
+        客戶: formatCustomerLink(newFileId, name),
+        客戶ID: customerId,
+      }), 'utf8');
     }
-    for (const customer of existingCustomers) {
-      if (customer.name === existing.name) continue;
-      updateCustomerRelationFile(root, customer.name, entries => replaceRelationEntry(entries, existing.name, name));
+    if (newFileId !== existing.id || name !== existing.name) {
+      for (const customer of existingCustomers) {
+        if (customer.id === existing.id) continue;
+        updateCustomerRelationFile(
+          root,
+          customer.id,
+          entries => replaceRelationEntry(entries, existing.id, existing.name, newLink, allowLegacyOldName),
+        );
+      }
     }
   }
 
+  if (hasRelationInput) {
+    const desiredIds = new Set(desiredRelationTargets.map(target => target.id));
+    const sourceLegacyAllowed = !existingCustomers.some(customer => customer.id !== existing.id && customer.name === name);
+    for (const target of oldRelationTargets) {
+      if (desiredIds.has(target.id) || target.id === existing.id) continue;
+      updateCustomerRelationFile(root, target.id, entries => {
+        let next = removeRelationEntry(entries, newFileId, name, sourceLegacyAllowed);
+        if (existing.id !== newFileId) {
+          next = removeRelationEntry(next, existing.id, existing.name, sourceLegacyAllowed);
+        }
+        return next;
+      });
+    }
+    for (const target of desiredRelationTargets) {
+      if (target.id === existing.id) continue;
+      updateCustomerRelationFile(root, target.id, entries => addRelationEntry(entries, newLink));
+    }
+  }
+
+  const relationTokens = hasRelationInput
+    ? desiredRelationTargets.map(target => formatCustomerLink(target.id, target.name))
+    : existing.relationEntries.map(entry => entry.token);
   let raw = targetFile === oldFile ? oldText : fs.readFileSync(targetFile, 'utf8').replace(/\r\n?/g, '\n');
   raw = setFrontmatterFields(raw, {
     姓名: name,
+    客戶ID: customerId,
     性別: gender,
     生日: birthday,
     年齡: birthday ? '' : (age === null ? '' : age),
@@ -2561,26 +2918,13 @@ function updateCustomerSync(root, input) {
     Email: email,
     狀態: status,
     標籤: tags,
-    關係: relationLinks(desiredRelations),
+    關係: relationTokens,
   });
   const doc = parseFrontmatter(raw);
   let nextBody = doc.body.replace(/^# .*$/m, '# ' + name);
   nextBody = replaceSectionText(nextBody, '備註', notes);
   raw = raw.slice(0, raw.length - doc.body.length) + nextBody;
   fs.writeFileSync(targetFile, raw, 'utf8');
-
-  for (const target of oldRelations) {
-    if (target === existing.name || target === name) continue;
-    if (desiredRelations.includes(target)) continue;
-    updateCustomerRelationFile(root, target, entries => {
-      let next = removeRelationEntry(entries, name);
-      if (existing.name !== name) next = removeRelationEntry(next, existing.name);
-      return next;
-    });
-  }
-  for (const target of desiredRelations) {
-    updateCustomerRelationFile(root, target, entries => addRelationEntry(entries, name));
-  }
 }
 
 function addCustomerVisitSync(root, input, now) {
@@ -2790,9 +3134,69 @@ function deleteSelfEventSync(root, input, now) {
   return buildSnapshot(root, now, body.month);
 }
 
+function resolveCaseCustomerInput(body, customers) {
+  const hasCustomer = body.customer !== undefined || body.客戶 !== undefined;
+  const hasCustomerId = body.customerId !== undefined || body.客戶ID !== undefined;
+  const hasFileId = body.customerFileId !== undefined;
+  if (!hasCustomer && !hasCustomerId && !hasFileId) {
+    return { provided: false, customer: null, ambiguous: false, cleanRef: '' };
+  }
+  const rawCustomer = body.customer !== undefined ? body.customer : body.客戶;
+  const rawCustomerId = body.customerId !== undefined ? body.customerId : body.客戶ID;
+  const rawFileId = body.customerFileId;
+  const customerId = typeof rawCustomerId === 'string' ? rawCustomerId.trim() : '';
+  const explicitFileId = typeof rawFileId === 'string' ? rawFileId.trim() : '';
+  let customerName = '';
+  let linkTarget = '';
+  let cleanRef = '';
+  if (rawCustomer !== undefined) {
+    if (typeof rawCustomer === 'string') {
+      const trimmed = rawCustomer.trim();
+      const link = parseCustomerLink(trimmed);
+      if (link.isWikilink) {
+        linkTarget = link.target;
+        customerName = link.alias;
+        cleanRef = link.alias || link.target;
+      } else {
+        customerName = trimmed;
+        cleanRef = trimmed;
+      }
+    }
+  } else if (customerId) {
+    cleanRef = customerId;
+  } else if (explicitFileId) {
+    cleanRef = explicitFileId;
+  }
+  const fileId = explicitFileId || linkTarget;
+  let resolution;
+  if (!customerId && !fileId && !linkTarget && customerName) {
+    const nameMatches = customers.filter(customer => customer.name === customerName);
+    if (nameMatches.length > 1) {
+      resolution = { customer: null, ambiguous: true, candidates: nameMatches };
+    } else if (nameMatches.length === 1) {
+      resolution = { customer: nameMatches[0], ambiguous: false };
+    }
+  }
+  if (!resolution) {
+    resolution = resolveCustomer(customers, {
+      customerId,
+      customerFileId: fileId,
+      customerLinkTarget: linkTarget,
+      customer: customerName,
+    });
+  }
+  return {
+    provided: true,
+    customer: resolution.customer || null,
+    ambiguous: Boolean(resolution.ambiguous),
+    cleanRef,
+  };
+}
+
 function createCaseSync(root, input, now) {
   const body = input && typeof input === 'object' ? input : {};
-  const customerName = typeof body.customer === 'string' ? body.customer.trim() : '';
+  const allCustomers = readCustomers(root);
+  const customerResolution = resolveCaseCustomerInput(body, allCustomers);
   const customTitle = typeof body.title === 'string' ? body.title.trim().replace(/\s+/g, ' ') : '';
   const rawCaseNumber = typeof body.caseNumber === 'string' ? body.caseNumber : (typeof body.案件編號 === 'string' ? body.案件編號 : '');
   const caseNumber = rawCaseNumber.trim().replace(/\s+/g, ' ');
@@ -2805,7 +3209,13 @@ function createCaseSync(root, input, now) {
   const due = normalizeDateInput(typeof body.due === 'string' ? body.due : '') || '';
   const note = typeof body.note === 'string' ? body.note.trim() : '';
   const time = normalizeTimeInput(body);
-  if (!customerName) throw new VaultError('bad-request', '請選擇客戶。');
+  if (!customerResolution.provided) throw new VaultError('bad-request', '請選擇客戶。');
+  if (customerResolution.ambiguous) {
+    throw new VaultError(
+      'customer-ambiguous',
+      '有多位同名客戶「' + customerResolution.cleanRef + '」，請指定客戶編號或從清單選擇特定客戶。',
+    );
+  }
   if (!customTitle) {
     if (!type) throw new VaultError('type-required', '請填寫案件類型。');
     if (!category) throw new VaultError('category-required', '請填寫險種或方案。');
@@ -2820,7 +3230,7 @@ function createCaseSync(root, input, now) {
   if (tag.length > 40) throw new VaultError('tag-too-long', '標籤最多 40 個字。');
   if (next.length > 160) throw new VaultError('next-too-long', '下一步最多 160 個字。');
   if (note.length > 2000) throw new VaultError('note-too-long', '行程敘述最多 2000 個字。');
-  const customer = readCustomers(root).find(item => item.name === customerName);
+  const customer = customerResolution.customer;
   if (!customer) throw new VaultError('customer-not-found', '找不到對應的客戶資料。');
   if (caseNumber) {
     const existingCases = readCases(root);
@@ -2830,10 +3240,10 @@ function createCaseSync(root, input, now) {
   }
   const directory = path.join(root, CASE_DIR);
   fs.mkdirSync(directory, { recursive: true });
-  const title = customTitle || (customerName + '｜' + type + '（' + category + '）');
+  const title = customTitle || (customer.name + '｜' + type + '（' + category + '）');
   const base = (type || category)
-    ? safeFileStem(type + '-' + customerName + '-' + category, type + '-' + customerName)
-    : safeFileStem(title, customerName);
+    ? safeFileStem(type + '-' + customer.name + '-' + category, type + '-' + customer.name)
+    : safeFileStem(title, customer.name);
   let fileName = base + '.md';
   let suffix = 2;
   while (fs.existsSync(path.join(directory, fileName))) {
@@ -2851,7 +3261,8 @@ function createCaseSync(root, input, now) {
     '---',
     'title: ' + JSON.stringify(title),
     '案件編號: ' + JSON.stringify(caseNumber),
-    '客戶: ' + JSON.stringify(customerName),
+    '客戶: ' + JSON.stringify(formatCustomerLink(customer.id, customer.name)),
+    '客戶ID: ' + JSON.stringify(customer.customerId || ''),
     '狀態: ' + JSON.stringify(status),
     '標籤: ' + JSON.stringify(tag),
     '---',
@@ -3131,7 +3542,7 @@ export function createVaultStore(options = {}) {
     if (original.attrs.狀態 === '已結案') {
       throw new VaultError('case-closed', '這件案件已結案，不能再設定下一步。');
     }
-    const customerName = attribute(original.attrs, '客戶');
+    const customerRef = caseCustomerRefFromAttrs(original.attrs);
     const caseTitle = attribute(original.attrs, 'title') || path.basename(file, '.md');
     const { next, due, note, time } = parseEventInput(body);
     const events = parseCaseEvents(original.attrs);
@@ -3171,7 +3582,7 @@ export function createVaultStore(options = {}) {
     if (historyBody !== null) newBody = historyBody;
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
-    syncCaseEventToCustomerVisit(root, customerName, caseTitle, target, { createIfMissing: body.syncToCustomer === true });
+    syncCaseEventToCustomerVisit(root, customerRef, caseTitle, target, { createIfMissing: body.syncToCustomer === true });
     return buildSnapshot(root, clock(), body.month);
   }
 
@@ -3194,10 +3605,24 @@ export function createVaultStore(options = {}) {
     let customer;
     if (customerRaw !== undefined) {
       customer = typeof customerRaw === 'string' ? customerRaw.trim() : '';
-      if (!customer) throw new VaultError('customer-required', '請選擇客戶。');
-      if (!readCustomers(root).some(item => item.name === customer)) {
-        throw new VaultError('customer-not-found', '找不到對應的客戶資料。');
+      if (!customer && body.customerId === undefined && body.客戶ID === undefined && body.customerFileId === undefined) {
+        throw new VaultError('customer-required', '請選擇客戶。');
       }
+    }
+    let customerSelection = null;
+    if (customerRaw !== undefined || body.customerId !== undefined || body.客戶ID !== undefined || body.customerFileId !== undefined) {
+      const resolution = resolveCaseCustomerInput(body, readCustomers(root));
+      if (resolution.ambiguous) {
+        throw new VaultError(
+          'customer-ambiguous',
+          '有多位同名客戶「' + resolution.cleanRef + '」，請指定客戶編號或從清單選擇特定客戶。',
+        );
+      }
+      if (!resolution.customer) throw new VaultError('customer-not-found', '找不到對應的客戶資料。');
+      customerSelection = {
+        客戶: formatCustomerLink(resolution.customer.id, resolution.customer.name),
+        客戶ID: resolution.customer.customerId || '',
+      };
     }
     let caseNumber;
     if (caseNumberRaw !== undefined) {
@@ -3224,7 +3649,10 @@ export function createVaultStore(options = {}) {
 
     const entries = {};
     if (title !== undefined) entries.title = title;
-    if (customer !== undefined) entries['客戶'] = customer;
+    if (customerSelection) {
+      entries['客戶'] = customerSelection['客戶'];
+      entries['客戶ID'] = customerSelection['客戶ID'];
+    }
     if (caseNumber !== undefined) entries['案件編號'] = caseNumber;
     if (tag !== undefined) entries['標籤'] = tag;
     let raw = Object.keys(entries).length ? setFrontmatterFields(text, entries) : text;
@@ -3244,14 +3672,20 @@ export function createVaultStore(options = {}) {
 
   function deleteCustomerSync(input) {
     const body = input && typeof input === 'object' ? input : {};
-    const id = typeof body.id === 'string' ? body.id : '';
+    const id = typeof body.id === 'string' ? body.id.trim() : '';
     const directory = path.join(root, CUSTOMER_DIR);
-    const fileName = listFiles(directory, '.md').find(file => file.slice(0, -3) === id);
+    let fileName = id ? listFiles(directory, '.md').find(file => file.slice(0, -3) === id) : '';
+    if (!fileName && id) {
+      const found = readCustomers(root).find(customer => customer.customerId === id || customer.id === id);
+      if (found) fileName = found.file;
+    }
     if (!fileName) throw new VaultError('customer-not-found', '找不到這位客戶，請重新整理後再試。');
     const file = path.join(directory, fileName);
     const customer = parseCustomer(fileName, fs.readFileSync(file, 'utf8'));
-    fs.unlinkSync(path.join(directory, fileName));
-    removeCustomerFromRelations(root, customer.name);
+    fs.unlinkSync(file);
+    const remaining = readCustomers(root);
+    const allowLegacyName = !remaining.some(item => item.name === customer.name);
+    removeCustomerFromRelations(root, customer, { allowLegacyName });
     return buildSnapshot(root, clock(), body.month);
   }
 
@@ -3291,7 +3725,7 @@ export function createVaultStore(options = {}) {
     if (attribute(original.attrs, '狀態') === '已結案') {
       throw new VaultError('case-closed', '這件案件已結案，不能刪除活動。');
     }
-    const customerName = attribute(original.attrs, '客戶');
+    const customerRef = caseCustomerRefFromAttrs(original.attrs);
     const events = parseCaseEvents(original.attrs);
     if (!events.some(event => event.id === eventId)) {
       throw new VaultError('event-not-found', '找不到這次活動，請重新整理後再試。');
@@ -3313,7 +3747,7 @@ export function createVaultStore(options = {}) {
     newBody = removeHistoryRecordsByMarker(newBody, eventId + ':complete');
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
-    removeCaseEventFromCustomerVisit(root, customerName, eventId);
+    removeCaseEventFromCustomerVisit(root, customerRef, eventId);
     return buildSnapshot(root, clock(), body.month);
   }
 
@@ -3325,7 +3759,7 @@ export function createVaultStore(options = {}) {
     if (original.attrs.狀態 === '已結案') {
       throw new VaultError('case-closed', '這件案件已結案，不能再新增下一步。');
     }
-    const customerName = attribute(original.attrs, '客戶');
+    const customerRef = caseCustomerRefFromAttrs(original.attrs);
     const caseTitle = attribute(original.attrs, 'title') || path.basename(file, '.md');
     const { next, due, note, time } = parseEventInput(body);
     const events = parseCaseEvents(original.attrs);
@@ -3349,7 +3783,7 @@ export function createVaultStore(options = {}) {
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
     if (body.syncToCustomer !== false) {
-      syncCaseEventToCustomerVisit(root, customerName, caseTitle, event, { createIfMissing: true });
+      syncCaseEventToCustomerVisit(root, customerRef, caseTitle, event, { createIfMissing: true });
     }
     return buildSnapshot(root, clock(), body.month);
   }
@@ -3394,7 +3828,7 @@ export function createVaultStore(options = {}) {
     if (original.attrs.狀態 === '已結案') {
       throw new VaultError('case-closed', '這件案件已結案，無法再完成下一步。');
     }
-    const customerName = attribute(original.attrs, '客戶');
+    const customerRef = caseCustomerRefFromAttrs(original.attrs);
     const caseTitle = attribute(original.attrs, 'title') || path.basename(file, '.md');
     const events = parseCaseEvents(original.attrs);
     const requestedId = typeof body.eventId === 'string' ? body.eventId : '';
@@ -3429,7 +3863,7 @@ export function createVaultStore(options = {}) {
     newBody = addHistoryRecord(newBody, date, '完成本次活動', bullets, target.id + ':complete');
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
-    syncCaseEventToCustomerVisit(root, customerName, caseTitle, target, { createIfMissing: false });
+    syncCaseEventToCustomerVisit(root, customerRef, caseTitle, target, { createIfMissing: false });
     return buildSnapshot(root, clock(), body.month);
   }
 
@@ -3441,7 +3875,7 @@ export function createVaultStore(options = {}) {
     if (original.attrs.狀態 === '已結案') {
       throw new VaultError('case-closed', '這件案件已結案，無法切換完成狀態。');
     }
-    const customerName = attribute(original.attrs, '客戶');
+    const customerRef = caseCustomerRefFromAttrs(original.attrs);
     const caseTitle = attribute(original.attrs, 'title') || path.basename(file, '.md');
     const events = parseCaseEvents(original.attrs);
     const requestedId = typeof body.eventId === 'string' ? body.eventId : '';
@@ -3463,7 +3897,7 @@ export function createVaultStore(options = {}) {
     newBody = removeHistoryRecordByMarker(newBody, target.id + ':complete');
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
-    syncCaseEventToCustomerVisit(root, customerName, caseTitle, target, { createIfMissing: false });
+    syncCaseEventToCustomerVisit(root, customerRef, caseTitle, target, { createIfMissing: false });
     return buildSnapshot(root, clock(), body.month);
   }
 
@@ -3610,12 +4044,12 @@ export function createVaultStore(options = {}) {
     toggleTask: input => enqueue(() => toggleTaskSync(input)),
     createCustomer: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
-      createCustomerSync(root, body);
+      createCustomerSync(root, body, clock());
       return buildSnapshot(root, clock(), body.month);
     }),
     updateCustomer: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
-      updateCustomerSync(root, body);
+      updateCustomerSync(root, body, clock());
       return buildSnapshot(root, clock(), body.month);
     }),
     addCustomerVisit: input => enqueue(() => {

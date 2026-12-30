@@ -95,6 +95,8 @@ function instrumentSource(source) {
     'parseSearchTokens', 'removeSearchToken', 'searchMatchesAllTokens', 'textMatchesAnyToken', 'highlightMatchText',
     'CustomerCard', 'CustomerListRow',
     'readStoredViewMode', 'writeStoredViewMode', 'showStatsForPage', 'CalendarPage',
+    'findCustomerForCase', 'casesForCustomer', 'duplicateCustomerNames', 'customerDisambigMeta', 'customerOptionLabel',
+    'CustomerCombobox', 'CustomerMultiCombobox', 'NewCaseDialog', 'EditCaseDialog',
     'routineRepeatText', 'routineDateRangeText', 'routineTimeLabel', 'calendarEntriesForDate', 'monthLabel',
     'weekRangeLabel',
   ];
@@ -127,7 +129,7 @@ function renderNode(node) {
   }
   if (node.type === 'fragment') return node.children.map(renderNode).join('');
   const attrs = Object.keys(node.props || {})
-    .filter(key => key === 'class' || key === 'className' || key === 'id' || key === 'title' || key === 'aria-label' || key === 'aria-pressed' || key === 'aria-expanded' || key === 'aria-controls' || key === 'role')
+    .filter(key => key === 'class' || key === 'className' || key === 'id' || key === 'title' || key === 'aria-label' || key === 'aria-pressed' || key === 'aria-expanded' || key === 'aria-controls' || key === 'role' || key === 'value')
     .map(key => {
       const value = node.props[key];
       const name = key === 'className' ? 'class' : key;
@@ -1310,6 +1312,104 @@ test('multi-keyword search helpers tokenize, dedupe, AND-match and merge overlap
   assert.equal(renderNode(h('span', null, merged)), '<span><mark class="lv-search-mark">台北</mark>市大安區</span>');
   const multiple = internals.highlightMatchText('王先生與王太太', ['王']);
   assert.ok(renderNode(h('span', null, multiple)).includes('<mark class="lv-search-mark">王</mark>先生與<mark class="lv-search-mark">王</mark>太太'));
+});
+
+test('ID-based customer linking disambiguates duplicate names without cross-linking cases', () => {
+  const { internals, t, h } = loadRenderHarness();
+  const dupCustomers = [
+    { id: '王小明', customerId: 'cust-1', name: '王小明', gender: '男', birthday: '1980-01-15', phone: '0911-111-111', status: 'A', relations: [], relationIds: [], visits: [] },
+    { id: '王小明-2', customerId: 'cust-2', name: '王小明', gender: '女', birthday: '1990-02-20', phone: '0922-222-222', status: 'B', relations: [], relationIds: [], visits: [] },
+    { id: '王先生', customerId: 'cust-3', name: '王先生', gender: '男', birthday: '1970-03-03', phone: '0933-333-333', status: 'C', relations: [], relationIds: [], visits: [] },
+  ];
+  const caseFirst = { id: 'c1', title: '王小明｜醫療險', customer: '王小明', customerId: 'cust-1', customerFileId: '王小明', events: [] };
+  const caseSecond = { id: 'c2', title: '王小明｜儲蓄險', customer: '王小明', customerId: 'cust-2', customerFileId: '王小明-2', events: [] };
+  const caseLegacy = { id: 'c3', title: '王小明｜舊案件', customer: '王小明', events: [] };
+  const caseStemOnly = { id: 'c4', title: '王小明｜檔名綁定', customer: '王小明', customerFileId: '王小明-2', events: [] };
+  assert.equal(internals.findCustomerForCase(dupCustomers, caseFirst), dupCustomers[0]);
+  assert.equal(internals.findCustomerForCase(dupCustomers, caseSecond), dupCustomers[1]);
+  assert.equal(internals.findCustomerForCase(dupCustomers, caseStemOnly), dupCustomers[1]);
+  assert.equal(internals.findCustomerForCase(dupCustomers, caseLegacy), dupCustomers[0]);
+  assert.equal(internals.findCustomerForCase(dupCustomers, null), null);
+  assert.equal(internals.findCustomerForCase(null, caseFirst), null);
+  assert.deepEqual(internals.casesForCustomer([caseFirst, caseSecond, caseLegacy], dupCustomers[0]).map(item => item.id), ['c1', 'c3']);
+  assert.deepEqual(internals.casesForCustomer([caseFirst, caseSecond, caseLegacy], dupCustomers[1]).map(item => item.id), ['c2', 'c3']);
+  assert.deepEqual(internals.casesForCustomer([caseFirst, caseSecond, caseStemOnly], dupCustomers[1]).map(item => item.id), ['c2', 'c4']);
+  assert.deepEqual(internals.casesForCustomer([caseFirst, caseSecond, caseStemOnly], dupCustomers[0]).map(item => item.id), ['c1']);
+  const dupSet = internals.duplicateCustomerNames(dupCustomers);
+  assert.equal(dupSet.has('王小明'), true);
+  assert.equal(dupSet.has('王先生'), false);
+  assert.equal(dupSet.size, 1);
+  assert.equal(internals.customerDisambigMeta(dupCustomers[0]), '男 · 1980-01 · 0911-111-111 · A');
+  assert.equal(internals.customerOptionLabel(dupCustomers[0], dupSet), '王小明（男 · 1980-01 · 0911-111-111）');
+  assert.equal(internals.customerOptionLabel(dupCustomers[2], dupSet), '王先生');
+  assert.equal(internals.customerOptionLabel(dupCustomers[0], new Set()), '王小明');
+  // CustomerCombobox shows disambiguated label and option meta for duplicate names.
+  const comboHtml = renderNode(h(internals.CustomerCombobox, {
+    customers: dupCustomers, value: '王小明', valueId: '王小明-2', onChange: () => {}, onSelectCustomer: () => {},
+    t, inputId: 'lv-test-customer',
+  }));
+  assert.ok(comboHtml.includes('value="王小明（女 · 1990-02 · 0922-222-222）"'), 'selected duplicate label is disambiguated in the input');
+  // NewCaseDialog defaults to first customer id and submits customerId + customerFileId.
+  const source = readSource();
+  const newCaseStart = source.indexOf('function NewCaseDialog(');
+  const newCaseEnd = source.indexOf('function EditCaseDialog(');
+  const newCase = source.slice(newCaseStart, newCaseEnd);
+  assert.match(newCase, /const initialCustomerId = safeCustomers\.length \? safeCustomers\[0\]\.id : '';/);
+  assert.match(newCase, /customer: chosenCustomer\.name, customerId: chosenCustomer\.customerId \|\| '', customerFileId: chosenCustomer\.id,/);
+  assert.match(newCase, /valueId: customerFileId,/);
+  assert.match(newCase, /onSelectCustomer: \(item\) => \{ setCustomerFileId\(item \? item\.id : ''\); \}/);
+  const editStart = source.indexOf('function EditCaseDialog(');
+  const editEnd = source.indexOf('function CustomerDialog(');
+  const editCase = source.slice(editStart, editEnd);
+  assert.match(editCase, /const matchedCustomer = findCustomerForCase\(safeCustomers, item\);/);
+  assert.match(editCase, /const initialCustomerId = matchedCustomer \? matchedCustomer\.id : \(safeCustomers\.length \? safeCustomers\[0\]\.id : ''\);/);
+  assert.match(editCase, /customer: chosenCustomer\.name, customerId: chosenCustomer\.customerId \|\| '', customerFileId: chosenCustomer\.id,/);
+  assert.match(editCase, /valueId: customerFileId,/);
+  // Workbench resolves CaseDialog customer by ID-aware helper.
+  assert.match(source, /customer: findCustomerForCase\(customers, openCase\),/);
+  assert.equal(source.includes("customers.find(item => String(item.name || '').trim() === String(openCase.customer || '').trim())"), false);
+  // CustomerDialog relations use relationIds/relationRefs and pass excludeIds.
+  const customerStart = source.indexOf('function CustomerDialog(');
+  const customerEnd = source.indexOf('function Toast(');
+  const customerDialog = source.slice(customerStart, customerEnd);
+  assert.match(customerDialog, /customer && Array\.isArray\(customer\.relationIds\) && customer\.relationIds\.length\s*\?\s*customer\.relationIds\.slice\(\)\s*:\s*\(customer && Array\.isArray\(customer\.relations\) \? customer\.relations\.slice\(\) : \[\]\)/);
+  assert.match(customerDialog, /excludeIds: editing && customer \? \[customer\.id\] : \[\],/);
+  assert.match(customerDialog, /Array\.isArray\(customer\.relationRefs\) && customer\.relationRefs\.length/);
+  assert.match(customerDialog, /ref\.customerId && item\.customerId === ref\.customerId\) \|\| \(ref\.id && item\.id === ref\.id/);
+  assert.match(customerDialog, /onClick: \(\) => guard\.request\(\(\) => onOpenCustomer\(target\.id\)\)/);
+  assert.match(customerDialog, /duplicateNames\.has\(target\.name\)/);
+  assert.match(customerDialog, /aria-label': targetTier \? fill\(t\('customers\.relationPillAria'\), \{ name: openName, tier: targetTier \}\) : openName/);
+  // CustomerMultiCombobox tracks selected ids, excludes by excludeIds and disambiguates chips/options.
+  const multiStart = source.indexOf('function CustomerMultiCombobox(');
+  const multiEnd = source.indexOf('function CaseCombobox(');
+  const multi = source.slice(multiStart, multiEnd);
+  assert.match(multi, /const hasExcludeIds = Array\.isArray\(excludeIds\) && excludeIds\.length > 0;/);
+  assert.match(multi, /const matchesSelectedKey = \(item, key\) => item\.id === key \|\| \(item\.customerId && item\.customerId === key\) \|\| item\.name === key;/);
+  assert.match(multi, /const keyValue = item\.id \|\| item\.name;/);
+  assert.match(multi, /const label = item \? customerOptionLabel\(item, dupSet\) : key;/);
+  assert.match(multi, /const meta = customerDisambigMeta\(item\);/);
+  const chipsHtml = renderNode(h(internals.CustomerMultiCombobox, {
+    customers: dupCustomers, value: ['王小明-2'], onChange: () => {}, t, inputId: 'lv-test-relations',
+  }));
+  assert.ok(chipsHtml.includes('王小明（女 · 1990-02 · 0922-222-222）'));
+  // CustomerDialog hero resolves relationRefs by id even with duplicate names.
+  const relationOwner = {
+    id: 'owner', customerId: 'cust-owner', name: '王太太', gender: '女', birthday: '1985-05-05', phone: '0955-555-555', status: 'A',
+    relations: ['王小明'], relationIds: ['王小明-2'],
+    relationRefs: [{ id: '王小明-2', customerId: 'cust-2', name: '王小明' }],
+    visits: [],
+  };
+  const dialogHtml = renderNode(h(internals.CustomerDialog, {
+    customer: relationOwner, linkedCases: [], customers: dupCustomers.concat([relationOwner]),
+    tagOptions: [], t, lang: 'zh-TW', today: '2026-12-29',
+    onClose: () => {}, onSave: () => {}, onAddVisit: () => {}, onUpdateVisit: () => {}, onDeleteVisit: () => {}, onDeleteCustomer: () => {},
+    onOpenCase: () => {}, onOpenCustomer: () => {}, onDeleteTag: () => {},
+  }));
+  const relStart = dialogHtml.indexOf('lv-customer-hero-relations');
+  const relSeg = dialogHtml.slice(relStart, dialogHtml.indexOf('lv-customer-action-row', relStart));
+  assert.ok(relSeg.includes('lv-relation-pill'));
+  assert.ok(relSeg.includes('王小明'));
+  assert.ok(relSeg.includes('0922-222-222'), 'duplicate name relation shows compact disambig hint in title/aria');
 });
 
 test('stored per-page view modes, calendar-only stats and collapsible todo panel work', () => {

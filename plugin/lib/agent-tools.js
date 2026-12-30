@@ -110,6 +110,7 @@ function formatCustomerItem(item) {
     : '';
   const ageText = insuranceAge || manualAge;
   return `- ${item.name}`
+    + `${item.customerId ? '｜ID ' + item.customerId : ''}`
     + `${item.gender ? '｜' + item.gender : ''}`
     + `${item.birthday ? '｜生日 ' + item.birthday : ''}`
     + `${ageText ? '｜' + ageText : ''}`
@@ -581,7 +582,7 @@ export function createLifeVaultTools(hostService) {
   const manageTool = {
     name: 'manage_life_vault',
     host: 'independent',
-    description: 'Manage the Life Vault: setup or switch the vault, inspect vault schema/spec read-only (inspectVault), use/reset the demo vault, update prefs, and create/update/delete customers, cases, events, routines, and tasks. Pass `action` plus either top-level fields or a `payload` object. Returns a concise Traditional Chinese receipt without the full snapshot (the workbench UI refreshes live via SSE).',
+    description: 'Manage the Life Vault: setup or switch the vault, inspect vault schema/spec read-only (inspectVault), use/reset the demo vault, update prefs, and create/update/delete customers, cases, events, routines, and tasks. For createCase / updateCaseMeta use customerId or customerFileId to disambiguate duplicate customer names (customer may be a name or [[file|name]] wikilink). Pass `action` plus either top-level fields or a `payload` object. Returns a concise Traditional Chinese receipt without the full snapshot (the workbench UI refreshes live via SSE).',
     parameters: {
       type: 'object',
       properties: {
