@@ -1465,7 +1465,7 @@ test('customer visits are prepended to 拜訪紀錄 and parsed into the snapshot
     const store = makeStore(dir);
     const wangFile = path.join(dir, '客戶', '王先生.md');
     // Isolate from the demo dummy visits: clear 王先生's visit section first.
-    fs.writeFileSync(wangFile, fs.readFileSync(wangFile, 'utf8').replace(/(## 拜訪紀錄\n)[\s\S]*?(?=## 關聯案件)/, '$1\n'), 'utf8');
+    fs.writeFileSync(wangFile, fs.readFileSync(wangFile, 'utf8').replace(/\r\n?/g, '\n').replace(/(## 拜訪紀錄\n)[\s\S]*?(?=## 關聯案件)/, '$1\n'), 'utf8');
     const before = store.snapshot();
     const wangBefore = before.customers.find(item => item.name === '王先生');
     assert.deepEqual(wangBefore.visits, []);
@@ -1555,7 +1555,7 @@ test('addCustomerVisit validates customer, date, title and note without touching
     const store = makeStore(dir);
     const file = path.join(dir, '客戶', '王先生.md');
     // Isolate from the demo dummy visits: clear 王先生's visit section first.
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/(## 拜訪紀錄\n)[\s\S]*?(?=## 關聯案件)/, '$1\n'), 'utf8');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').replace(/(## 拜訪紀錄\n)[\s\S]*?(?=## 關聯案件)/, '$1\n'), 'utf8');
     const before = fs.readFileSync(file, 'utf8');
     await rejectsCode(store.addCustomerVisit({ id: '不存在', date: '2026-12-26', title: '拜訪' }), 'customer-not-found');
     await rejectsCode(store.addCustomerVisit({ date: '2026-12-26', title: '拜訪' }), 'customer-not-found');
@@ -1579,7 +1579,7 @@ test('customer visits can be updated and deleted in place', async () => {
     const store = makeStore(dir);
     const wangFile = path.join(dir, '客戶', '王先生.md');
     // Isolate from the demo dummy visits: clear 王先生's visit section first.
-    fs.writeFileSync(wangFile, fs.readFileSync(wangFile, 'utf8').replace(/(## 拜訪紀錄\n)[\s\S]*?(?=## 關聯案件)/, '$1\n'), 'utf8');
+    fs.writeFileSync(wangFile, fs.readFileSync(wangFile, 'utf8').replace(/\r\n?/g, '\n').replace(/(## 拜訪紀錄\n)[\s\S]*?(?=## 關聯案件)/, '$1\n'), 'utf8');
     const before = store.snapshot();
     const chenFile = path.join(dir, '客戶', '陳小姐.md');
     const chenBefore = fs.readFileSync(chenFile, 'utf8');
@@ -1967,7 +1967,7 @@ test('timed customer visits write binding metadata and legacy callers preserve e
   try {
     const store = makeStore(dir);
     const wangFile = path.join(dir, '客戶', '王先生.md');
-    fs.writeFileSync(wangFile, fs.readFileSync(wangFile, 'utf8').replace(/(## 拜訪紀錄\n)[\s\S]*?(?=## 關聯案件)/, '$1\n'), 'utf8');
+    fs.writeFileSync(wangFile, fs.readFileSync(wangFile, 'utf8').replace(/\r\n?/g, '\n').replace(/(## 拜訪紀錄\n)[\s\S]*?(?=## 關聯案件)/, '$1\n'), 'utf8');
     let snapshot = await store.addCustomerVisit({ id: '王先生', date: '2026-12-26', title: ' 定時   拜訪 ', note: '- 說明需求\n- 確認預算', allDay: false, startTime: '10:00', endTime: '11:00' });
     let visit = snapshot.customers.find(customer => customer.name === '王先生').visits[0];
     const visitId = visit.id;
