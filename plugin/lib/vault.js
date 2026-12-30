@@ -313,7 +313,7 @@ function splitInlineList(raw) {
 export function parseFrontmatter(text) {
   const raw = String(text).replace(/\r\n?/g, '\n');
   const match = /^---\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(raw);
-  if (!match) return { attrs: {}, body: raw, raw };
+  if (!match) return { attrs: {}, body: raw, raw, hasFrontmatter: false };
   const attrs = {};
   const lines = match[1].split('\n');
   for (let i = 0; i < lines.length; i++) {
@@ -343,7 +343,7 @@ export function parseFrontmatter(text) {
       attrs[key] = parseScalar(rawValue);
     }
   }
-  return { attrs, body: raw.slice(match[0].length), raw };
+  return { attrs, body: raw.slice(match[0].length), raw, hasFrontmatter: true };
 }
 
 function attribute(attrs, key) {
@@ -390,25 +390,44 @@ function formatFrontmatterLine(key, value) {
   return key + ': ' + JSON.stringify(String(value));
 }
 
-function setFrontmatterFields(raw, entries) {
+function frontmatterFieldMatches(line, key) {
+  return line === key + ':' || line.startsWith(key + ':');
+}
+
+function setFrontmatterFieldsOrdered(raw, entries, insertAfter = {}) {
   const normalized = String(raw).replace(/\r\n?/g, '\n');
   const match = /^---\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(normalized);
   if (!match) throw new VaultError('invalid-note', '這份筆記缺少 frontmatter。');
   const lines = match[1].split('\n');
   for (const [key, value] of Object.entries(entries)) {
     const nextLine = formatFrontmatterLine(key, value);
-    const index = lines.findIndex(line => line === key + ':' || line.startsWith(key + ': '));
+    const index = lines.findIndex(line => frontmatterFieldMatches(line, key));
     if (index >= 0) {
       lines[index] = nextLine;
       let j = index + 1;
       while (j < lines.length && (/^[ \t]+/.test(lines[j]) || /^- /.test(lines[j]))) {
         lines.splice(j, 1);
       }
-    } else {
-      lines.push(nextLine);
+      continue;
     }
+    const afterKey = insertAfter && typeof insertAfter[key] === 'string' ? insertAfter[key] : '';
+    let insertAt = -1;
+    if (afterKey) {
+      const anchorIndex = lines.findIndex(line => frontmatterFieldMatches(line, afterKey));
+      if (anchorIndex >= 0) {
+        let end = anchorIndex + 1;
+        while (end < lines.length && (/^[ \t]+/.test(lines[end]) || /^- /.test(lines[end]))) end++;
+        insertAt = end;
+      }
+    }
+    if (insertAt >= 0) lines.splice(insertAt, 0, nextLine);
+    else lines.push(nextLine);
   }
   return '---\n' + lines.join('\n') + '\n---\n' + normalized.slice(match[0].length);
+}
+
+function setFrontmatterFields(raw, entries) {
+  return setFrontmatterFieldsOrdered(raw, entries);
 }
 
 function removeFrontmatterField(raw, key) {
@@ -419,7 +438,7 @@ function removeFrontmatterField(raw, key) {
   const out = [];
   let skipping = false;
   for (const line of lines) {
-    if (!skipping && (line === key + ':' || line.startsWith(key + ': '))) {
+    if (!skipping && frontmatterFieldMatches(line, key)) {
       skipping = true;
       continue;
     }
@@ -801,6 +820,7 @@ function parseCase(name, text) {
   return {
     id,
     file: name,
+    hasFrontmatter: Boolean(doc.hasFrontmatter),
     title: textValue('title').trim() || id,
     caseNumber: textValue('案件編號').trim(),
     customer: customerLink.alias,
@@ -1143,6 +1163,7 @@ function parseCustomer(name, text) {
   return {
     id,
     file: name,
+    hasFrontmatter: Boolean(doc.hasFrontmatter),
     customerId: textValue('客戶ID').trim(),
     name: displayName,
     gender: parseCustomerGenderLenient(attrs.性別),
@@ -1507,6 +1528,192 @@ export function initializeVault(root) {
   const appJson = path.join(dir, '.obsidian', 'app.json');
   if (!fs.existsSync(appJson)) fs.writeFileSync(appJson, '{}\n', 'utf8');
   return dir;
+}
+
+/**
+ * Pure in-memory check (zero disk I/O) for whether any customer/case needs
+ * identity backfill: missing 客戶ID, plain-text 關係 links, or cases that
+ * need a [[wikilink]] / 客戶ID upgrade.
+ */
+function checkIdentityBackfillNeeded(rawCustomers, rawCases) {
+  const customers = Array.isArray(rawCustomers) ? rawCustomers : [];
+  const cases = Array.isArray(rawCases) ? rawCases : [];
+  for (const customer of customers) {
+    if (!customer || !customer.hasFrontmatter) continue;
+    if (!customer.customerId) return true;
+    const entries = Array.isArray(customer.relationEntries) ? customer.relationEntries : [];
+    for (const entry of entries) {
+      if (!entry || entry.target) continue;
+      const resolved = resolveCustomer(customers, { customer: entry.alias });
+      if (resolved.ambiguous) continue;
+      if (resolved.customer && resolved.customer.id !== customer.id) return true;
+    }
+  }
+  for (const item of cases) {
+    if (!item || !item.hasFrontmatter) continue;
+    if (!(item.customer || item.customerLinkTarget || item.customerId)) continue;
+    const resolved = resolveCustomer(customers, item);
+    if (resolved.ambiguous || !resolved.customer) continue;
+    const target = resolved.customer;
+    const linkNeeds = !item.customerIsWikilink
+      || item.customerLinkTarget !== target.id
+      || item.customer !== target.name;
+    const idNeeds = !item.customerId || (target.customerId && item.customerId !== target.customerId);
+    if (linkNeeds || idNeeds) return true;
+  }
+  return false;
+}
+
+/**
+ * Idempotent background-friendly backfill of 客戶ID, case 客戶 wikilinks +
+ * 客戶ID, and plain-text customer 關係 links, written in place.
+ */
+export function syncVaultIdentityLinks(root, now = new Date()) {
+  const summary = {
+    customersUpdated: 0,
+    casesUpdated: 0,
+    relationsUpdated: 0,
+    totalUpdated: 0,
+    skippedAmbiguousCases: [],
+    errors: [],
+  };
+  if (!root || !fs.existsSync(root)) return summary;
+  const rootDir = path.resolve(String(root));
+  const customerDir = path.join(rootDir, CUSTOMER_DIR);
+  const caseDir = path.join(rootDir, CASE_DIR);
+  const updatedFiles = new Set();
+  const recordError = (relativeFile, error) => {
+    summary.errors.push({
+      file: relativeFile,
+      message: error && error.message ? error.message : String(error),
+    });
+  };
+
+  // Phase 1a: collect all existing non-empty customer IDs.
+  const usedIds = new Set();
+  const customerFileNames = listFiles(customerDir, '.md');
+  for (const fileName of customerFileNames) {
+    try {
+      const filePath = path.join(customerDir, fileName);
+      const text = fs.readFileSync(filePath, 'utf8').replace(/\r\n?/g, '\n');
+      const doc = parseFrontmatter(text);
+      const existingId = attribute(doc.attrs, '客戶ID');
+      if (existingId) usedIds.add(existingId);
+    } catch {}
+  }
+
+  // Phase 1b: generate missing 客戶ID values directly after 姓名.
+  for (const fileName of customerFileNames) {
+    const relativeFile = '客戶/' + fileName;
+    try {
+      const filePath = path.join(customerDir, fileName);
+      const text = fs.readFileSync(filePath, 'utf8').replace(/\r\n?/g, '\n');
+      const doc = parseFrontmatter(text);
+      if (!doc.hasFrontmatter) continue;
+      if (attribute(doc.attrs, '客戶ID')) continue;
+      let id = newCustomerId(now);
+      let guard = 0;
+      while (usedIds.has(id) && guard < 30) {
+        id = newCustomerId(now);
+        guard++;
+      }
+      usedIds.add(id);
+      const nextText = setFrontmatterFieldsOrdered(text, { 客戶ID: id }, { 客戶ID: '姓名' });
+      fs.writeFileSync(filePath, nextText, 'utf8');
+      summary.customersUpdated++;
+      updatedFiles.add(relativeFile);
+    } catch (error) {
+      recordError(relativeFile, error);
+    }
+  }
+
+  // Phase 2: backfill 客戶 wikilink and 客戶ID on case notes.
+  const customers = readCustomers(rootDir);
+  for (const fileName of listFiles(caseDir, '.md')) {
+    const relativeFile = '案件/' + fileName;
+    try {
+      const filePath = path.join(caseDir, fileName);
+      const text = fs.readFileSync(filePath, 'utf8').replace(/\r\n?/g, '\n');
+      const doc = parseFrontmatter(text);
+      if (!doc.hasFrontmatter) continue;
+      const rawCustomer = attribute(doc.attrs, '客戶');
+      const rawCustomerId = attribute(doc.attrs, '客戶ID');
+      if (!rawCustomer && !rawCustomerId) continue;
+      const link = parseCustomerLink(rawCustomer);
+      const resolved = resolveCustomer(customers, {
+        customerId: rawCustomerId,
+        customerLinkTarget: link.isWikilink ? link.target : '',
+        customer: link.alias,
+      });
+      if (resolved.ambiguous) {
+        summary.skippedAmbiguousCases.push(relativeFile);
+        continue;
+      }
+      if (!resolved.customer) continue;
+      const target = resolved.customer;
+      const desiredLink = formatCustomerLink(target.id, target.name);
+      const desiredId = target.customerId || '';
+      const needsLink = !link.isWikilink || link.target !== target.id || link.alias !== target.name;
+      const needsId = Boolean(desiredId && rawCustomerId !== desiredId);
+      if (!needsLink && !needsId) continue;
+      const entries = {};
+      if (needsLink) entries['客戶'] = desiredLink;
+      if (needsId) entries['客戶ID'] = desiredId;
+      const nextText = setFrontmatterFieldsOrdered(text, entries, { 客戶ID: '客戶' });
+      fs.writeFileSync(filePath, nextText, 'utf8');
+      summary.casesUpdated++;
+      updatedFiles.add(relativeFile);
+    } catch (error) {
+      recordError(relativeFile, error);
+    }
+  }
+
+  // Phase 3: upgrade unambiguous plain-text 關係 entries to [[wikilinks]].
+  for (const fileName of listFiles(customerDir, '.md')) {
+    const relativeFile = '客戶/' + fileName;
+    try {
+      const filePath = path.join(customerDir, fileName);
+      const text = fs.readFileSync(filePath, 'utf8').replace(/\r\n?/g, '\n');
+      const doc = parseFrontmatter(text);
+      if (!doc.hasFrontmatter) continue;
+      const entries = relationEntries(doc.attrs.關係);
+      if (!entries.some(entry => !entry.target)) continue;
+      const currentCustomer = parseCustomer(fileName, text);
+      const originalTokens = entries.map(entry => entry.token);
+      const nextTokens = [];
+      const seen = new Set();
+      let changed = false;
+      for (const entry of entries) {
+        let token = entry.token;
+        if (!entry.target) {
+          const resolved = resolveCustomer(customers, { customer: entry.alias });
+          if (!resolved.ambiguous && resolved.customer && resolved.customer.id !== currentCustomer.id) {
+            token = formatCustomerLink(resolved.customer.id, resolved.customer.name);
+            changed = true;
+          }
+        }
+        if (!token || seen.has(token)) {
+          changed = true;
+          continue;
+        }
+        seen.add(token);
+        nextTokens.push(token);
+      }
+      const unchanged = nextTokens.length === originalTokens.length
+        && nextTokens.every((token, index) => token === originalTokens[index]);
+      if (!changed && unchanged) continue;
+      if (unchanged) continue;
+      const nextText = setFrontmatterFields(text, { 關係: nextTokens });
+      fs.writeFileSync(filePath, nextText, 'utf8');
+      summary.relationsUpdated++;
+      updatedFiles.add(relativeFile);
+    } catch (error) {
+      recordError(relativeFile, error);
+    }
+  }
+
+  summary.totalUpdated = updatedFiles.size;
+  return summary;
 }
 
 /**
@@ -2179,11 +2386,14 @@ function tasksForDate(date, routines, overrideLookup, dailyByDate) {
   return tasks;
 }
 
-function buildSnapshot(root, now, requestedMonth) {
+function buildSnapshot(root, now, requestedMonth, metaOut) {
   const cases = readCases(root);
   const today = todayInTaipei(now);
   const month = isMonth(requestedMonth) ? requestedMonth : today.slice(0, 7);
   const rawCustomers = readCustomers(root);
+  if (metaOut && typeof metaOut === 'object') {
+    metaOut.needsIdentityBackfill = checkIdentityBackfillNeeded(rawCustomers, cases);
+  }
   const customers = rawCustomers.map(customer => ({
     id: customer.id,
     file: customer.file,
@@ -2227,6 +2437,7 @@ function buildSnapshot(root, now, requestedMonth) {
     item.customerId = customer ? (customer.customerId || item.customerId) : item.customerId;
     item.customer = customer ? customer.name : item.customer;
     item.customerIsWikilink = Boolean(item.customerIsWikilink);
+    delete item.hasFrontmatter;
     if (customer) customer.caseIds.push(item.id);
   }
 
@@ -2927,7 +3138,7 @@ function updateCustomerSync(root, input, now = new Date()) {
   fs.writeFileSync(targetFile, raw, 'utf8');
 }
 
-function addCustomerVisitSync(root, input, now) {
+function addCustomerVisitSync(root, input, now, metaOut) {
   const body = input && typeof input === 'object' ? input : {};
   const id = typeof body.id === 'string' ? body.id : '';
   const directory = path.join(root, CUSTOMER_DIR);
@@ -2956,10 +3167,10 @@ function addCustomerVisitSync(root, input, now) {
     startTime: time.startTime,
     endTime: time.endTime,
   }), 'utf8');
-  return buildSnapshot(root, now, body.month);
+  return buildSnapshot(root, now, body.month, metaOut);
 }
 
-function updateCustomerVisitSync(root, input, now) {
+function updateCustomerVisitSync(root, input, now, metaOut) {
   const body = input && typeof input === 'object' ? input : {};
   const id = typeof body.id === 'string' ? body.id : '';
   const directory = path.join(root, CUSTOMER_DIR);
@@ -2988,10 +3199,10 @@ function updateCustomerVisitSync(root, input, now) {
   const updated = updateVisitRecordInBody(text, visitId, date, title, bullets, time);
   if (updated === null) throw new VaultError('visit-not-found', '找不到這筆拜訪紀錄。');
   fs.writeFileSync(file, updated, 'utf8');
-  return buildSnapshot(root, now, body.month);
+  return buildSnapshot(root, now, body.month, metaOut);
 }
 
-function deleteCustomerVisitSync(root, input, now) {
+function deleteCustomerVisitSync(root, input, now, metaOut) {
   const body = input && typeof input === 'object' ? input : {};
   const id = typeof body.id === 'string' ? body.id : '';
   const directory = path.join(root, CUSTOMER_DIR);
@@ -3004,7 +3215,7 @@ function deleteCustomerVisitSync(root, input, now) {
   const updated = removeHistoryBlockInBody(text, '拜訪紀錄', 'visit-', visitId);
   if (updated === null) throw new VaultError('visit-not-found', '找不到這筆拜訪紀錄。');
   fs.writeFileSync(file, updated, 'utf8');
-  return buildSnapshot(root, now, body.month);
+  return buildSnapshot(root, now, body.month, metaOut);
 }
 
 function selfEventRepeatInput(body, existing) {
@@ -3042,7 +3253,7 @@ function selfEventRepeatInput(body, existing) {
   };
 }
 
-function addSelfEventSync(root, input, now) {
+function addSelfEventSync(root, input, now, metaOut) {
   const body = input && typeof input === 'object' ? input : {};
   const title = normalizeSelfEventTitle(body.title !== undefined ? body.title : body.主題);
   const date = normalizeDateInput(typeof body.date === 'string' ? body.date : '') || '';
@@ -3075,10 +3286,10 @@ function addSelfEventSync(root, input, now) {
   const directory = path.join(root, EVENT_DIR);
   fs.mkdirSync(directory, { recursive: true });
   fs.writeFileSync(nextSelfEventPath(root, date, title), selfEventText(event), 'utf8');
-  return buildSnapshot(root, now, body.month);
+  return buildSnapshot(root, now, body.month, metaOut);
 }
 
-function updateSelfEventSync(root, input, now) {
+function updateSelfEventSync(root, input, now, metaOut) {
   const body = input && typeof input === 'object' ? input : {};
   const id = typeof body.id === 'string' ? body.id.trim() : '';
   const existing = id ? readSelfEvents(root).find(event => event.id === id) : null;
@@ -3122,16 +3333,16 @@ function updateSelfEventSync(root, input, now) {
   const newPath = nextSelfEventPath(root, date, title, oldPath);
   fs.writeFileSync(newPath, selfEventText(next), 'utf8');
   if (path.resolve(newPath) !== path.resolve(oldPath)) fs.unlinkSync(oldPath);
-  return buildSnapshot(root, now, body.month);
+  return buildSnapshot(root, now, body.month, metaOut);
 }
 
-function deleteSelfEventSync(root, input, now) {
+function deleteSelfEventSync(root, input, now, metaOut) {
   const body = input && typeof input === 'object' ? input : {};
   const id = typeof body.id === 'string' ? body.id.trim() : '';
   const existing = id ? readSelfEvents(root).find(event => event.id === id) : null;
   if (!existing) throw new VaultError('event-not-found', '找不到這筆行程，請重新整理後再試。');
   fs.unlinkSync(path.join(root, EVENT_DIR, existing.file));
-  return buildSnapshot(root, now, body.month);
+  return buildSnapshot(root, now, body.month, metaOut);
 }
 
 function resolveCaseCustomerInput(body, customers) {
@@ -3410,7 +3621,7 @@ function renameRoutineCategorySync(root, body) {
   }
 }
 
-function deleteRoutineSync(root, input, now) {
+function deleteRoutineSync(root, input, now, metaOut) {
   const body = input && typeof input === 'object' ? input : {};
   const id = typeof body.id === 'string' ? body.id : '';
   if (!id) throw new VaultError('bad-request', '缺少待辦事項編號。');
@@ -3430,7 +3641,7 @@ function deleteRoutineSync(root, input, now) {
   }
   for (const name of overrides) fs.unlinkSync(path.join(directory, name));
   fs.unlinkSync(path.join(directory, masterFile));
-  return buildSnapshot(root, now, body.month);
+  return buildSnapshot(root, now, body.month, metaOut);
 }
 
 function updateRoutineSync(root, body, now) {
@@ -3510,9 +3721,18 @@ export function createVaultStore(options = {}) {
     return result;
   }
 
+  let lastSnapshotNeedsBackfill = false;
+
+  function captureSnapshot(month) {
+    const meta = {};
+    const result = buildSnapshot(root, clock(), month, meta);
+    lastSnapshotNeedsBackfill = Boolean(meta.needsIdentityBackfill);
+    return result;
+  }
+
   function snapshot(options = {}) {
     if (!fs.existsSync(root)) throw new VaultError('vault/missing', '找不到 Vault 資料夾：' + root);
-    return buildSnapshot(root, clock(), options && typeof options === 'object' ? options.month : undefined);
+    return captureSnapshot(options && typeof options === 'object' ? options.month : undefined);
   }
 
   function findCaseName(id) {
@@ -3583,7 +3803,7 @@ export function createVaultStore(options = {}) {
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
     syncCaseEventToCustomerVisit(root, customerRef, caseTitle, target, { createIfMissing: body.syncToCustomer === true });
-    return buildSnapshot(root, clock(), body.month);
+    return captureSnapshot(body.month);
   }
 
   function updateCaseMetaSync(input) {
@@ -3661,13 +3881,13 @@ export function createVaultStore(options = {}) {
     if (details !== undefined) nextBody = replaceBasicDetails(nextBody, details);
     raw = raw.slice(0, raw.length - doc.body.length) + nextBody;
     fs.writeFileSync(file, raw, 'utf8');
-    return buildSnapshot(root, clock(), body.month);
+    return captureSnapshot(body.month);
   }
   function deleteCaseSync(input) {
     const body = input && typeof input === 'object' ? input : {};
     const name = findCaseName(body.id);
     fs.unlinkSync(path.join(root, CASE_DIR, name));
-    return buildSnapshot(root, clock(), body.month);
+    return captureSnapshot(body.month);
   }
 
   function deleteCustomerSync(input) {
@@ -3686,7 +3906,7 @@ export function createVaultStore(options = {}) {
     const remaining = readCustomers(root);
     const allowLegacyName = !remaining.some(item => item.name === customer.name);
     removeCustomerFromRelations(root, customer, { allowLegacyName });
-    return buildSnapshot(root, clock(), body.month);
+    return captureSnapshot(body.month);
   }
 
   function deleteTagSync(input) {
@@ -3712,7 +3932,7 @@ export function createVaultStore(options = {}) {
       changed++;
     }
     if (!changed) throw new VaultError('tag-not-found', '找不到使用這個標籤的案件或客戶。');
-    return buildSnapshot(root, clock(), body.month);
+    return captureSnapshot(body.month);
   }
 
   function deleteCaseEventSync(input) {
@@ -3748,7 +3968,7 @@ export function createVaultStore(options = {}) {
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
     removeCaseEventFromCustomerVisit(root, customerRef, eventId);
-    return buildSnapshot(root, clock(), body.month);
+    return captureSnapshot(body.month);
   }
 
   function addCaseEventSync(input) {
@@ -3785,7 +4005,7 @@ export function createVaultStore(options = {}) {
     if (body.syncToCustomer !== false) {
       syncCaseEventToCustomerVisit(root, customerRef, caseTitle, event, { createIfMissing: true });
     }
-    return buildSnapshot(root, clock(), body.month);
+    return captureSnapshot(body.month);
   }
 
   function closeCaseSync(input) {
@@ -3817,7 +4037,7 @@ export function createVaultStore(options = {}) {
     newBody = addHistoryRecord(newBody, date, '結案', noteLines.length ? noteLines : ['案件結案']);
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
-    return buildSnapshot(root, clock(), body.month);
+    return captureSnapshot(body.month);
   }
 
   function completeCaseSync(input) {
@@ -3864,7 +4084,7 @@ export function createVaultStore(options = {}) {
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
     syncCaseEventToCustomerVisit(root, customerRef, caseTitle, target, { createIfMissing: false });
-    return buildSnapshot(root, clock(), body.month);
+    return captureSnapshot(body.month);
   }
 
   function uncompleteCaseSync(input) {
@@ -3898,7 +4118,7 @@ export function createVaultStore(options = {}) {
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
     syncCaseEventToCustomerVisit(root, customerRef, caseTitle, target, { createIfMissing: false });
-    return buildSnapshot(root, clock(), body.month);
+    return captureSnapshot(body.month);
   }
 
   function reopenCaseSync(input) {
@@ -3928,7 +4148,7 @@ export function createVaultStore(options = {}) {
     newBody = addHistoryRecord(newBody, date, '重新開啟', noteLines.length ? noteLines : ['重新開啟案件']);
     raw = raw.slice(0, raw.length - updated.body.length) + newBody;
     fs.writeFileSync(file, raw, 'utf8');
-    return buildSnapshot(root, clock(), body.month);
+    return captureSnapshot(body.month);
   }
 
   function updateHistoryRecordSync(input) {
@@ -3964,7 +4184,7 @@ export function createVaultStore(options = {}) {
     });
     if (updated === null) throw new VaultError('record-not-found', '找不到這筆進度紀錄。');
     fs.writeFileSync(file, updated, 'utf8');
-    return buildSnapshot(root, clock(), body.month);
+    return captureSnapshot(body.month);
   }
 
   function deleteHistoryRecordSync(input) {
@@ -3980,7 +4200,7 @@ export function createVaultStore(options = {}) {
     const updated = removeHistoryBlockInBody(text, '進度紀錄', 'hist-', recordId);
     if (updated === null) throw new VaultError('record-not-found', '找不到這筆進度紀錄。');
     fs.writeFileSync(file, updated, 'utf8');
-    return buildSnapshot(root, clock(), body.month);
+    return captureSnapshot(body.month);
   }
 
   function toggleHistoryRecordSync(input) {
@@ -3997,7 +4217,7 @@ export function createVaultStore(options = {}) {
     const updated = updateHistoryRecordInBody(text, recordId, { completed: body.done });
     if (updated === null) throw new VaultError('record-not-found', '找不到這筆進度紀錄。');
     fs.writeFileSync(file, updated, 'utf8');
-    return buildSnapshot(root, clock(), body.month);
+    return captureSnapshot(body.month);
   }
 
   function toggleTaskSync(input) {
@@ -4013,12 +4233,12 @@ export function createVaultStore(options = {}) {
     if (!isValidDate(date)) throw new VaultError('bad-request', '無法識別的待辦日期。');
     if (kind === 'r') {
       toggleRoutineSync(root, date, ref, body.done, clock());
-      return buildSnapshot(root, clock(), body.month);
+      return captureSnapshot(body.month);
     }
     if (kind === 'd') {
       if (!/^\d+$/.test(ref)) throw new VaultError('bad-request', '無法識別的待辦編號。');
       toggleDailySync(root, date, Number(ref), body.done);
-      return buildSnapshot(root, clock(), body.month);
+      return captureSnapshot(body.month);
     }
     throw new VaultError('bad-request', '無法識別的待辦類型。');
   }
@@ -4026,13 +4246,21 @@ export function createVaultStore(options = {}) {
   return {
     root,
     snapshot,
+    needsIdentityBackfill: () => lastSnapshotNeedsBackfill,
+    syncIdentityLinks: () => enqueue(() => syncVaultIdentityLinks(root, clock())),
     updateCase: input => enqueue(() => updateCaseSync(input)),
     updateCaseMeta: input => enqueue(() => updateCaseMetaSync(input)),
     deleteCase: input => enqueue(() => deleteCaseSync(input)),
     deleteCustomer: input => enqueue(() => deleteCustomerSync(input)),
     deleteTag: input => enqueue(() => deleteTagSync(input)),
     deleteCaseEvent: input => enqueue(() => deleteCaseEventSync(input)),
-    deleteRoutine: input => enqueue(() => deleteRoutineSync(root, input, clock())),
+    deleteRoutine: input => enqueue(() => {
+      const body = input && typeof input === 'object' ? input : {};
+      const meta = {};
+      const snapshot = deleteRoutineSync(root, body, clock(), meta);
+      lastSnapshotNeedsBackfill = Boolean(meta.needsIdentityBackfill);
+      return snapshot;
+    }),
     addCaseEvent: input => enqueue(() => addCaseEventSync(input)),
     completeCase: input => enqueue(() => completeCaseSync(input)),
     uncompleteCase: input => enqueue(() => uncompleteCaseSync(input)),
@@ -4045,56 +4273,74 @@ export function createVaultStore(options = {}) {
     createCustomer: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
       createCustomerSync(root, body, clock());
-      return buildSnapshot(root, clock(), body.month);
+      return captureSnapshot(body.month);
     }),
     updateCustomer: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
       updateCustomerSync(root, body, clock());
-      return buildSnapshot(root, clock(), body.month);
+      return captureSnapshot(body.month);
     }),
     addCustomerVisit: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
-      return addCustomerVisitSync(root, body, clock());
+      const meta = {};
+      const snapshot = addCustomerVisitSync(root, body, clock(), meta);
+      lastSnapshotNeedsBackfill = Boolean(meta.needsIdentityBackfill);
+      return snapshot;
     }),
     updateCustomerVisit: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
-      return updateCustomerVisitSync(root, body, clock());
+      const meta = {};
+      const snapshot = updateCustomerVisitSync(root, body, clock(), meta);
+      lastSnapshotNeedsBackfill = Boolean(meta.needsIdentityBackfill);
+      return snapshot;
     }),
     deleteCustomerVisit: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
-      return deleteCustomerVisitSync(root, body, clock());
+      const meta = {};
+      const snapshot = deleteCustomerVisitSync(root, body, clock(), meta);
+      lastSnapshotNeedsBackfill = Boolean(meta.needsIdentityBackfill);
+      return snapshot;
     }),
     addSelfEvent: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
-      return addSelfEventSync(root, body, clock());
+      const meta = {};
+      const snapshot = addSelfEventSync(root, body, clock(), meta);
+      lastSnapshotNeedsBackfill = Boolean(meta.needsIdentityBackfill);
+      return snapshot;
     }),
     updateSelfEvent: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
-      return updateSelfEventSync(root, body, clock());
+      const meta = {};
+      const snapshot = updateSelfEventSync(root, body, clock(), meta);
+      lastSnapshotNeedsBackfill = Boolean(meta.needsIdentityBackfill);
+      return snapshot;
     }),
     deleteSelfEvent: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
-      return deleteSelfEventSync(root, body, clock());
+      const meta = {};
+      const snapshot = deleteSelfEventSync(root, body, clock(), meta);
+      lastSnapshotNeedsBackfill = Boolean(meta.needsIdentityBackfill);
+      return snapshot;
     }),
     createCase: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
       createCaseSync(root, body, clock());
-      return buildSnapshot(root, clock(), body.month);
+      return captureSnapshot(body.month);
     }),
     createRoutine: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
       createRoutineSync(root, body, clock());
-      return buildSnapshot(root, clock(), body.month);
+      return captureSnapshot(body.month);
     }),
     updateRoutine: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
       updateRoutineSync(root, body, clock());
-      return buildSnapshot(root, clock(), body.month);
+      return captureSnapshot(body.month);
     }),
     renameRoutineCategory: input => enqueue(() => {
       const body = input && typeof input === 'object' ? input : {};
       renameRoutineCategorySync(root, body);
-      return buildSnapshot(root, clock(), body.month);
+      return captureSnapshot(body.month);
     }),
   };
 }

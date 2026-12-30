@@ -281,6 +281,13 @@ export function createHostService(options = {}) {
     prefs: { ...DEFAULT_PREFS },
     store: null,
   };
+  let backfillGeneration = 0;
+  let backfillTimer = null;
+  let backfillPromise = null;
+  let backfillPendingMonth = undefined;
+  let backfillNoopUntil = 0;
+  let lastBackfillResult = null;
+  const BACKFILL_NOOP_COOLDOWN_MS = 30000;
 
   const listeners = new Set();
 
@@ -307,7 +314,74 @@ export function createHostService(options = {}) {
 
   function currentSnapshot(month) {
     if (!state.store) return null;
-    return withDemoFlag(state.store.snapshot({ month }));
+    const snapshot = withDemoFlag(state.store.snapshot({ month }));
+    if (typeof state.store.needsIdentityBackfill === 'function' && state.store.needsIdentityBackfill()) {
+      scheduleIdentityBackfill({ month: snapshot.month });
+    }
+    return snapshot;
+  }
+
+  function cancelScheduledBackfill() {
+    backfillGeneration++;
+    if (backfillTimer !== null) {
+      clearImmediate(backfillTimer);
+      backfillTimer = null;
+    }
+    backfillPendingMonth = undefined;
+    backfillNoopUntil = 0;
+    lastBackfillResult = null;
+  }
+
+  function scheduleIdentityBackfill({ month } = {}) {
+    if (!state.store || !state.vaultPath) return;
+    if (typeof month === 'string' && MONTH_RE.test(month)) backfillPendingMonth = month;
+    if (Date.now() < backfillNoopUntil) return;
+    if (backfillTimer || backfillPromise) return;
+    const expectedGen = backfillGeneration;
+    const expectedStore = state.store;
+    const expectedVaultPath = state.vaultPath;
+    backfillTimer = setImmediate(() => {
+      backfillTimer = null;
+      if (expectedGen !== backfillGeneration || state.store !== expectedStore || !fs.existsSync(expectedVaultPath)) {
+        return;
+      }
+      backfillPromise = Promise.resolve()
+        .then(() => expectedStore.syncIdentityLinks())
+        .then(result => {
+          if (expectedGen !== backfillGeneration || state.store !== expectedStore || !fs.existsSync(expectedVaultPath)) {
+            return null;
+          }
+          lastBackfillResult = result || null;
+          if (result && result.totalUpdated > 0) {
+            backfillNoopUntil = 0;
+            let fresh = null;
+            try {
+              fresh = withDemoFlag(expectedStore.snapshot({ month: backfillPendingMonth }));
+            } catch {
+              fresh = null;
+            }
+            backfillPendingMonth = undefined;
+            if (fresh) emitVaultUpdated('autoBackfill', fresh, 'background');
+          } else if (typeof expectedStore.needsIdentityBackfill === 'function' && expectedStore.needsIdentityBackfill()) {
+            backfillNoopUntil = Date.now() + BACKFILL_NOOP_COOLDOWN_MS;
+          }
+          return result;
+        })
+        .catch(() => null)
+        .finally(() => {
+          backfillPromise = null;
+        });
+    });
+    if (backfillTimer && typeof backfillTimer.unref === 'function') backfillTimer.unref();
+  }
+
+  async function waitForBackgroundSync() {
+    for (let guard = 0; guard < 10; guard++) {
+      if (backfillTimer) await new Promise(resolve => setImmediate(resolve));
+      if (backfillPromise) await backfillPromise;
+      if (!backfillTimer && !backfillPromise) break;
+    }
+    return lastBackfillResult;
   }
 
   function saveConfig() {
@@ -322,12 +396,14 @@ export function createHostService(options = {}) {
   }
 
   function attachVault(vaultPath, isDemo, { save = true, ensureAgents = true } = {}) {
+    cancelScheduledBackfill();
     const resolved = path.resolve(vaultPath);
     if (ensureAgents) ensureVaultAgents(resolved);
     state.vaultPath = resolved;
     state.isDemo = Boolean(vaultPath) && Boolean(isDemo);
     state.store = createVaultStore({ root: resolved, clock });
     if (save) saveConfig();
+    scheduleIdentityBackfill();
   }
 
   function legacySavedPath() {
@@ -418,7 +494,7 @@ export function createHostService(options = {}) {
       isDemo: state.isDemo,
       vaultPath: state.vaultPath,
       prefs: prefsSnapshot(),
-      source: source === 'agent' ? 'agent' : 'ui',
+      source: source === 'agent' ? 'agent' : (source === 'background' ? 'background' : 'ui'),
       nonce: Date.now(),
     });
   }
@@ -1002,6 +1078,7 @@ export function createHostService(options = {}) {
       if (canonical === 'getSummary') return getSummary({ month: body.month });
       if (canonical === 'queryItems') return queryItems(body);
       if (MUTATION_ACTION_SET.has(canonical)) {
+        backfillNoopUntil = 0;
         if (!state.store) throw new VaultError('vault-not-configured', '尚未設定 Obsidian Vault。');
         const rawSnapshot = await state.store[canonical](body);
         const snapshot = withDemoFlag(rawSnapshot);
@@ -1065,6 +1142,7 @@ export function createHostService(options = {}) {
     isConfigured,
     getSetup,
     getSnapshot,
+    waitForBackgroundSync,
     setupVault,
     switchVault,
     useDemoVault,

@@ -54,6 +54,24 @@ function makeService(ws, extra = {}) {
   });
 }
 
+function writeLegacyVault(root) {
+  fs.mkdirSync(path.join(root, '客戶'), { recursive: true });
+  fs.mkdirSync(path.join(root, '案件'), { recursive: true });
+  const customerNote = (name, relationLine) => [
+    '---', `姓名: "${name}"`, '電話: "0912-000-000"', 'Email: ""', '狀態: "C"',
+    '標籤: []', relationLine, '---', '', `# ${name}`, '', '## 備註', '', '## 拜訪紀錄', '',
+    '## 關聯案件', '![[客戶案件.base#客戶案件]]', '',
+  ].join('\n');
+  fs.writeFileSync(path.join(root, '客戶', '王先生.md'), customerNote('王先生', '關係: ["林太太"]'), 'utf8');
+  fs.writeFileSync(path.join(root, '客戶', '林太太.md'), customerNote('林太太', '關係: ["王先生"]'), 'utf8');
+  fs.writeFileSync(path.join(root, '案件', '舊案.md'), [
+    '---', 'title: "舊案"', '案件編號: ""', '客戶: 王先生', '狀態: "洽談中"',
+    '標籤: "醫療"', '下一步: "追蹤"', 'due: 2026-12-30', '---', '', '# 舊案', '',
+    '## 進度紀錄', '', '### 2026-12-22｜建立案件', '- 建立案件', '',
+  ].join('\n'), 'utf8');
+  return root;
+}
+
 function baselineSnapshot(vaultRoot = demoVault) {
   return createVaultStore({ root: vaultRoot, clock: () => FIXED_NOW }).snapshot({ month: FIXED_MONTH });
 }
@@ -1326,6 +1344,152 @@ test('HTTP inspectVault reports schema and switchVault existingOnly validates ex
     assert.equal(switchedBody.report.status, 'warnings');
     assert.ok(switchedBody.report.missingFolders.includes('案件'));
     assert.equal(fs.existsSync(path.join(existingVault, '案件')), false);
+  } finally {
+    removeDirectory(ws.root);
+  }
+});
+
+test('background auto-backfill runs on startup and switchVault existingOnly', async () => {
+  const ws = makeWorkspace();
+  try {
+    const legacyVault = writeLegacyVault(path.join(ws.root, 'LegacyVault'));
+    const configDir = path.join(ws.root, 'legacy-config');
+    const service = createHostService({
+      vaultPath: legacyVault,
+      configFile: path.join(configDir, 'host.json'),
+      legacyConfigFile: path.join(configDir, 'legacy.json'),
+      demoVaultDir: demoVault,
+      demoTargetDir: path.join(configDir, 'demo'),
+      clock: () => FIXED_NOW,
+      discoverEnv: false,
+    });
+    const events = [];
+    service.subscribe(event => events.push(event));
+    await service.waitForBackgroundSync();
+
+    const wangText = fs.readFileSync(path.join(legacyVault, '客戶', '王先生.md'), 'utf8');
+    const wangId = /^客戶ID: "(cust-\d{8}-[0-9a-f]{6})"$/m.exec(wangText)?.[1];
+    assert.ok(wangId, 'startup backfill writes 客戶ID');
+    assert.match(wangText, /^姓名: "王先生"\n客戶ID: "cust-\d{8}-[0-9a-f]{6}"$/m);
+    assert.match(wangText, /^關係: \["\[\[林太太\]\]"\]$/m);
+    assert.match(
+      fs.readFileSync(path.join(legacyVault, '客戶', '林太太.md'), 'utf8'),
+      /^關係: \["\[\[王先生\]\]"\]$/m,
+    );
+    const oldCase = fs.readFileSync(path.join(legacyVault, '案件', '舊案.md'), 'utf8');
+    assert.match(oldCase, /^客戶: "\[\[王先生\]\]"$/m);
+    assert.match(oldCase, new RegExp('^客戶ID: "' + wangId + '"$', 'm'));
+    let autoEvents = events.filter(event => event.type === 'vault_updated' && event.action === 'autoBackfill');
+    assert.ok(autoEvents.length >= 1);
+    assert.equal(autoEvents[0].source, 'background');
+    assert.equal(autoEvents[0].snapshot.month, FIXED_MONTH);
+
+    // switchVault({ existingOnly: true }) against another legacy vault also backfills.
+    const secondLegacy = writeLegacyVault(path.join(ws.root, 'LegacyVault2'));
+    events.length = 0;
+    const switched = await service.switchVault({ path: secondLegacy, existingOnly: true });
+    assert.equal(switched.ok, true);
+    await service.waitForBackgroundSync();
+    assert.match(
+      fs.readFileSync(path.join(secondLegacy, '客戶', '王先生.md'), 'utf8'),
+      /^客戶ID: "cust-\d{8}-[0-9a-f]{6}"$/m,
+    );
+    assert.match(
+      fs.readFileSync(path.join(secondLegacy, '客戶', '王先生.md'), 'utf8'),
+      /^關係: \["\[\[林太太\]\]"\]$/m,
+    );
+    assert.match(
+      fs.readFileSync(path.join(secondLegacy, '案件', '舊案.md'), 'utf8'),
+      /^客戶: "\[\[王先生\]\]"$/m,
+    );
+    autoEvents = events.filter(event => event.type === 'vault_updated' && event.action === 'autoBackfill');
+    assert.ok(autoEvents.length >= 1);
+    assert.equal(autoEvents[0].source, 'background');
+  } finally {
+    removeDirectory(ws.root);
+  }
+});
+
+test('clean demo vault copy emits no autoBackfill events', async () => {
+  const ws = makeWorkspace();
+  try {
+    const service = makeService(ws);
+    const events = [];
+    service.subscribe(event => events.push(event));
+    const result = await service.waitForBackgroundSync();
+    assert.equal(result.totalUpdated, 0);
+    assert.equal(events.filter(event => event.type === 'vault_updated' && event.action === 'autoBackfill').length, 0);
+    service.getSnapshot(FIXED_MONTH);
+    await service.waitForBackgroundSync();
+    assert.equal(events.filter(event => event.type === 'vault_updated' && event.action === 'autoBackfill').length, 0);
+  } finally {
+    removeDirectory(ws.root);
+  }
+});
+
+test('live legacy files trigger on-use background backfill once', async () => {
+  const ws = makeWorkspace();
+  try {
+    const service = makeService(ws);
+    await service.waitForBackgroundSync();
+    const events = [];
+    service.subscribe(event => events.push(event));
+    const legacyCustomer = path.join(ws.vault, '客戶', '即時舊客戶.md');
+    const legacyCase = path.join(ws.vault, '案件', '即時舊案件.md');
+    fs.writeFileSync(legacyCustomer, [
+      '---', '姓名: "即時舊客戶"', '電話: ""', 'Email: ""', '狀態: "C"', '標籤: []', '關係: []',
+      '---', '', '# 即時舊客戶', '', '## 備註', '', '## 拜訪紀錄', '', '## 關聯案件', '',
+    ].join('\n'), 'utf8');
+    fs.writeFileSync(legacyCase, [
+      '---', 'title: "即時舊案件"', '案件編號: ""', '客戶: 即時舊客戶', '狀態: "洽談中"',
+      '標籤: "醫療"', '下一步: "追蹤"', 'due: 2026-12-30', '---', '', '# 即時舊案件', '',
+      '## 進度紀錄', '', '### 2026-12-22｜建立案件', '- 建立案件', '',
+    ].join('\n'), 'utf8');
+
+    const snapshot = service.getSnapshot(FIXED_MONTH);
+    assert.equal(snapshot.ok, true);
+    await service.waitForBackgroundSync();
+    let autoEvents = events.filter(event => event.type === 'vault_updated' && event.action === 'autoBackfill');
+    assert.equal(autoEvents.length, 1);
+    assert.equal(autoEvents[0].source, 'background');
+    assert.equal(autoEvents[0].snapshot.month, FIXED_MONTH);
+    const customerText = fs.readFileSync(legacyCustomer, 'utf8');
+    const customerId = /^客戶ID: "(cust-\d{8}-[0-9a-f]{6})"$/m.exec(customerText)?.[1];
+    assert.ok(customerId);
+    const caseText = fs.readFileSync(legacyCase, 'utf8');
+    assert.match(caseText, /^客戶: "\[\[即時舊客戶\]\]"$/m);
+    assert.match(caseText, new RegExp('^客戶ID: "' + customerId + '"$', 'm'));
+
+    const again = service.getSnapshot(FIXED_MONTH);
+    assert.equal(again.ok, true);
+    await service.waitForBackgroundSync();
+    autoEvents = events.filter(event => event.type === 'vault_updated' && event.action === 'autoBackfill');
+    assert.equal(autoEvents.length, 1);
+  } finally {
+    removeDirectory(ws.root);
+  }
+});
+
+test('inspectVault stays pure read-only on an unattached legacy folder', async () => {
+  const ws = makeWorkspace();
+  try {
+    const legacy = writeLegacyVault(path.join(ws.root, 'UntouchedLegacy'));
+    const beforeFiles = fs.readdirSync(legacy).sort();
+    const beforeCustomers = fs.readdirSync(path.join(legacy, '客戶')).sort();
+    const beforeCases = fs.readdirSync(path.join(legacy, '案件')).sort();
+    const beforeWang = fs.readFileSync(path.join(legacy, '客戶', '王先生.md'), 'utf8');
+    const beforeCase = fs.readFileSync(path.join(legacy, '案件', '舊案.md'), 'utf8');
+
+    const service = makeService(ws);
+    await service.waitForBackgroundSync();
+    const inspected = service.inspectVault({ path: legacy });
+    assert.equal(inspected.ok, true);
+    assert.ok(inspected.report.summary.warningCount > 0);
+    assert.equal(fs.readFileSync(path.join(legacy, '客戶', '王先生.md'), 'utf8'), beforeWang);
+    assert.equal(fs.readFileSync(path.join(legacy, '案件', '舊案.md'), 'utf8'), beforeCase);
+    assert.deepEqual(fs.readdirSync(legacy).sort(), beforeFiles);
+    assert.deepEqual(fs.readdirSync(path.join(legacy, '客戶')).sort(), beforeCustomers);
+    assert.deepEqual(fs.readdirSync(path.join(legacy, '案件')).sort(), beforeCases);
   } finally {
     removeDirectory(ws.root);
   }

@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { computeInsuranceAge, createVaultStore, initializeVault, inspectVault, normalizeDateInput, parseFrontmatter, rocToIsoDate, todayInTaipei } from '../lib/vault.js';
+import { computeInsuranceAge, createVaultStore, initializeVault, inspectVault, normalizeDateInput, parseFrontmatter, rocToIsoDate, syncVaultIdentityLinks, todayInTaipei } from '../lib/vault.js';
 import { seedVaultFiles } from '../lib/vault-seeds.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -3361,5 +3361,115 @@ test('legacy plain-text cases read/link and inspectVault warns until lazily upgr
     report = inspectVault(root);
     assert.equal(report.summary.warningCount, 0);
     assert.equal(report.status, 'ok');
+  } finally { removeDirectory(parent); }
+});
+
+test('syncVaultIdentityLinks backfills ids, wikilinks and relations idempotently', () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-life-vault-backfill-'));
+  const root = path.join(parent, 'LegacyVault');
+  try {
+    fs.mkdirSync(path.join(root, '客戶'), { recursive: true });
+    fs.mkdirSync(path.join(root, '案件'), { recursive: true });
+
+    const customerNote = (name, relationLine) => [
+      '---', `姓名: "${name}"`, '電話: "0912-000-000"', 'Email: ""', '狀態: "C"',
+      '標籤: []', relationLine, '---', '', `# ${name}`, '', '## 備註', '', '## 拜訪紀錄', '',
+      '## 關聯案件', '![[客戶案件.base#客戶案件]]', '',
+    ].join('\n');
+    fs.writeFileSync(path.join(root, '客戶', '王先生.md'), customerNote('王先生', '關係: ["林太太","重複人","未知人士"]'), 'utf8');
+    fs.writeFileSync(path.join(root, '客戶', '林太太.md'), customerNote('林太太', '關係: ["王先生","[[王先生]]"]'), 'utf8');
+    fs.writeFileSync(path.join(root, '客戶', '王小明.md'), customerNote('王小明', '關係: []'), 'utf8');
+    fs.writeFileSync(path.join(root, '客戶', '王小明-2.md'), customerNote('王小明', '關係: []'), 'utf8');
+    fs.writeFileSync(path.join(root, '客戶', '重複甲.md'), customerNote('重複人', '關係: []'), 'utf8');
+    fs.writeFileSync(path.join(root, '客戶', '重複乙.md'), customerNote('重複人', '關係: []'), 'utf8');
+    fs.writeFileSync(path.join(root, '客戶', '無前言.md'), '# 無前言\n', 'utf8');
+
+    const caseNote = (title, customerLine) => [
+      '---', `title: "${title}"`, '案件編號: ""', customerLine, '狀態: "洽談中"',
+      '標籤: "醫療"', '下一步: "追蹤"', 'due: 2026-12-30', '---', '', `# ${title}`, '',
+      '## 進度紀錄', '', '### 2026-12-22｜建立案件', '- 建立案件', '',
+    ].join('\n');
+    fs.writeFileSync(path.join(root, '案件', '舊格式案件.md'), caseNote('舊格式案件', '客戶: 王先生'), 'utf8');
+    fs.writeFileSync(path.join(root, '案件', '重複案件.md'), caseNote('重複案件', '客戶: "[[王小明-2]]"'), 'utf8');
+    fs.writeFileSync(path.join(root, '案件', '已有連結案件.md'), caseNote('已有連結案件', '客戶: "[[林太太]]"'), 'utf8');
+    const ambiguousCaseText = caseNote('模糊案件', '客戶: 重複人');
+    fs.writeFileSync(path.join(root, '案件', '模糊案件.md'), ambiguousCaseText, 'utf8');
+    fs.writeFileSync(path.join(root, '案件', '無前言案件.md'), '# 無前言案件\n', 'utf8');
+
+    const first = syncVaultIdentityLinks(root, FIXED_NOW);
+    assert.equal(first.customersUpdated, 6);
+    assert.equal(first.casesUpdated, 3);
+    assert.equal(first.relationsUpdated, 2);
+    assert.equal(first.totalUpdated, 9);
+    assert.deepEqual(first.skippedAmbiguousCases, ['案件/模糊案件.md']);
+    assert.deepEqual(first.errors, []);
+
+    const idOf = relative => {
+      const match = new RegExp('^客戶ID: "(cust-\\d{8}-[0-9a-f]{6})"$', 'm')
+        .exec(fs.readFileSync(path.join(root, relative), 'utf8'));
+      return match ? match[1] : '';
+    };
+    const wangId = idOf('客戶/王先生.md');
+    const linId = idOf('客戶/林太太.md');
+    const dupId = idOf('客戶/王小明.md');
+    const dup2Id = idOf('客戶/王小明-2.md');
+    for (const id of [wangId, linId, dupId, dup2Id]) {
+      assert.match(id, /^cust-20261222-[0-9a-f]{6}$/);
+      assert.equal(id.includes('demo'), false);
+    }
+    const wangText = fs.readFileSync(path.join(root, '客戶', '王先生.md'), 'utf8');
+    assert.match(wangText, /^姓名: "王先生"\n客戶ID: "cust-\d{8}-[0-9a-f]{6}"$/m);
+
+    assert.match(
+      fs.readFileSync(path.join(root, '客戶', '王先生.md'), 'utf8'),
+      /^關係: \["\[\[林太太\]\]","重複人","未知人士"\]$/m,
+    );
+    assert.match(
+      fs.readFileSync(path.join(root, '客戶', '林太太.md'), 'utf8'),
+      /^關係: \["\[\[王先生\]\]"\]$/m,
+    );
+
+    const oldCase = fs.readFileSync(path.join(root, '案件', '舊格式案件.md'), 'utf8');
+    assert.match(oldCase, /^客戶: "\[\[王先生\]\]"\n客戶ID: "cust-\d{8}-[0-9a-f]{6}"$/m);
+    assert.match(oldCase, new RegExp('^客戶ID: "' + wangId + '"$', 'm'));
+
+    const dupCase = fs.readFileSync(path.join(root, '案件', '重複案件.md'), 'utf8');
+    assert.match(dupCase, /^客戶: "\[\[王小明-2\|王小明\]\]"$/m);
+    assert.match(dupCase, new RegExp('^客戶ID: "' + dup2Id + '"$', 'm'));
+
+    const linkedCase = fs.readFileSync(path.join(root, '案件', '已有連結案件.md'), 'utf8');
+    assert.match(linkedCase, /^客戶: "\[\[林太太\]\]"\n客戶ID: "cust-\d{8}-[0-9a-f]{6}"$/m);
+    assert.match(linkedCase, new RegExp('^客戶ID: "' + linId + '"$', 'm'));
+
+    assert.equal(fs.readFileSync(path.join(root, '案件', '模糊案件.md'), 'utf8'), ambiguousCaseText);
+    assert.equal(fs.readFileSync(path.join(root, '客戶', '無前言.md'), 'utf8'), '# 無前言\n');
+    assert.equal(fs.readFileSync(path.join(root, '案件', '無前言案件.md'), 'utf8'), '# 無前言案件\n');
+
+    const snapshotBeforeSecond = new Map();
+    for (const folder of ['客戶', '案件']) {
+      for (const name of fs.readdirSync(path.join(root, folder))) {
+        snapshotBeforeSecond.set(folder + '/' + name, fs.readFileSync(path.join(root, folder, name), 'utf8'));
+      }
+    }
+    const second = syncVaultIdentityLinks(root, FIXED_NOW);
+    assert.equal(second.customersUpdated, 0);
+    assert.equal(second.casesUpdated, 0);
+    assert.equal(second.relationsUpdated, 0);
+    assert.equal(second.totalUpdated, 0);
+    assert.deepEqual(second.errors, []);
+    for (const [relative, content] of snapshotBeforeSecond) {
+      assert.equal(fs.readFileSync(path.join(root, relative), 'utf8'), content, relative + ' unchanged');
+    }
+
+    // On a non-ambiguous vault, inspectVault no longer reports 客戶ID / wikilink issues.
+    fs.unlinkSync(path.join(root, '案件', '模糊案件.md'));
+    fs.unlinkSync(path.join(root, '客戶', '無前言.md'));
+    fs.unlinkSync(path.join(root, '案件', '無前言案件.md'));
+    const report = inspectVault(root);
+    for (const key of ['customers', 'cases']) {
+      const category = report.categories.find(item => item.key === key);
+      assert.equal('客戶ID' in category.missingFields, false, key + ' no missing 客戶ID');
+      assert.equal('客戶未使用 Obsidian 連結' in category.missingFields, false, key + ' no plain links');
+    }
   } finally { removeDirectory(parent); }
 });
