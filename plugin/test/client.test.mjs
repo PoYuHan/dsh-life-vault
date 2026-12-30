@@ -94,6 +94,7 @@ function instrumentSource(source) {
     'toneFromDue', 'caseComingSoon', 'dueInfo', 'dateWithWeekday', 'dueRelativeText', 'linkedCaseMeta', 'computeInsuranceAge', 'daysInMonth', 'formatBirthday', 'toolActivityLabel',
     'parseSearchTokens', 'removeSearchToken', 'searchMatchesAllTokens', 'textMatchesAnyToken', 'highlightMatchText',
     'CustomerCard', 'CustomerListRow',
+    'readStoredViewMode', 'writeStoredViewMode', 'showStatsForPage', 'CalendarPage',
     'routineRepeatText', 'routineDateRangeText', 'routineTimeLabel', 'calendarEntriesForDate', 'monthLabel',
     'weekRangeLabel',
   ];
@@ -143,7 +144,7 @@ function loadRenderHarness() {
   const dict = loaded.dictionaries.get('lifeVaultAppleHig');
   const t = key => (dict.zh[key] !== undefined ? dict.zh[key] : key);
   const h = createRenderReact().createElement;
-  return { internals, t, h, dict };
+  return { internals, t, h, dict, windowStub: loaded.windowStub };
 }
 
 test('client bundle registers the main panel and sidebar entry with both locales', () => {
@@ -204,7 +205,7 @@ test('locale dictionaries keep parity and cover every t() key used by the client
     'settings.open', 'settings.title', 'settings.lead', 'settings.vaultSection', 'settings.currentVault',
     'settings.pathEmpty', 'settings.displaySection', 'settings.calendarDefault', 'settings.dshToggle',
     'settings.dshWidthLabel', 'settings.dshWidthNarrow', 'settings.dshWidthMedium', 'settings.dshWidthWide',
-    'settings.displayModeDefault', 'settings.syncSection', 'settings.refreshNow', 'settings.close', 'event.syncToCustomer',
+    'settings.syncSection', 'settings.refreshNow', 'settings.close', 'event.syncToCustomer',
     'event.syncToCustomerCase', 'customers.visitCaseBadge', 'customers.editButton',
     'customers.linkedExpand', 'customers.linkedCollapse',
     'customers.genderLabel', 'customers.genderUnset', 'customers.genderMale', 'customers.genderFemale',
@@ -218,6 +219,7 @@ test('locale dictionaries keep parity and cover every t() key used by the client
     'inspect.statusWarnHint', 'inspect.checkedFiles', 'inspect.issueCount', 'inspect.missingFolders',
     'inspect.missingTemplates', 'inspect.legacyTitle', 'inspect.missingFieldsPrefix', 'inspect.detailsToggle',
     'inspect.truncatedNote', 'inspect.checkCurrent', 'inspect.checkPath', 'inspect.error',
+    'stats.collapseTodo', 'stats.expandTodo', 'stats.collapseTodoAria', 'stats.expandTodoAria',
   ]) {
     assert.ok(dict.zh[key], 'zh key missing: ' + key);
     assert.ok(dict.en[key], 'en key missing: ' + key);
@@ -294,8 +296,16 @@ test('locale dictionaries keep parity and cover every t() key used by the client
   assert.equal(dict.zh['dsh.resizeAria'], '調整 AI 助手面板寬度');
   assert.equal(dict.zh['settings.dshToggle'], '顯示左側 AI 助手面板');
   assert.equal(dict.zh['settings.dshWidthLabel'], 'AI 助手面板寬度');
-  assert.equal(dict.zh['settings.displayModeDefault'], '預設顯示方式');
-  assert.equal(dict.en['settings.displayModeDefault'], 'Default layout');
+  assert.equal(dict.zh['settings.displayModeDefault'], undefined);
+  assert.equal(dict.en['settings.displayModeDefault'], undefined);
+  assert.equal(dict.zh['stats.collapseTodo'], '收起');
+  assert.equal(dict.zh['stats.expandTodo'], '展開');
+  assert.equal(dict.zh['stats.collapseTodoAria'], '收起右側今日待辦面板');
+  assert.equal(dict.zh['stats.expandTodoAria'], '展開右側今日待辦面板');
+  assert.equal(dict.en['stats.collapseTodo'], 'Hide');
+  assert.equal(dict.en['stats.expandTodo'], 'Show');
+  assert.equal(dict.en['stats.collapseTodoAria'], "Collapse today's to-dos panel");
+  assert.equal(dict.en['stats.expandTodoAria'], "Expand today's to-dos panel");
   assert.equal(dict.zh['setup.title'], '先選一個資料夾，開始你的客戶管理工作台。');
   assert.equal(dict.zh['setup.visualTitle'], '我的客戶管理 Vault');
   assert.equal(dict.zh['nav'], '客戶管理工作台');
@@ -435,7 +445,7 @@ test('workbench layout uses container queries so 3 stat cards and calendar + tod
   assert.equal(/\.lv-page\.has-workbench \.lv-month-layout/.test(css), false);
   assert.match(css, /\.lv-stats \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
   assert.match(css, /\.lv-month-layout \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(248px, 280px\)/);
-  assert.match(source, /function showStatsForPage\(page\) \{\s*return page === 'calendar' \|\| page === 'cases';/);
+  assert.match(source, /function showStatsForPage\(page\) \{\s*return page === 'calendar';/);
 });
 
 test('shell header is clean with settings, today pill and refresh plus a bottom-left AI fab', () => {
@@ -496,7 +506,7 @@ test('shell header is clean with settings, today pill and refresh plus a bottom-
   assert.match(source, /h\(Icon, \{ name: 'folder', size: 13 \}\), t\('stats\.open'\)\)/);
   assert.match(source, /stats\.todayNote/);
   assert.match(source, /stats\.next/);
-  assert.match(source, /openTodayTodo/);
+  assert.match(source, /toggleTodoPanel/);
   assert.match(source, /switchOpen \? h\(SettingsDialog, \{/);
 });
 
@@ -1062,7 +1072,7 @@ test('settings dialog covers vault info, display preferences and sync sections',
   const end = source.indexOf('const SwitchVaultDialog = SettingsDialog;');
   assert.ok(start >= 0 && end > start, 'SettingsDialog should exist');
   const dialog = source.slice(start, end);
-  assert.match(dialog, /function SettingsDialog\(\{ snapshot, isDemo, vaultPath, calendarView, dshOpen, dshWidth, refreshing, defaultDisplayMode, t, onClose, onSwitchVault, onUseDemo, onChangeView, onToggleDsh, onChangeDshWidth, onChangeDisplayMode, onRefresh \}\)/);
+  assert.match(dialog, /function SettingsDialog\(\{ snapshot, isDemo, vaultPath, calendarView, dshOpen, dshWidth, refreshing, t, onClose, onSwitchVault, onUseDemo, onChangeView, onToggleDsh, onChangeDshWidth, onRefresh \}\)/);
   // Section 1: Vault settings, demo badge only inside Settings, path input + browse + switch, demo controls.
   assert.match(dialog, /t\('settings\.vaultSection'\)/);
   assert.match(dialog, /t\('settings\.currentVault'\)/);
@@ -1086,14 +1096,9 @@ test('settings dialog covers vault info, display preferences and sync sections',
   assert.match(dialog, /t\('calendar\.viewWeek'\)/);
   assert.match(dialog, /onChangeView\('month'\)/);
   assert.match(dialog, /onChangeView\('week'\)/);
-  assert.match(dialog, /t\('settings\.displayModeDefault'\)/);
-  assert.match(dialog, /onChangeDisplayMode\('cards'\)/);
-  assert.match(dialog, /onChangeDisplayMode\('list'\)/);
-  assert.match(dialog, /defaultDisplayMode !== 'list' \? ' is-active' : ''/);
-  assert.match(dialog, /defaultDisplayMode === 'list' \? ' is-active' : ''/);
-  assert.match(dialog, /t\('view\.cards'\)/);
-  assert.match(dialog, /t\('view\.list'\)/);
-  assert.match(dialog, /h\('div', \{ className: 'lv-settings-row' \},\s*h\('span', \{ className: 'lv-settings-row-label' \}, t\('settings\.displayModeDefault'\)\)/);
+  assert.equal(dialog.includes('displayModeDefault'), false, '預設顯示方式 row/state removed from SettingsDialog');
+  assert.equal(dialog.includes('defaultDisplayMode'), false);
+  assert.equal(dialog.includes('onChangeDisplayMode'), false);
   assert.match(dialog, /t\('settings\.dshToggle'\)/);
   assert.match(dialog, /checked: Boolean\(dshOpen\)/);
   assert.match(dialog, /onToggleDsh/);
@@ -1117,8 +1122,9 @@ test('settings dialog covers vault info, display preferences and sync sections',
   assert.match(source, /action: 'switchVault', path/);
   assert.match(source, /action: 'useDemoVault', reset/);
   assert.match(source, /switchOpen \? h\(SettingsDialog, \{/);
-  assert.match(source, /calendarView, dshOpen, dshWidth, refreshing,\s*defaultDisplayMode,/);
-  assert.match(source, /onChangeDisplayMode: changeDefaultDisplayMode,/);
+  assert.match(source, /calendarView, dshOpen, dshWidth, refreshing,/);
+  assert.equal(source.includes('defaultDisplayMode'), false, 'Workbench no longer tracks defaultDisplayMode');
+  assert.equal(source.includes('changeDefaultDisplayMode'), false);
   const css = readCss();
   assert.match(css, /\.lv-settings-dialog \{ width: min\(640px, 100%\); \}/);
   assert.match(css, /\.lv-settings-section-title \{[^}]*color: var\(--lv-text-2\)/);
@@ -1159,13 +1165,12 @@ test('live agent sync wires SSE vault_updated, navigate and tool_activity into t
   assert.match(source, /attachReplyMeta\(data\.snapshot, data\)/);
   assert.match(source, /setIsDemo\(data\.isDemo === true \|\| data\.snapshot\.isDemo === true\)/);
   assert.match(source, /data\.prefs && data\.prefs\.calendarView/);
-  assert.match(source, /data\.prefs && data\.prefs\.defaultDisplayMode/);
-  assert.match(source, /reply\.prefs && reply\.prefs\.defaultDisplayMode/);
-  assert.match(source, /function changeDefaultDisplayMode\(nextMode\)/);
-  assert.match(source, /postAction\(\{ action: 'setPrefs', defaultDisplayMode: nextMode \}, viewMonth \|\| month\)/);
-  assert.match(source, /localStorage\.getItem\('dsh\.lifevault\.applehig\.defaultDisplayMode'\) === 'list' \? 'list' : 'cards'/);
-  assert.match(source, /localStorage\.setItem\('dsh\.lifevault\.applehig\.defaultDisplayMode', defaultDisplayMode === 'list' \? 'list' : 'cards'\)/);
-  assert.match(source, /defaultView: defaultDisplayMode/);
+  assert.equal(source.includes('defaultDisplayMode'), false, 'defaultDisplayMode pref plumbing removed');
+  assert.equal(source.includes('defaultView: defaultDisplayMode'), false);
+  assert.match(source, /function readStoredViewMode\(pageKey, fallback = 'cards'\)/);
+  assert.match(source, /function writeStoredViewMode\(pageKey, mode\)/);
+  assert.match(source, /window\.localStorage\.getItem\('dsh\.lifevault\.applehig\.viewMode\.' \+ pageKey\)/);
+  assert.match(source, /window\.localStorage\.setItem\('dsh\.lifevault\.applehig\.viewMode\.' \+ pageKey, mode === 'list' \? 'list' : 'cards'\)/);
   assert.match(source, /if \(navigateRef\.current\) navigateRef\.current\(data\.navigation\)/);
   assert.match(source, /function handleNavigate\(nav\)/);
   assert.match(source, /if \(typeof onEnsurePanel === 'function'\) onEnsurePanel\(\)/);
@@ -1305,6 +1310,70 @@ test('multi-keyword search helpers tokenize, dedupe, AND-match and merge overlap
   assert.equal(renderNode(h('span', null, merged)), '<span><mark class="lv-search-mark">台北</mark>市大安區</span>');
   const multiple = internals.highlightMatchText('王先生與王太太', ['王']);
   assert.ok(renderNode(h('span', null, multiple)).includes('<mark class="lv-search-mark">王</mark>先生與<mark class="lv-search-mark">王</mark>太太'));
+});
+
+test('stored per-page view modes, calendar-only stats and collapsible todo panel work', () => {
+  const { internals, t, h, windowStub } = loadRenderHarness();
+  const { snapshot } = buildFixtures();
+  const storage = windowStub.localStorage;
+  assert.equal(internals.showStatsForPage('calendar'), true);
+  assert.equal(internals.showStatsForPage('cases'), false);
+  assert.equal(internals.showStatsForPage('todos'), false);
+  assert.equal(internals.showStatsForPage('customers'), false);
+  assert.equal(internals.readStoredViewMode('cases'), 'cards');
+  assert.equal(internals.readStoredViewMode('todos', 'list'), 'list');
+  internals.writeStoredViewMode('cases', 'list');
+  assert.equal(internals.readStoredViewMode('cases'), 'list');
+  assert.equal(storage.getItem('dsh.lifevault.applehig.viewMode.cases'), 'list');
+  assert.equal(internals.readStoredViewMode('todos'), 'cards');
+  internals.writeStoredViewMode('todos', 'list');
+  assert.equal(storage.getItem('dsh.lifevault.applehig.viewMode.todos'), 'list');
+  internals.writeStoredViewMode('customers', 'list');
+  assert.equal(storage.getItem('dsh.lifevault.applehig.viewMode.customers'), 'list');
+  assert.equal(internals.readStoredViewMode('cases'), 'list', 'cases mode remains independent of todos/customers');
+  storage.setItem('dsh.lifevault.applehig.viewMode.customers', 'weird');
+  assert.equal(internals.readStoredViewMode('customers', 'cards'), 'cards');
+  internals.writeStoredViewMode('customers', 'weird');
+  assert.equal(storage.getItem('dsh.lifevault.applehig.viewMode.customers'), 'cards');
+  // Workbench stats order + collapsible todo wiring.
+  const source = readSource();
+  const statsStart = source.indexOf("const stats = h('div', { className: 'lv-stats' }");
+  const statsEnd = source.indexOf("const header = h('header'", statsStart);
+  const statsSrc = source.slice(statsStart, statsEnd);
+  const openIdx = statsSrc.indexOf("t('stats.open')");
+  const nextIdx = statsSrc.indexOf("t('stats.next')");
+  const todayIdx = statsSrc.indexOf("t('stats.today')");
+  assert.ok(openIdx >= 0 && nextIdx > openIdx && todayIdx > nextIdx, 'stats order: open → next → today');
+  assert.match(statsSrc, /onClick: toggleTodoPanel/);
+  assert.match(statsSrc, /'aria-expanded': todoPanelOpen \? 'true' : 'false'/);
+  assert.match(statsSrc, /'aria-controls': 'lv-todo-panel'/);
+  assert.match(statsSrc, /lv-stat--amber lv-stat--action' \+ \(todoPanelOpen \? '' : ' is-collapsed'\)/);
+  assert.match(statsSrc, /todoPanelOpen \? t\('stats\.collapseTodo'\) : t\('stats\.expandTodo'\)/);
+  assert.match(statsSrc, /todoPanelOpen \? t\('stats\.collapseTodoAria'\) : t\('stats\.expandTodoAria'\)/);
+  assert.match(source, /const \[todoPanelOpen, setTodoPanelOpen\] = useState/);
+  assert.match(source, /localStorage\.getItem\('dsh\.lifevault\.applehig\.todoPanel'\) !== 'closed'/);
+  assert.match(source, /localStorage\.setItem\('dsh\.lifevault\.applehig\.todoPanel', todoPanelOpen \? 'open' : 'closed'\)/);
+  assert.match(source, /function toggleTodoPanel\(\) \{\s*setTodoPanelOpen\(open => !open\);\s*\}/);
+  // CalendarPage shows/hides TodoPanel.
+  const common = {
+    snapshot, t, lang: 'zh-TW', view: 'month', weekStart: null, monthBusy: false,
+    onChangeView: () => {}, onPrev: () => {}, onNext: () => {}, onToday: () => {},
+    onOpenCase: () => {}, onOpenCustomer: () => {}, onOpenSelfEvent: () => {}, onOpenDay: () => {},
+    busyTaskId: null, onToggleTask: () => {},
+  };
+  const openHtml = renderNode(h(internals.CalendarPage, Object.assign({}, common, { todoPanelOpen: true })));
+  assert.ok(openHtml.includes('id="lv-todo-panel"'));
+  assert.equal(openHtml.includes('is-todo-collapsed'), false);
+  const closedHtml = renderNode(h(internals.CalendarPage, Object.assign({}, common, { todoPanelOpen: false })));
+  assert.equal(closedHtml.includes('id="lv-todo-panel"'), false);
+  assert.ok(closedHtml.includes('is-todo-collapsed'));
+  assert.ok(closedHtml.includes('lv-month'));
+  const defaultHtml = renderNode(h(internals.CalendarPage, common));
+  assert.ok(defaultHtml.includes('id="lv-todo-panel"'));
+  const css = readCss();
+  assert.match(css, /\.lv-page \.lv-month-layout\.is-todo-collapsed \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+  assert.match(css, /\.lv-stat-go \{ display: inline-flex; align-items: center; gap: 3px; margin-left: auto; color: var\(--lv-text-2\); font-size: var\(--lv-font-caption\); font-weight: var\(--lv-weight-medium\); \}/);
+  assert.ok(css.lastIndexOf('.lv-month-layout.is-todo-collapsed') > css.lastIndexOf('@container workbench (max-width: 520px)'), 'collapse rule comes after container query overrides');
 });
 
 function buildFixtures() {
@@ -1755,18 +1824,18 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
 
   const settingsProps = {
     snapshot, isDemo: true, vaultPath: '/tmp/vault', calendarView: 'month', dshOpen: true, dshWidth: 340, refreshing: false,
-    defaultDisplayMode: 'cards',
-    t, onClose: noop, onSwitchVault: noop, onUseDemo: noop, onChangeView: noop, onToggleDsh: noop, onChangeDshWidth: noop, onChangeDisplayMode: noop, onRefresh: noop,
+    t, onClose: noop, onSwitchVault: noop, onUseDemo: noop, onChangeView: noop, onToggleDsh: noop, onChangeDshWidth: noop, onRefresh: noop,
   };
   const switchHtml = renderNode(h(internals.SettingsDialog, settingsProps));
   for (const text of [
     '設定', 'Vault 設定', '目前 Vault', 'DemoVault', '/tmp/vault', '示範資料', '瀏覽資料夾', '切換到此資料夾',
     '檢查目前 Vault 規格', '檢查規格',
     '載入示範 Vault', '重置示範資料', '工作台顯示與偏好', '行事曆預設檢視', '月檢視', '週檢視',
-    '預設顯示方式', '卡片', '清單', '顯示左側 AI 助手面板', 'AI 助手面板寬度', '窄', '適中', '寬', '資料同步', '立即重新整理',
+    '顯示左側 AI 助手面板', 'AI 助手面板寬度', '窄', '適中', '寬', '資料同步', '立即重新整理',
   ]) {
     assert.ok(switchHtml.includes(text), 'settings dialog should render: ' + text);
   }
+  assert.equal(switchHtml.includes('預設顯示方式'), false, 'Settings should no longer render 預設顯示方式');
   assert.ok(switchHtml.includes('lv-settings-dialog'));
   assert.ok(switchHtml.includes('lv-settings-section'));
   assert.ok(switchHtml.includes('lv-dialog-body lv-settings-body'));
