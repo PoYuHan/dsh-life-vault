@@ -221,7 +221,7 @@ test('locale dictionaries keep parity and cover every t() key used by the client
     'setup.errorNotFound', 'inspect.title', 'inspect.statusOk', 'inspect.statusOkHint', 'inspect.statusWarn',
     'inspect.statusWarnHint', 'inspect.checkedFiles', 'inspect.issueCount', 'inspect.missingFolders',
     'inspect.missingTemplates', 'inspect.legacyTitle', 'inspect.missingFieldsPrefix', 'inspect.detailsToggle',
-    'inspect.truncatedNote', 'inspect.checkCurrent', 'inspect.checkPath', 'inspect.error',
+    'inspect.truncatedNote', 'inspect.checkPath', 'inspect.error',
     'stats.collapseTodo', 'stats.expandTodo', 'stats.collapseTodoAria', 'stats.expandTodoAria',
   ]) {
     assert.ok(dict.zh[key], 'zh key missing: ' + key);
@@ -274,7 +274,10 @@ test('locale dictionaries keep parity and cover every t() key used by the client
   assert.equal(dict.zh['inspect.missingTemplates'], '缺少範本');
   assert.equal(dict.zh['inspect.legacyTitle'], '偵測到舊版格式');
   assert.equal(dict.zh['inspect.detailsToggle'], '檢視受影響檔案（{n}）');
-  assert.equal(dict.zh['inspect.checkCurrent'], '檢查目前 Vault 規格');
+  assert.equal(dict.zh['inspect.checkCurrent'], undefined, 'inspect.checkCurrent is removed from ZH');
+  assert.equal(dict.en['inspect.checkCurrent'], undefined, 'inspect.checkCurrent is removed from EN');
+  assert.equal(dict.zh['inspect.checkPath'], '檢查規格');
+  assert.equal(dict.en['inspect.checkPath'], 'Check spec');
   assert.equal(dict.zh['inspect.error'], '規格檢查失敗：{message}');
   assert.equal(dict.zh['settings.open'], '設定');
   assert.equal(dict.zh['customers.editButton'], '編輯客戶');
@@ -673,6 +676,16 @@ test('cases page renders past due dates in neutral secondary text without overdu
   assert.match(source, /className: 'lv-view-toggle-group'/);
   assert.match(source, /className: 'lv-view-toggle-btn' \+ \(!isList \? ' is-active' : ''\)/);
   assert.match(source, /className: 'lv-view-toggle-btn' \+ \(isList \? ' is-active' : ''\)/);
+  // Section head centers the title row, keeps the subtitle inline on the baseline and uses a compact 36px toolbar.
+  assert.match(source, /function SectionHead\(\{ titleId, title, subtitle, titleAfter, meta \}\) \{\s*return h\('div', \{ className: 'lv-sec-head' \},\s*h\('div', \{ className: 'lv-sec-lead' \},\s*h\('h2', \{ className: 'lv-sec-title', id: titleId \}, title, titleAfter \|\| null\),\s*subtitle \? h\('span', \{ className: 'lv-sec-sub' \}, subtitle\) : null\),\s*meta \|\| null\);/);
+  assert.match(css, /\.lv-sec-head \{ display: flex; align-items: center;[^}]*margin: 4px 0 var\(--lv-space-4\); \}/);
+  assert.match(css, /\.lv-sec-lead \{ display: flex; align-items: baseline; gap: var\(--lv-space-2\); flex-wrap: wrap; min-width: 0; \}/);
+  assert.match(css, /\.lv-sec-sub \{ margin: 0; color: var\(--lv-text-2\); font-size: var\(--lv-font-footnote\); line-height: var\(--lv-leading-footnote\); white-space: nowrap; \}/);
+  assert.match(css, /\.lv-sec-actions \{ display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; min-width: 0; \}/);
+  assert.match(css, /\.lv-sec-actions \.lv-search-input \{ min-height: 36px; height: 36px; font-size: var\(--lv-font-footnote\); \}/);
+  assert.match(css, /\.lv-sec-actions \.lv-search-clear \{[^}]*width: 32px; height: 32px;[^}]*\}/);
+  assert.match(css, /\.lv-sec-actions \.lv-btn-primary, \.lv-sec-actions \.lv-btn-secondary \{ min-height: 36px; padding: 0 12px; font-size: var\(--lv-font-footnote\); \}/);
+  assert.match(css, /\.lv-sec-actions \.lv-view-toggle-btn \{ width: 32px; min-height: 30px; \}/);
   // linkedCaseMeta always shows clean 下一個行程 without overdue text.
   const linkedStart = source.indexOf('function linkedCaseMeta(');
   const linkedEnd = source.indexOf('function caseCardSubtitle(', linkedStart);
@@ -1111,7 +1124,7 @@ test('settings dialog covers vault info, display preferences and sync sections',
   assert.match(dialog, /t\('settings\.currentVault'\)/);
   assert.match(dialog, /h\('strong', \{ className: 'lv-settings-vault-name' \}, vaultName\)/);
   assert.match(dialog, /h\('code', \{ className: 'lv-settings-vault-path' \}, displayPath \|\| t\('settings\.pathEmpty'\)\)/);
-  assert.match(dialog, /isDemo \? h\('span', \{ className: 'lv-demo' \}, t\('vault\.demoBadge'\)\) : null/);
+  assert.match(dialog, /isDemo \? h\('div', \{ className: 'lv-settings-vault-side' \},\s*h\('span', \{ className: 'lv-demo' \}, t\('vault\.demoBadge'\)\)\) : null/);
   assert.match(dialog, /t\('vault\.pathLabel'\)/);
   assert.match(dialog, /action: 'pickFolder'/);
   assert.match(dialog, /t\('vault\.browse'\)/);
@@ -1169,9 +1182,14 @@ test('settings dialog covers vault info, display preferences and sync sections',
   assert.match(dialog, /const \[inspectError, setInspectError\] = useState\(''\);/);
   assert.match(dialog, /async function runInspect\(targetPath\)/);
   assert.match(dialog, /postRaw\(clean \? \{ action: 'inspectVault', path: clean \} : \{ action: 'inspectVault' \}\)/);
-  assert.match(dialog, /t\('inspect\.checkCurrent'\)/);
+  // Only the magnifying-glass 檢查規格 button remains; the top-right 檢查目前 Vault 規格 button is removed.
+  assert.equal(dialog.includes("t('inspect.checkCurrent')"), false, 'top-right 檢查目前 Vault 規格 button is removed');
+  assert.equal(dialog.includes('檢查目前 Vault 規格'), false);
+  assert.equal(dialog.includes("runInspect('')"), false, 'no separate inspect-current action remains');
+  assert.match(dialog, /h\(Icon, \{ name: 'search', size: 15 \}\), inspecting \? t\('setup\.existingChecking'\) : t\('inspect\.checkPath'\)/);
   assert.match(dialog, /t\('inspect\.checkPath'\)/);
-  assert.match(dialog, /onClick: \(\) => runInspect\(''\)/);
+  assert.equal(dialog.includes('lv-settings-vault-side'), true, 'vault side badge wrapper only renders when isDemo');
+  assert.match(dialog, /isDemo \? h\('div', \{ className: 'lv-settings-vault-side' \}/);
   assert.match(dialog, /onClick: \(\) => runInspect\(path\.trim\(\)\)/);
   assert.match(dialog, /inspectError \? h\('p', \{ className: 'lv-switch-error', role: 'alert' \}, inspectError\) : null/);
   assert.match(dialog, /inspectReport \? h\(VaultInspectReport, \{ report: inspectReport, t \}\) : null/);
@@ -2043,6 +2061,7 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
     assert.ok(todosHtml.includes(text), 'todos page should render: ' + text);
   }
   assert.equal(todosHtml.includes('lv-sec-sub'), false, 'Todos header should omit the subtitle');
+  assert.ok(todosHtml.includes('lv-sec-lead'), 'Todos header keeps the title lead column');
   assert.equal(todosHtml.includes('共 1 項例行'), false);
 
   const casesHtml = renderNode(h(internals.CasesSection, {
@@ -2053,6 +2072,7 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
     assert.ok(casesHtml.includes(text), 'cases page should render: ' + text);
   }
   assert.equal(casesHtml.includes('lv-sec-sub'), false, 'Cases header should omit the subtitle');
+  assert.ok(casesHtml.includes('lv-sec-lead'), 'Cases header keeps the title lead column');
   assert.equal(casesHtml.includes('進行中 1 · 已結案 0'), false);
   assert.equal(casesHtml.includes('逾期'), false, 'cases page must not render overdue countdown text');
   assert.equal(casesHtml.includes('is-overdue'), false, 'cases page must not render overdue red styling');
@@ -2077,6 +2097,15 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
     assert.ok(customersHtml.includes(text), 'customers page should render: ' + text);
   }
   assert.ok(customersHtml.includes('lv-status lv-tier lv-tier--b'), 'CustomerCard keeps the A–D tier badge');
+  // CustomersSection renders 共 N 位 inline beside the title inside .lv-sec-lead.
+  const customersLeadStart = customersHtml.indexOf('lv-sec-lead');
+  const customersLeadEnd = customersHtml.indexOf('lv-sec-actions', customersLeadStart);
+  const customersLead = customersHtml.slice(customersLeadStart, customersLeadEnd);
+  assert.ok(customersLead.includes('客戶管理'), 'Customers title lives inside .lv-sec-lead');
+  assert.ok(customersLead.includes('共 2 位'), '共 N 位 lives inside .lv-sec-lead');
+  assert.match(customersLead, /<span class="lv-sec-sub">共 2 位<\/span>/, '.lv-sec-sub renders as an inline span');
+  assert.ok(customersLead.indexOf('客戶管理') < customersLead.indexOf('共 2 位'), '共 N 位 sits to the right of the title on the same baseline');
+  assert.equal(customersLead.includes('<p class="lv-sec-sub"'), false, 'subtitle is no longer a block paragraph');
   assert.equal(casesHtml.includes('待簽回'), false, 'cases page cards must not render legacy stage status');
   assert.match(source, /const tokens = parseSearchTokens\(query\);\s*const searching = tokens\.length > 0;/);
   assert.match(source, /searchMatchesAllTokens\(tokens, \[item\.name, item\.phone, item\.email, item\.address, item\.gender, item\.birthday, \.\.\.customerTags\(item\)\]\)/);
@@ -2140,20 +2169,26 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
   const switchHtml = renderNode(h(internals.SettingsDialog, settingsProps));
   for (const text of [
     '設定', 'Vault 設定', '目前 Vault', 'DemoVault', '/tmp/vault', '示範資料', '瀏覽資料夾', '切換到此資料夾',
-    '檢查目前 Vault 規格', '檢查規格',
+    '檢查規格',
     '載入示範 Vault', '重置示範資料', '工作台顯示與偏好', '行事曆預設檢視', '月檢視', '週檢視',
     '顯示左側 AI 助手面板', 'AI 助手面板寬度', '窄', '適中', '寬', '資料同步', '立即重新整理',
   ]) {
     assert.ok(switchHtml.includes(text), 'settings dialog should render: ' + text);
   }
   assert.equal(switchHtml.includes('預設顯示方式'), false, 'Settings should no longer render 預設顯示方式');
+  assert.equal(switchHtml.includes('檢查目前 Vault 規格'), false, 'duplicate top-right 檢查目前 Vault 規格 button is removed');
+  assert.ok(switchHtml.includes('檢查規格'), 'magnifying-glass 檢查規格 button stays next to 切換到此資料夾');
+  assert.ok(switchHtml.indexOf('檢查規格') < switchHtml.indexOf('切換到此資料夾'), '檢查規格 sits before 切換到此資料夾');
   assert.ok(switchHtml.includes('lv-settings-dialog'));
   assert.ok(switchHtml.includes('lv-settings-section'));
   assert.ok(switchHtml.includes('lv-dialog-body lv-settings-body'));
   assert.ok(switchHtml.includes('lv-demo'));
-  // Without demo mode the demo badge is omitted from Settings.
+  assert.ok(switchHtml.includes('lv-settings-vault-side'), 'demo badge wrapper renders for the demo vault');
+  // Without demo mode the vault side badge wrapper is omitted from Settings.
   const settingsNoDemo = renderNode(h(internals.SettingsDialog, Object.assign({}, settingsProps, { isDemo: false, vaultPath: '' })));
   assert.equal(settingsNoDemo.includes('示範資料'), false);
+  assert.equal(settingsNoDemo.includes('lv-settings-vault-side'), false, 'vault side block only renders when isDemo');
+  assert.equal(settingsNoDemo.includes('檢查目前 Vault 規格'), false);
   assert.ok(settingsNoDemo.includes('尚未設定 Vault 路徑'));
 
   const addEventHtml = renderNode(h(internals.AddEventDialog, {
