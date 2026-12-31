@@ -75,7 +75,7 @@ test('snapshot is month-based and follows the vault format', () => {
   assert.equal(snapshot.days.filter(day => day.inMonth).length, 31);
   assert.equal(snapshot.days[0].date, '2026-11-30');
   assert.equal(snapshot.days[snapshot.days.length - 1].date, '2027-01-03');
-  assert.deepEqual(snapshot.statusOrder, ['洽談中', '待體檢', '待簽回', '送件中', '待補件', '審核中', '已結案']);
+  assert.deepEqual(snapshot.statusOrder, ['進行中', '已結案']);
   assert.equal(snapshot.cases.length, 6);
   assert.equal(snapshot.customers.length, 20, 'canonical demo vault ships 20 customers');
   const wang = snapshot.customers.find(customer => customer.name === '王先生');
@@ -640,7 +640,7 @@ test('createCase stores optional event times', async () => {
   try {
     const store = makeStore(dir);
     const result = await store.createCase({
-      customer: '陳小姐', type: '新投保', category: '醫療險', status: '洽談中',
+      customer: '陳小姐', type: '新投保', category: '醫療險', status: '進行中',
       next: '到診所體檢', due: '2026-12-28', allDay: false, startTime: '09:30', endTime: '11:00',
     });
     const created = result.cases.find(item => item.customer === '陳小姐' && item.due === '2026-12-28');
@@ -666,13 +666,13 @@ test('reopenCase restores an open status, today due date, callout and history', 
     const result = await store.reopenCase({ id });
     const reopened = result.cases.find(item => item.id === id);
     assert.equal(reopened.closed, false);
-    assert.equal(reopened.status, '洽談中');
+    assert.equal(reopened.status, '進行中');
     assert.equal(reopened.next, '重新開啟案件');
     assert.equal(reopened.due, '2026-12-22');
     assert.equal(reopened.history.length, beforeHistory + 1);
     assert.equal(reopened.history[0].title, '重新開啟');
     const markdown = fs.readFileSync(path.join(dir, '案件', id + '.md'), 'utf8');
-    assert.match(markdown, /狀態: "洽談中"/);
+    assert.match(markdown, /狀態: "進行中"/);
     assert.match(markdown, /due: 2026-12-22/);
     assert.match(markdown, /> \[!info\] 下一步/);
     assert.match(markdown, /> \*\*重新開啟案件\*\*　·　到期日：2026-12-22/);
@@ -909,7 +909,7 @@ test('case numbers are optional, blank by default, and unique', async () => {
     assert.match(firstRaw, /^案件編號: ""$/m);
     assert.doesNotMatch(firstRaw, /^類型:/m);
     assert.doesNotMatch(firstRaw, /^tags:/m);
-    assert.match(firstRaw, /^狀態: "洽談中"$/m);
+    assert.match(firstRaw, /^狀態: "進行中"$/m);
 
     snapshot = await store.updateCase({ id: first.id, next: '更新下一步', due: '2026-12-27' });
     assert.equal(snapshot.cases.find(item => item.title === '醫療險新投保').caseNumber, '');
@@ -1090,6 +1090,7 @@ test('createCase writes 案件編號 and omits both 保單號 and the legacy 基
       customer: '陳小姐',
       title: '案件編號測試',
       caseNumber: '  CASE-9  ',
+      status: '待補件',
       policyNumber: 'IGNORED',
       保單號: 'IGNORED2',
       next: '整理文件',
@@ -1098,8 +1099,10 @@ test('createCase writes 案件編號 and omits both 保單號 and the legacy 基
     const created = snapshot.cases.find(item => item.title === '案件編號測試');
     assert.ok(created);
     assert.equal(created.caseNumber, 'CASE-9');
+    assert.equal(created.status, '進行中');
     assert.equal('policyNumber' in created, false);
     const raw = fs.readFileSync(path.join(dir, '案件', created.id + '.md'), 'utf8');
+    assert.match(raw, /^狀態: "進行中"$/m);
     assert.match(raw, /^案件編號: "CASE-9"$/m);
     assert.match(raw, /^案件編號: "CASE-9"\n客戶: /m);
     assert.doesNotMatch(raw, /^保單號:/m);
@@ -2831,6 +2834,39 @@ test('canonical DemoVault snapshot exposes the full expected dataset', () => {
   assert.equal(snapshot.todayDay.tasks.length, 5);
 });
 
+test('demo vault schema, base and cases use only binary 進行中 / 已結案 statuses', () => {
+  const types = JSON.parse(fs.readFileSync(path.join(demoVault, '.obsidian', 'types.json'), 'utf8'));
+  const keys = Object.keys(types.types || {});
+  assert.equal(keys.some(key => key.startsWith('TQ_') || key === '類型'), false);
+  for (const key of [
+    '案件編號', '客戶', '客戶ID', '狀態', '標籤', '下一步', 'due', '姓名', '性別', '生日', '年齡',
+    '電話', '地址', 'Email', '關係', '分類', 'date', 'allDay', 'startTime', 'endTime', 'repeat',
+    'repeatMode', 'repeatInterval', 'repeatCount', 'startRecur', 'skipDates', 'isTask', 'type', 'binding',
+  ]) {
+    assert.ok(keys.includes(key), 'types.json includes ' + key);
+  }
+  const base = fs.readFileSync(path.join(demoVault, '案件總覽.base'), 'utf8');
+  assert.match(base, /groupOrder:\n\s*- 進行中\n\s*- 已結案/);
+  assert.doesNotMatch(base, /洽談中|待體檢|待簽回|送件中|待補件|審核中/);
+
+  const snapshot = makeStore(demoVault).snapshot();
+  assert.deepEqual(snapshot.statusOrder, ['進行中', '已結案']);
+  let openCount = 0;
+  for (const item of snapshot.cases) {
+    assert.ok(['進行中', '已結案'].includes(item.status), item.id + ' status');
+    assert.equal('hasLegacyStageStatus' in item, false, item.id + ' hides internal stage flag');
+    assert.equal('hasLegacyFrontmatterKeys' in item, false, item.id + ' hides internal key flag');
+    const raw = fs.readFileSync(path.join(demoVault, '案件', item.file), 'utf8').replace(/\r\n?/g, '\n');
+    if (item.closed) {
+      assert.match(raw, /^狀態: "已結案"$/m, item.id);
+    } else {
+      openCount++;
+      assert.match(raw, /^狀態: "進行中"$/m, item.id);
+    }
+  }
+  assert.equal(openCount, 5);
+});
+
 test('addCaseEvent mirrors the event into the bound customer 拜訪紀錄 with case metadata', async () => {
   const dir = makeCopy();
   try {
@@ -3544,6 +3580,108 @@ test('syncVaultIdentityLinks strips legacy 基本資料 and residual 保單號 w
   } finally { removeDirectory(parent); }
 });
 
+test('syncVaultIdentityLinks normalizes legacy stage statuses and strips legacy frontmatter keys idempotently', () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-life-vault-legacy-statuses-'));
+  const root = path.join(parent, 'LegacyStatusVault');
+  try {
+    for (const dir of ['客戶', '案件', '例行']) fs.mkdirSync(path.join(root, dir), { recursive: true });
+    const customerNote = (name, id, extra = []) => [
+      '---', `姓名: "${name}"`, `客戶ID: "${id}"`, '性別: "男"', '生日: "1983-05-12"', '年齡: ""',
+      '電話: "0912-000-000"', '地址: "台北市測試路 1 號"', 'Email: ""', '狀態: "C"', '標籤: []', '關係: []',
+      ...extra, '---', '', `# ${name}`, '', '## 備註', '', '## 拜訪紀錄', '', '## 關聯案件', '',
+    ].join('\n');
+    fs.writeFileSync(
+      path.join(root, '客戶', '王先生.md'),
+      customerNote('王先生', 'cust-status-01', ['tags: []', 'title: "舊客戶標題"']),
+      'utf8',
+    );
+    fs.writeFileSync(path.join(root, '客戶', '陳小姐.md'), customerNote('陳小姐', 'cust-status-02'), 'utf8');
+
+    const caseNote = (title, status, extra = []) => [
+      '---', `title: "${title}"`, '案件編號: ""', '客戶: "[[王先生]]"', '客戶ID: "cust-status-01"',
+      `狀態: "${status}"`, '標籤: "醫療"', '下一步: "追蹤"', 'due: 2026-12-30', ...extra, '---', '', `# ${title}`, '',
+      '## 進度紀錄', '', '### 2026-12-22｜建立案件', '- 建立案件', '',
+    ].join('\n');
+    const legacyStageFiles = {
+      '洽談中案件.md': '洽談中',
+      '待體檢案件.md': '待體檢',
+      '待簽回案件.md': '待簽回',
+      '送件中案件.md': '送件中',
+      '待補件案件.md': '待補件',
+      '審核中案件.md': '審核中',
+    };
+    for (const [file, status] of Object.entries(legacyStageFiles)) {
+      fs.writeFileSync(path.join(root, '案件', file), caseNote(file.slice(0, -3), status), 'utf8');
+    }
+    fs.writeFileSync(path.join(root, '案件', '已結案案件.md'), caseNote('已結案案件', '已結案'), 'utf8');
+    const openCanonical = caseNote('進行中案件', '進行中');
+    fs.writeFileSync(path.join(root, '案件', '進行中案件.md'), openCanonical, 'utf8');
+    fs.writeFileSync(path.join(root, '案件', '舊欄位案件.md'), caseNote('舊欄位案件', '進行中', [
+      '保單號: "POL-OLD"', '類型: "新投保"', 'tags: []',
+    ]), 'utf8');
+
+    fs.writeFileSync(path.join(root, '例行', '舊例.md'), [
+      '---', 'title: "舊例"', 'type: recurring', 'isTask: true', '分類: "每日例行"',
+      'startRecur: 2026-12-21', 'endRecur: 2026-12-31', '---', '', '# 舊例', '',
+    ].join('\n'), 'utf8');
+    const overrideText = [
+      '---', 'title: "舊例"', 'date: "2026-12-21"', 'recurringEventId: "舊例.md"', 'endRecur: 2026-12-21', '---', '',
+    ].join('\n');
+    fs.writeFileSync(path.join(root, '例行', '2026-12-21 舊例.md'), overrideText, 'utf8');
+
+    const first = syncVaultIdentityLinks(root, FIXED_NOW);
+    assert.equal(first.customersUpdated, 1);
+    assert.equal(first.casesUpdated, 7);
+    assert.equal(first.routinesUpdated, 1);
+    assert.equal(first.totalUpdated, 9);
+    assert.deepEqual(first.errors, []);
+
+    for (const file of Object.keys(legacyStageFiles)) {
+      const text = fs.readFileSync(path.join(root, '案件', file), 'utf8');
+      assert.match(text, /^狀態: "進行中"$/m, file);
+    }
+    assert.match(
+      fs.readFileSync(path.join(root, '案件', '已結案案件.md'), 'utf8'),
+      /^狀態: "已結案"$/m,
+    );
+    assert.equal(fs.readFileSync(path.join(root, '案件', '進行中案件.md'), 'utf8'), openCanonical);
+
+    const legacyCaseText = fs.readFileSync(path.join(root, '案件', '舊欄位案件.md'), 'utf8');
+    assert.doesNotMatch(legacyCaseText, /^保單號:/m);
+    assert.doesNotMatch(legacyCaseText, /^類型:/m);
+    assert.doesNotMatch(legacyCaseText, /^tags:/m);
+    assert.match(legacyCaseText, /^狀態: "進行中"$/m);
+
+    const customerText = fs.readFileSync(path.join(root, '客戶', '王先生.md'), 'utf8');
+    assert.doesNotMatch(customerText, /^tags:/m);
+    assert.doesNotMatch(customerText, /^title:/m);
+    assert.match(customerText, /^姓名: "王先生"$/m);
+
+    const routineText = fs.readFileSync(path.join(root, '例行', '舊例.md'), 'utf8');
+    assert.doesNotMatch(routineText, /^endRecur:/m);
+    assert.equal(
+      fs.readFileSync(path.join(root, '例行', '2026-12-21 舊例.md'), 'utf8'),
+      overrideText,
+      'single-day overrides are skipped',
+    );
+
+    const snapshotBeforeSecond = new Map();
+    for (const folder of ['客戶', '案件', '例行']) {
+      for (const name of fs.readdirSync(path.join(root, folder))) {
+        snapshotBeforeSecond.set(folder + '/' + name, fs.readFileSync(path.join(root, folder, name), 'utf8'));
+      }
+    }
+    const second = syncVaultIdentityLinks(root, FIXED_NOW);
+    assert.equal(second.customersUpdated, 0);
+    assert.equal(second.casesUpdated, 0);
+    assert.equal(second.routinesUpdated, 0);
+    assert.equal(second.totalUpdated, 0);
+    for (const [relative, content] of snapshotBeforeSecond) {
+      assert.equal(fs.readFileSync(path.join(root, relative), 'utf8'), content, relative + ' unchanged');
+    }
+  } finally { removeDirectory(parent); }
+});
+
 test('syncVaultIdentityLinks backfills ids, wikilinks and relations idempotently', () => {
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-life-vault-backfill-'));
   const root = path.join(parent, 'LegacyVault');
@@ -3565,7 +3703,7 @@ test('syncVaultIdentityLinks backfills ids, wikilinks and relations idempotently
     fs.writeFileSync(path.join(root, '客戶', '無前言.md'), '# 無前言\n', 'utf8');
 
     const caseNote = (title, customerLine) => [
-      '---', `title: "${title}"`, '案件編號: ""', customerLine, '狀態: "洽談中"',
+      '---', `title: "${title}"`, '案件編號: ""', customerLine, '狀態: "進行中"',
       '標籤: "醫療"', '下一步: "追蹤"', 'due: 2026-12-30', '---', '', `# ${title}`, '',
       '## 進度紀錄', '', '### 2026-12-22｜建立案件', '- 建立案件', '',
     ].join('\n');

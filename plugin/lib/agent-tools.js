@@ -75,8 +75,7 @@ function formatSummaryText(summary) {
     for (const item of cases.slice(0, 10)) {
       const due = item.due ? `｜到期 ${item.due}` : '';
       lines.push(
-        `- ${item.title}（${item.customer || '未指定客戶'}）`
-        + `${item.status ? '｜' + item.status : ''}${due}${item.next ? '｜下一步：' + item.next : ''}`,
+        `- ${item.title}（${item.customer || '未指定客戶'}）${due}${item.next ? '｜下一步：' + item.next : ''}`,
       );
     }
     if (cases.length > 10) lines.push(`- …其餘 ${cases.length - 10} 件請用 query_vault_items 查詢`);
@@ -95,8 +94,9 @@ function formatSummaryText(summary) {
 }
 
 function formatCaseItem(item) {
+  const closed = Boolean(item.closed || item.status === '已結案');
   return `- ${item.title}（${item.customer || '未指定客戶'}）`
-    + `${item.status ? '｜' + item.status : ''}`
+    + `${closed ? '｜已結案' : ''}`
     + `${item.due ? '｜到期 ' + item.due : ''}`
     + `${item.next ? '｜下一步：' + item.next : ''}`;
 }
@@ -519,7 +519,7 @@ export function createLifeVaultTools(hostService) {
         },
         status: {
           type: 'string',
-          description: 'Filter by status (case status such as 待簽回/已結案, customer tier A/B/C/D, or done/pending for todos).',
+          description: 'Filter by status (case status 進行中/已結案, customer tier A/B/C/D, or done/pending for todos).',
         },
         customer: {
           type: 'string',

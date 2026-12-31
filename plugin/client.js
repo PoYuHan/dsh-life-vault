@@ -4277,7 +4277,6 @@ select.lv-input { appearance: auto; }
       const letter = (heading.name || '?').trim().charAt(0);
       const closedRecord = item.history.find(record => record.date && String(record.title || '').includes('結案')) || item.history.find(record => record.date);
       const closedDate = closedRecord ? fill(t('case.closedOn'), { date: shortDate(closedRecord.date, lang) }) : t('case.closedShort');
-      const statusLabel = item.status || '—';
       const badge = closed
         ? h('span', { className: 'lv-status is-closed' }, t('case.closedStatus'))
         : (soon ? h('span', { className: 'lv-status is-soon' }, t('case.soonStatus')) : null);
@@ -4288,8 +4287,8 @@ select.lv-input { appearance: auto; }
       const relative = displayItem.due && tone !== 'overdue' ? dueRelativeText(displayItem.due, today, t) : '';
       const dueText = info.date;
       const aria = closed
-        ? ariaName + ' · ' + statusLabel + ' · ' + t('case.closedShort') + ' · ' + t('case.view')
-        : ariaName + ' · ' + statusLabel + (soon ? ' · ' + t('case.soonStatus') : '') + ' · ' + t('case.next') + ' · ' + goalText + (displayItem.due ? ' · ' + dueText + (relative ? ' · ' + relative : '') : '') + ' · ' + t('case.view');
+        ? ariaName + ' · ' + t('case.closedShort') + ' · ' + t('case.view')
+        : ariaName + (soon ? ' · ' + t('case.soonStatus') : '') + ' · ' + t('case.next') + ' · ' + goalText + (displayItem.due ? ' · ' + dueText + (relative ? ' · ' + relative : '') : '') + ' · ' + t('case.view');
       const dueIcon = closed ? 'check' : 'calendar';
       const leaving = Boolean(className && className.indexOf('lv-search-leaving') !== -1);
       return h(HoldCard, {
@@ -4335,7 +4334,6 @@ select.lv-input { appearance: auto; }
       const letter = (heading.name || '?').trim().charAt(0);
       const closedRecord = item.history.find(record => record.date && String(record.title || '').includes('結案')) || item.history.find(record => record.date);
       const closedDate = closedRecord ? fill(t('case.closedOn'), { date: shortDate(closedRecord.date, lang) }) : t('case.closedShort');
-      const statusLabel = item.status || '—';
       const goalText = caseGoalText(displayItem, t);
       const caseNumber = item.caseNumber || '';
       const tag = item.tag || '';
@@ -4344,8 +4342,8 @@ select.lv-input { appearance: auto; }
       const relative = displayItem.due && tone !== 'overdue' ? dueRelativeText(displayItem.due, today, t) : '';
       const dueText = info.date;
       const aria = closed
-        ? ariaName + ' · ' + statusLabel + ' · ' + t('case.closedShort') + ' · ' + t('case.view')
-        : ariaName + ' · ' + statusLabel + (soon ? ' · ' + t('case.soonStatus') : '') + ' · ' + t('case.next') + ' · ' + goalText + (displayItem.due ? ' · ' + dueText + (relative ? ' · ' + relative : '') : '') + ' · ' + t('case.view');
+        ? ariaName + ' · ' + t('case.closedShort') + ' · ' + t('case.view')
+        : ariaName + (soon ? ' · ' + t('case.soonStatus') : '') + ' · ' + t('case.next') + ' · ' + goalText + (displayItem.due ? ' · ' + dueText + (relative ? ' · ' + relative : '') : '') + ' · ' + t('case.view');
       const leaving = Boolean(className && className.indexOf('lv-search-leaving') !== -1);
       const trailing = closed
         ? h('span', { className: 'lv-status is-closed' }, t('case.closedStatus'))
@@ -5224,10 +5222,10 @@ select.lv-input { appearance: auto; }
               h('span', { className: 'lv-avatar lv-avatar--' + heroAvatarKind, 'aria-hidden': 'true' }, (heading.name || '?').trim().charAt(0)),
               h('div', { className: 'lv-case-hero-main' },
                 h('h2', { className: 'lv-case-hero-title', id: 'lv-dialog-title' }, heroTitle),
-                h('div', { className: 'lv-case-hero-pills' },
-                  item.status ? h('span', { className: 'lv-status' + (closed ? ' is-closed' : '') }, item.status) : null,
+                (closed || item.tag || item.caseNumber) ? h('div', { className: 'lv-case-hero-pills' },
+                  closed ? h('span', { className: 'lv-status is-closed' }, t('case.closedStatus')) : null,
                   item.tag ? h('span', { className: 'lv-tag-chip', title: item.tag }, item.tag) : null,
-                  item.caseNumber ? h('span', { className: 'lv-case-number', title: t('dialog.caseNumber') }, '#' + item.caseNumber) : null)),
+                  item.caseNumber ? h('span', { className: 'lv-case-number', title: t('dialog.caseNumber') }, '#' + item.caseNumber) : null) : null),
               customer ? h('button', {
                 type: 'button',
                 className: 'lv-hero-customer-btn',
@@ -5726,7 +5724,7 @@ select.lv-input { appearance: auto; }
               },
                 h('span', { className: 'lv-combobox-option-main' },
                   h('span', { className: 'lv-combobox-option-name' }, customerName(item) + '｜' + String(item.title || '')),
-                  h('span', { className: 'lv-combobox-option-meta' }, [item.status, item.caseNumber].filter(Boolean).join(' · ') || t('event.caseMeta'))),
+                  h('span', { className: 'lv-combobox-option-meta' }, [isClosed(item) ? t('case.closedStatus') : '', item.caseNumber].filter(Boolean).join(' · ') || t('event.caseMeta'))),
                 item.id === value ? h(Icon, { name: 'check', size: 15, className: 'lv-combobox-option-check' }) : null))
             : h('li', { key: 'empty', className: 'lv-combobox-empty', role: 'option', 'aria-disabled': 'true' }, t('event.caseNoMatches'))) : null);
     }

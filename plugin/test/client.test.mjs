@@ -644,6 +644,22 @@ test('cases page renders past due dates in neutral secondary text without overdu
   assert.match(card, /h\('span', \{ className: 'lv-due' \+ caseDueClass\(displayItem, today\) \}/);
   assert.match(row, /h\('span', \{ className: 'lv-due' \+ caseDueClass\(displayItem, today\) \}/);
   assert.match(source, /className: 'lv-status is-soon' \}, t\('case\.soonStatus'\)/);
+  // Legacy case stage pills (待體檢 / 待補件 / 待簽回 / 洽談中 / 送件中 / 審核中) are removed from cards and rows.
+  assert.equal(source.includes('statusLabel'), false, 'legacy statusLabel should be removed');
+  assert.equal(card.includes('item.status'), false, 'CaseCard must not read legacy item.status');
+  assert.equal(row.includes('item.status'), false, 'CaseListRow must not read legacy item.status');
+  assert.match(card, /ariaName \+ ' · ' \+ t\('case\.closedShort'\) \+ ' · ' \+ t\('case\.view'\)/);
+  assert.match(row, /ariaName \+ ' · ' \+ t\('case\.closedShort'\) \+ ' · ' \+ t\('case\.view'\)/);
+  assert.match(card, /ariaName \+ \(soon \? ' · ' \+ t\('case\.soonStatus'\) : ''\)/);
+  assert.match(row, /ariaName \+ \(soon \? ' · ' \+ t\('case\.soonStatus'\) : ''\)/);
+  assert.match(card, /closed\s*\?\s*h\('span', \{ className: 'lv-status is-closed' \}, t\('case\.closedStatus'\)\)/);
+  assert.match(row, /closed\s*\?\s*h\('span', \{ className: 'lv-status is-closed' \}, t\('case\.closedStatus'\)\)/);
+  // CaseCombobox meta shows only closed state + case number, never legacy stage status.
+  const comboStart = source.indexOf('function CaseCombobox(');
+  const comboEnd = source.indexOf('function TagCombobox(', comboStart);
+  const combobox = source.slice(comboStart, comboEnd);
+  assert.match(combobox, /\[isClosed\(item\) \? t\('case\.closedStatus'\) : '', item\.caseNumber\]\.filter\(Boolean\)\.join\(' · '\) \|\| t\('event\.caseMeta'\)/);
+  assert.equal(combobox.includes('item.status'), false, 'CaseCombobox must not render legacy item.status');
   assert.match(source, /className: 'lv-case-next-callout'/);
   assert.match(source, /h\('button', \{ type: 'button', className: 'lv-btn-primary', onClick: onCreate \},\s*h\(Icon, \{ name: 'plus', size: 16 \}\), t\('cases\.add'\)\)/);
   assert.match(source, /title: t\('cases\.title'\)/);
@@ -694,6 +710,11 @@ test('case dialog is a pure progress log with hero customer button, top 進度�
   assert.equal(dialog.includes('eventsSection'), false, 'eventsSection should be removed from CaseDialog');
   assert.equal(dialog.includes('lv-case-events-title'), false, '活動與時程 section header should be removed');
   assert.equal(dialog.includes("t('case.eventsTitle')"), false, '活動與時程 title key should not be rendered');
+  // Legacy case stage pills are removed; only closed cases render the 已結案 pill in the hero.
+  assert.match(dialog, /closed \? h\('span', \{ className: 'lv-status is-closed' \}, t\('case\.closedStatus'\)\) : null,/);
+  assert.match(dialog, /\(closed \|\| item\.tag \|\| item\.caseNumber\) \? h\('div', \{ className: 'lv-case-hero-pills' \},/);
+  assert.equal(dialog.includes('item.status'), false, 'CaseDialog must not render legacy item.status');
+  assert.equal(dialog.includes("className: 'lv-status' +"), false, 'no dynamic legacy lv-status pill');
   // Hero customer button on the right side of .lv-case-hero.
   assert.match(dialog, /className: 'lv-hero-customer-btn'/);
   assert.match(dialog, /h\('span', null, customer\.name\),\s*h\(Icon, \{ name: 'chevronRight', size: 13 \}\)\) : null\),/);
@@ -1560,6 +1581,23 @@ test('case schedule sorting puts upcoming first, then closest past, then undated
   const rowHtml = renderNode(h(internals.CaseListRow, { item: mixed, t, lang: 'zh-TW', today, onOpen: noop, onHold: noop }));
   assert.ok(rowHtml.includes('12/31'));
   assert.ok(rowHtml.includes('未來行程'));
+  // CaseCard / CaseListRow aria-labels never include legacy stage status text.
+  assert.match(cardHtml, /aria-label="[^"]*"/);
+  assert.equal(cardHtml.includes('待簽回'), false, 'CaseCard must not render legacy stage status');
+  assert.equal(rowHtml.includes('待簽回'), false, 'CaseListRow must not render legacy stage status');
+  for (const legacyStatus of ['待體檢', '待補件', '待簽回', '洽談中', '送件中', '審核中']) {
+    const legacyCard = renderNode(h(internals.CaseCard, { item: Object.assign({}, mixed, { status: legacyStatus }), t, lang: 'zh-TW', today, onOpen: noop, onHold: noop }));
+    const legacyRow = renderNode(h(internals.CaseListRow, { item: Object.assign({}, mixed, { status: legacyStatus }), t, lang: 'zh-TW', today, onOpen: noop, onHold: noop }));
+    assert.equal(legacyCard.includes(legacyStatus), false, 'CaseCard aria-label must not include ' + legacyStatus);
+    assert.equal(legacyRow.includes(legacyStatus), false, 'CaseListRow aria-label must not include ' + legacyStatus);
+  }
+  const closedCardHtml = renderNode(h(internals.CaseCard, { item: makeCase('closed-card', '2026-12-25', { status: '待簽回', closed: true }), t, lang: 'zh-TW', today, onOpen: noop, onHold: noop }));
+  assert.ok(closedCardHtml.includes('lv-status is-closed'), 'closed CaseCard keeps the 已結案 badge');
+  assert.ok(closedCardHtml.includes('已結案'));
+  assert.equal(closedCardHtml.includes('待簽回'), false, 'closed CaseCard ignores legacy stage status');
+  const closedRowHtml = renderNode(h(internals.CaseListRow, { item: makeCase('closed-row', '2026-12-25', { status: '待簽回', closed: true }), t, lang: 'zh-TW', today, onOpen: noop, onHold: noop }));
+  assert.ok(closedRowHtml.includes('lv-status is-closed'), 'closed CaseListRow keeps the 已結案 badge');
+  assert.equal(closedRowHtml.includes('待簽回'), false, 'closed CaseListRow ignores legacy stage status');
   // CasesSection renders cards in the exact sorted DOM order.
   const sectionHtml = renderNode(h(internals.CasesSection, {
     cases, statusOrder: ['待簽回', '已結案'], t, lang: 'zh-TW', today,
@@ -1647,12 +1685,18 @@ test('render smoke: case dialog shows progress log, hero case number, customer l
     onUpdateDetails: noop, onEditCase: noop,
   });
   const html = renderNode(tree);
-  for (const text of ['案件詳情', '張先生｜儲蓄險', '待簽回', '#CASE-001', '張先生', '回覆核保照會', '新增下一步', '編輯案件', '結案', '刪除案件', '進度紀錄', '拜訪客戶', '簽回要保書']) {
+  for (const text of ['案件詳情', '張先生｜儲蓄險', '#CASE-001', '張先生', '回覆核保照會', '新增下一步', '編輯案件', '結案', '刪除案件', '進度紀錄', '拜訪客戶', '簽回要保書']) {
     assert.ok(html.includes(text), 'case dialog should render: ' + text);
   }
   for (const removed of ['基本資料', '保額', '100 萬', 'lv-details-list', 'lv-details-row', 'detailsSection', 'lv-source-note', '資料來自 Obsidian Vault', 'Markdown']) {
     assert.equal(html.includes(removed), false, 'case dialog should not render: ' + removed);
   }
+  // Legacy stage status pills are gone: the open case renders no lv-status pill at all.
+  assert.equal(html.includes('待簽回'), false, 'open CaseDialog must not render legacy stage status');
+  assert.equal(html.includes('lv-status'), false, 'open CaseDialog renders no legacy stage status pill');
+  assert.equal(/<span class="lv-status/.test(html), false, 'hero pills carry no lv-status span for open cases');
+  assert.ok(html.includes('lv-case-hero-pills'), 'hero pills still render for tag + caseNumber');
+  assert.ok(html.includes('lv-tag-chip'));
   assert.equal(html.includes('活動與時程'), false, '活動與時程 section must be removed');
   assert.equal(html.includes('lv-case-events-title'), false);
   assert.equal(html.includes('完成本次活動'), false, 'green complete CTA should be removed from CaseDialog');
@@ -1719,6 +1763,9 @@ test('render smoke: case dialog shows progress log, hero case number, customer l
   assert.ok(closedHtml.includes('lv-case-action-grid'));
   assert.equal(closedHtml.includes('lv-case-action-grid is-closed'), false);
   assert.equal(closedHtml.includes('lv-btn-cta-green'), false);
+  assert.ok(closedHtml.includes('lv-status is-closed'), 'closed case renders the 已結案 pill in the hero');
+  assert.ok(closedHtml.includes('>已結案<'), 'closed pill text is 已結案');
+  assert.equal(closedHtml.includes('待簽回'), false, 'closed case never renders legacy stage status');
   // 保單號 is not used by cases at all — even legacy data carrying one is ignored.
   const legacyCaseProps = {
     occurrenceId: null, customer: customerItem, t, lang: 'zh-TW', today,
@@ -1738,6 +1785,21 @@ test('render smoke: case dialog shows progress log, hero case number, customer l
   assert.equal(legacyPolicyHtml.includes('lv-case-hero-title-row'), false);
   assert.equal(legacyPolicyHtml.includes('lv-details-list'), false, 'legacy details are no longer listed as a section');
   assert.ok(legacyPolicyHtml.includes('#CASE-001'), '案件編號 pill remains in the hero');
+  // Legacy stage statuses never render in the hero, even when carried on the item.
+  for (const legacyStatus of ['待體檢', '待補件', '待簽回', '洽談中', '送件中', '審核中', '進行中']) {
+    const openStatusHtml = renderNode(h(internals.CaseDialog, Object.assign({
+      item: Object.assign({}, caseItem, { status: legacyStatus }),
+    }, legacyCaseProps)));
+    assert.equal(openStatusHtml.includes(legacyStatus), false, 'CaseDialog must not render legacy stage status: ' + legacyStatus);
+    assert.equal(openStatusHtml.includes('lv-status'), false, 'open CaseDialog renders no lv-status pill for: ' + legacyStatus);
+  }
+  // Hero pills container is omitted entirely when open with no tag and no caseNumber.
+  const bareOpenHtml = renderNode(h(internals.CaseDialog, Object.assign({
+    item: Object.assign({}, caseItem, { status: '待簽回', tag: '', caseNumber: '' }),
+  }, legacyCaseProps)));
+  assert.equal(bareOpenHtml.includes('待簽回'), false, 'legacy stage status is ignored on bare open cases');
+  assert.equal(bareOpenHtml.includes('lv-case-hero-pills'), false, 'no empty hero pills container renders for bare open cases');
+  assert.equal(bareOpenHtml.includes('lv-status'), false);
   // NewCaseDialog and EditCaseDialog expose only 案件編號, never 保單號.
   const newCaseHtml = renderNode(h(internals.NewCaseDialog, {
     customers: [customerItem, otherCustomer], tagOptions: [], t, lang: 'zh-TW', today,
@@ -1769,6 +1831,7 @@ test('render smoke: customer dialog shows contact details, tags, relations with 
   }
   assert.ok(html.includes('lv-relation-pill'));
   assert.ok(html.includes('lv-tier--c'), 'relation pill should show target tier badge');
+  assert.ok(html.includes('lv-status lv-tier lv-tier--b'), 'customer hero keeps the A–D tier badge');
   assert.ok(html.includes('lv-customer-hero'));
   assert.ok(html.includes('lv-customer-action-row'), 'view mode should render the edit/delete action row below hero');
   assert.ok(html.includes('lv-customer-hero-meta'), 'contact strip should be integrated in hero');
@@ -2013,6 +2076,8 @@ test('render smoke: calendar, day agenda, todos, cases, customers, switch vault 
   for (const text of ['客戶管理', '共 2 位', '新增客戶', '張先生', '0912-345-678', '關聯案件 1 筆', '+1', 'lv-gender-pill']) {
     assert.ok(customersHtml.includes(text), 'customers page should render: ' + text);
   }
+  assert.ok(customersHtml.includes('lv-status lv-tier lv-tier--b'), 'CustomerCard keeps the A–D tier badge');
+  assert.equal(casesHtml.includes('待簽回'), false, 'cases page cards must not render legacy stage status');
   assert.match(source, /const tokens = parseSearchTokens\(query\);\s*const searching = tokens\.length > 0;/);
   assert.match(source, /searchMatchesAllTokens\(tokens, \[item\.name, item\.phone, item\.email, item\.address, item\.gender, item\.birthday, \.\.\.customerTags\(item\)\]\)/);
   const customersSectionStart = source.indexOf('function CustomersSection(');

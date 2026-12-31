@@ -19,7 +19,11 @@ const EVENT_DIR = '行程';
 const BASE_FILE = '案件總覽.base';
 const DEFAULT_TIMEZONE = 'Asia/Taipei';
 const WEEKDAY_CODES = { U: 0, M: 1, T: 2, W: 3, R: 4, F: 5, S: 6 };
-const FALLBACK_STATUS_ORDER = ['洽談中', '待體檢', '待簽回', '送件中', '待補件', '審核中', '已結案'];
+const FALLBACK_STATUS_ORDER = ['進行中', '已結案'];
+const LEGACY_CASE_STAGE_STATUSES = new Set(['洽談中', '待體檢', '待簽回', '送件中', '待補件', '審核中']);
+const LEGACY_CASE_KEYS = ['保單號', '類型', 'tags'];
+const LEGACY_CUSTOMER_KEYS = ['tags', 'title'];
+const LEGACY_ROUTINE_KEYS = ['endRecur'];
 const DAY_MS = 86400000;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const REPEAT_MODES = ['daily', 'weekday', 'weekly', 'monthly', 'yearly'];
@@ -860,8 +864,9 @@ function parseCase(name, text) {
   const allDay = primary ? primary.allDay !== false : (attrs.allDay === undefined || attrs.allDay === '' ? true : isTrue(attrs.allDay));
   const customerLink = parseCustomerLink(textValue('客戶'));
   const details = readBasicDetails(doc.body);
-  const hasLegacyPolicyField = Boolean(
-    doc.hasFrontmatter && Object.prototype.hasOwnProperty.call(doc.attrs, '保單號'),
+  const hasLegacyStageStatus = Boolean(doc.hasFrontmatter && LEGACY_CASE_STAGE_STATUSES.has(status));
+  const hasLegacyFrontmatterKeys = Boolean(
+    doc.hasFrontmatter && LEGACY_CASE_KEYS.some(key => Object.prototype.hasOwnProperty.call(doc.attrs, key)),
   );
   const hasLegacyBasicDetails = Boolean(doc.hasFrontmatter && stripLegacyBasicDetails(doc.body).changed);
   return {
@@ -869,7 +874,8 @@ function parseCase(name, text) {
     file: name,
     hasFrontmatter: Boolean(doc.hasFrontmatter),
     hasLegacyBasicDetails,
-    hasLegacyPolicyField,
+    hasLegacyStageStatus,
+    hasLegacyFrontmatterKeys,
     title: textValue('title').trim() || id,
     caseNumber: textValue('案件編號').trim(),
     customer: customerLink.alias,
@@ -1213,6 +1219,9 @@ function parseCustomer(name, text) {
     id,
     file: name,
     hasFrontmatter: Boolean(doc.hasFrontmatter),
+    hasLegacyFrontmatterKeys: Boolean(
+      doc.hasFrontmatter && LEGACY_CUSTOMER_KEYS.some(key => Object.prototype.hasOwnProperty.call(doc.attrs, key)),
+    ),
     customerId: textValue('客戶ID').trim(),
     name: displayName,
     gender: parseCustomerGenderLenient(attrs.性別),
@@ -1584,12 +1593,14 @@ export function initializeVault(root) {
  * identity backfill: missing 客戶ID, plain-text 關係 links, or cases that
  * need a [[wikilink]] / 客戶ID upgrade.
  */
-function checkIdentityBackfillNeeded(rawCustomers, rawCases) {
+function checkIdentityBackfillNeeded(rawCustomers, rawCases, rawRoutines) {
   const customers = Array.isArray(rawCustomers) ? rawCustomers : [];
   const cases = Array.isArray(rawCases) ? rawCases : [];
+  const routines = Array.isArray(rawRoutines) ? rawRoutines : [];
   for (const customer of customers) {
     if (!customer || !customer.hasFrontmatter) continue;
     if (!customer.customerId) return true;
+    if (customer.hasLegacyFrontmatterKeys) return true;
     const entries = Array.isArray(customer.relationEntries) ? customer.relationEntries : [];
     for (const entry of entries) {
       if (!entry || entry.target) continue;
@@ -1600,7 +1611,7 @@ function checkIdentityBackfillNeeded(rawCustomers, rawCases) {
   }
   for (const item of cases) {
     if (!item || !item.hasFrontmatter) continue;
-    if (item.hasLegacyBasicDetails || item.hasLegacyPolicyField) return true;
+    if (item.hasLegacyBasicDetails || item.hasLegacyStageStatus || item.hasLegacyFrontmatterKeys) return true;
     if (!(item.customer || item.customerLinkTarget || item.customerId)) continue;
     const resolved = resolveCustomer(customers, item);
     if (resolved.ambiguous || !resolved.customer) continue;
@@ -1610,6 +1621,9 @@ function checkIdentityBackfillNeeded(rawCustomers, rawCases) {
       || item.customer !== target.name;
     const idNeeds = !item.customerId || (target.customerId && item.customerId !== target.customerId);
     if (linkNeeds || idNeeds) return true;
+  }
+  for (const routine of routines) {
+    if (routine && routine.hasLegacyEndRecur) return true;
   }
   return false;
 }
@@ -1623,6 +1637,7 @@ export function syncVaultIdentityLinks(root, now = new Date()) {
     customersUpdated: 0,
     casesUpdated: 0,
     relationsUpdated: 0,
+    routinesUpdated: 0,
     totalUpdated: 0,
     skippedAmbiguousCases: [],
     errors: [],
@@ -1631,6 +1646,7 @@ export function syncVaultIdentityLinks(root, now = new Date()) {
   const rootDir = path.resolve(String(root));
   const customerDir = path.join(rootDir, CUSTOMER_DIR);
   const caseDir = path.join(rootDir, CASE_DIR);
+  const routineDir = path.join(rootDir, ROUTINE_DIR);
   const updatedFiles = new Set();
   const recordError = (relativeFile, error) => {
     summary.errors.push({
@@ -1652,7 +1668,7 @@ export function syncVaultIdentityLinks(root, now = new Date()) {
     } catch {}
   }
 
-  // Phase 1b: generate missing 客戶ID values directly after 姓名.
+  // Phase 1b: generate missing 客戶ID values directly after 姓名 and strip legacy keys.
   for (const fileName of customerFileNames) {
     const relativeFile = '客戶/' + fileName;
     try {
@@ -1660,15 +1676,25 @@ export function syncVaultIdentityLinks(root, now = new Date()) {
       const text = fs.readFileSync(filePath, 'utf8').replace(/\r\n?/g, '\n');
       const doc = parseFrontmatter(text);
       if (!doc.hasFrontmatter) continue;
-      if (attribute(doc.attrs, '客戶ID')) continue;
-      let id = newCustomerId(now);
-      let guard = 0;
-      while (usedIds.has(id) && guard < 30) {
-        id = newCustomerId(now);
-        guard++;
+      let nextText = text;
+      let changed = false;
+      if (!attribute(doc.attrs, '客戶ID')) {
+        let id = newCustomerId(now);
+        let guard = 0;
+        while (usedIds.has(id) && guard < 30) {
+          id = newCustomerId(now);
+          guard++;
+        }
+        usedIds.add(id);
+        nextText = setFrontmatterFieldsOrdered(nextText, { 客戶ID: id }, { 客戶ID: '姓名' });
+        changed = true;
       }
-      usedIds.add(id);
-      const nextText = setFrontmatterFieldsOrdered(text, { 客戶ID: id }, { 客戶ID: '姓名' });
+      for (const key of LEGACY_CUSTOMER_KEYS) {
+        if (!Object.prototype.hasOwnProperty.call(doc.attrs, key)) continue;
+        nextText = removeFrontmatterField(nextText, key);
+        changed = true;
+      }
+      if (!changed) continue;
       fs.writeFileSync(filePath, nextText, 'utf8');
       summary.customersUpdated++;
       updatedFiles.add(relativeFile);
@@ -1677,7 +1703,7 @@ export function syncVaultIdentityLinks(root, now = new Date()) {
     }
   }
 
-  // Phase 2: backfill 客戶 wikilink / 客戶ID and migrate legacy 基本資料 on case notes.
+  // Phase 2: backfill 客戶 wikilink / 客戶ID, normalize legacy statuses and clean legacy case attributes.
   const customers = readCustomers(rootDir);
   for (const fileName of listFiles(caseDir, '.md')) {
     const relativeFile = '案件/' + fileName;
@@ -1687,8 +1713,11 @@ export function syncVaultIdentityLinks(root, now = new Date()) {
       const doc = parseFrontmatter(text);
       if (!doc.hasFrontmatter) continue;
       const stripped = stripLegacyBasicDetails(doc.body);
-      const hasLegacyPolicy = Object.prototype.hasOwnProperty.call(doc.attrs, '保單號');
       const entries = {};
+      if (LEGACY_CASE_STAGE_STATUSES.has(attribute(doc.attrs, '狀態'))) {
+        entries['狀態'] = '進行中';
+      }
+      const legacyKeys = LEGACY_CASE_KEYS.filter(key => Object.prototype.hasOwnProperty.call(doc.attrs, key));
       const rawCustomer = attribute(doc.attrs, '客戶');
       const rawCustomerId = attribute(doc.attrs, '客戶ID');
       if (rawCustomer || rawCustomerId) {
@@ -1710,11 +1739,11 @@ export function syncVaultIdentityLinks(root, now = new Date()) {
           if (needsId) entries['客戶ID'] = desiredId;
         }
       }
-      if (Object.keys(entries).length === 0 && !hasLegacyPolicy && !stripped.changed) continue;
+      if (Object.keys(entries).length === 0 && legacyKeys.length === 0 && !stripped.changed) continue;
       let nextText = Object.keys(entries).length
         ? setFrontmatterFieldsOrdered(text, entries, { 客戶ID: '客戶' })
         : text;
-      if (hasLegacyPolicy) nextText = removeFrontmatterField(nextText, '保單號');
+      for (const key of legacyKeys) nextText = removeFrontmatterField(nextText, key);
       if (stripped.changed) {
         const updatedDoc = parseFrontmatter(nextText);
         nextText = nextText.slice(0, nextText.length - updatedDoc.body.length) + stripped.body;
@@ -1765,6 +1794,27 @@ export function syncVaultIdentityLinks(root, now = new Date()) {
       const nextText = setFrontmatterFields(text, { 關係: nextTokens });
       fs.writeFileSync(filePath, nextText, 'utf8');
       summary.relationsUpdated++;
+      updatedFiles.add(relativeFile);
+    } catch (error) {
+      recordError(relativeFile, error);
+    }
+  }
+
+  // Phase 4: strip legacy endRecur from routine masters (skip single-day overrides).
+  for (const fileName of listFiles(routineDir, '.md')) {
+    if (/^\d{4}-\d{2}-\d{2} /.test(fileName)) continue;
+    const relativeFile = '例行/' + fileName;
+    try {
+      const filePath = path.join(routineDir, fileName);
+      const text = fs.readFileSync(filePath, 'utf8').replace(/\r\n?/g, '\n');
+      const doc = parseFrontmatter(text);
+      if (!doc.hasFrontmatter) continue;
+      const legacyKeys = LEGACY_ROUTINE_KEYS.filter(key => Object.prototype.hasOwnProperty.call(doc.attrs, key));
+      if (!legacyKeys.length) continue;
+      let nextText = text;
+      for (const key of legacyKeys) nextText = removeFrontmatterField(nextText, key);
+      fs.writeFileSync(filePath, nextText, 'utf8');
+      summary.routinesUpdated++;
       updatedFiles.add(relativeFile);
     } catch (error) {
       recordError(relativeFile, error);
@@ -2197,7 +2247,8 @@ function readRoutines(root) {
   for (const name of listFiles(routineDirectory, '.md')) {
     const file = path.join(routineDirectory, name);
     const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
-    const { attrs } = parseFrontmatter(text);
+    const doc = parseFrontmatter(text);
+    const { attrs } = doc;
     const id = name.slice(0, -3);
     const declaredType = attribute(attrs, 'type');
     const type = declaredType === 'recurring' || declaredType === 'rrule' ? declaredType : 'single';
@@ -2243,6 +2294,9 @@ function readRoutines(root) {
           ? attrs.skipDates.map(value => rocToIsoDate(String(value))).filter(Boolean)
           : [],
         isTask: isTrue(attrs.isTask),
+        hasLegacyEndRecur: Boolean(
+          doc.hasFrontmatter && Object.prototype.hasOwnProperty.call(attrs, 'endRecur'),
+        ),
       });
       continue;
     }
@@ -2450,8 +2504,9 @@ function buildSnapshot(root, now, requestedMonth, metaOut) {
   const today = todayInTaipei(now);
   const month = isMonth(requestedMonth) ? requestedMonth : today.slice(0, 7);
   const rawCustomers = readCustomers(root);
+  const routines = readRoutines(root);
   if (metaOut && typeof metaOut === 'object') {
-    metaOut.needsIdentityBackfill = checkIdentityBackfillNeeded(rawCustomers, cases);
+    metaOut.needsIdentityBackfill = checkIdentityBackfillNeeded(rawCustomers, cases, routines.masters);
   }
   const customers = rawCustomers.map(customer => ({
     id: customer.id,
@@ -2498,12 +2553,12 @@ function buildSnapshot(root, now, requestedMonth, metaOut) {
     item.customerIsWikilink = Boolean(item.customerIsWikilink);
     delete item.hasFrontmatter;
     delete item.hasLegacyBasicDetails;
-    delete item.hasLegacyPolicyField;
+    delete item.hasLegacyStageStatus;
+    delete item.hasLegacyFrontmatterKeys;
     if (customer) customer.caseIds.push(item.id);
   }
 
   const selfEvents = readSelfEvents(root);
-  const routines = readRoutines(root);
   const dailyByDate = new Map(readDaily(root).map(entry => [entry.date, entry]));
   const overrideLookup = new Map();
   for (const override of routines.overrides) {
@@ -3474,7 +3529,8 @@ function createCaseSync(root, input, now) {
   const caseNumber = rawCaseNumber.trim().replace(/\s+/g, ' ');
   const type = typeof body.type === 'string' ? body.type.trim().replace(/\s+/g, ' ') : '';
   const category = typeof body.category === 'string' ? body.category.trim().replace(/\s+/g, ' ') : '';
-  const status = typeof body.status === 'string' && body.status.trim() ? body.status.trim() : '洽談中';
+  const rawStatus = typeof body.status === 'string' ? body.status.trim() : '';
+  const status = rawStatus === '已結案' ? '已結案' : '進行中';
   const rawTag = body.tag !== undefined ? body.tag : body.標籤;
   const tag = typeof rawTag === 'string' ? rawTag.trim().replace(/\s+/g, ' ') : '';
   const next = typeof body.next === 'string' ? body.next.trim().replace(/\s+/g, ' ') : '';
@@ -3498,7 +3554,7 @@ function createCaseSync(root, input, now) {
   if (caseNumber.length > 60) throw new VaultError('case-number-too-long', '案件編號最多 60 個字。');
   if (type.length > 30) throw new VaultError('type-too-long', '案件類型最多 30 個字。');
   if (category.length > 60) throw new VaultError('category-too-long', '險種或方案最多 60 個字。');
-  if (status.length > 30) throw new VaultError('status-too-long', '狀態最多 30 個字。');
+  if (rawStatus.length > 30) throw new VaultError('status-too-long', '狀態最多 30 個字。');
   if (tag.length > 40) throw new VaultError('tag-too-long', '標籤最多 40 個字。');
   if (next.length > 160) throw new VaultError('next-too-long', '下一步最多 160 個字。');
   if (note.length > 2000) throw new VaultError('note-too-long', '行程敘述最多 2000 個字。');
@@ -4189,7 +4245,7 @@ export function createVaultStore(options = {}) {
     if (note.length > 2000) throw new VaultError('note-too-long', '說明最多 2000 個字。');
     const date = todayInTaipei(clock());
     const statusOrder = readStatusOrder(root);
-    const openStatus = statusOrder.find(status => status && status !== '已結案') || '洽談中';
+    const openStatus = statusOrder.find(status => status && status !== '已結案') || '進行中';
     const next = '重新開啟案件';
     const events = parseCaseEvents(original.attrs);
     events.push({

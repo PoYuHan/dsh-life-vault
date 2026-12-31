@@ -1529,6 +1529,78 @@ test('background auto-sync removes legacy 基本資料 and residual 保單號 au
   }
 });
 
+test('background auto-sync normalizes legacy stage status and strips legacy frontmatter keys', async () => {
+  const ws = makeWorkspace();
+  try {
+    const legacy = path.join(ws.root, 'LegacyStatusVault');
+    fs.mkdirSync(path.join(legacy, '客戶'), { recursive: true });
+    fs.mkdirSync(path.join(legacy, '案件'), { recursive: true });
+    fs.mkdirSync(path.join(legacy, '例行'), { recursive: true });
+    const customerFile = path.join(legacy, '客戶', '王先生.md');
+    fs.writeFileSync(customerFile, [
+      '---', '姓名: "王先生"', '客戶ID: "cust-legacy-status-01"', '性別: "男"', '生日: "1983-05-12"', '年齡: ""',
+      '電話: "0912-000-000"', '地址: "台北市測試路 1 號"', 'Email: ""', '狀態: "C"',
+      '標籤: ["醫療"]', '關係: []', 'tags: ["舊標籤"]', 'title: "舊客戶標題"',
+      '---', '', '# 王先生', '', '## 備註', '', '## 拜訪紀錄', '', '## 關聯案件', '',
+    ].join('\n'), 'utf8');
+    const caseFile = path.join(legacy, '案件', '舊階段案件.md');
+    fs.writeFileSync(caseFile, [
+      '---', 'title: "舊階段案件"', '案件編號: "LEGACY-7"', '客戶: "[[王先生]]"', '客戶ID: "cust-legacy-status-01"',
+      '狀態: "待補件"', '標籤: "醫療"', '類型: "理賠"', 'tags: ["舊案件標籤"]',
+      '下一步: "補件"', 'due: 2026-12-30', '---', '', '# 舊階段案件', '',
+      '## 進度紀錄', '', '### 2026-12-22｜建立案件', '- 建立案件', '',
+    ].join('\n'), 'utf8');
+    const routineFile = path.join(legacy, '例行', '舊例.md');
+    fs.writeFileSync(routineFile, [
+      '---', 'title: "舊例"', 'type: recurring', 'isTask: true', '分類: "每日例行"',
+      'startRecur: 2026-12-21', 'endRecur: 2026-12-31', '---', '', '# 舊例', '',
+    ].join('\n'), 'utf8');
+    const configDir = path.join(ws.root, 'legacy-status-config');
+    const service = createHostService({
+      vaultPath: legacy,
+      configFile: path.join(configDir, 'host.json'),
+      legacyConfigFile: path.join(configDir, 'legacy.json'),
+      demoVaultDir: demoVault,
+      demoTargetDir: path.join(configDir, 'demo'),
+      clock: () => FIXED_NOW,
+      discoverEnv: false,
+    });
+    const events = [];
+    service.subscribe(event => events.push(event));
+    const result = await service.waitForBackgroundSync();
+    assert.ok(result && result.casesUpdated >= 1);
+    assert.ok(result.customersUpdated >= 1);
+    assert.ok(result.routinesUpdated >= 1);
+    const autoEvents = events.filter(event => event.type === 'vault_updated' && event.action === 'autoBackfill');
+    assert.ok(autoEvents.length >= 1);
+    assert.equal(autoEvents[0].source, 'background');
+
+    const caseText = fs.readFileSync(caseFile, 'utf8');
+    assert.match(caseText, /^狀態: "進行中"$/m);
+    assert.doesNotMatch(caseText, /^類型:/m);
+    assert.doesNotMatch(caseText, /^tags:/m);
+    assert.match(caseText, /^案件編號: "LEGACY-7"$/m);
+    assert.match(caseText, /^標籤: "醫療"$/m);
+
+    const customerText = fs.readFileSync(customerFile, 'utf8');
+    assert.doesNotMatch(customerText, /^tags:/m);
+    assert.doesNotMatch(customerText, /^title:/m);
+    assert.match(customerText, /^標籤: \["醫療"\]$/m);
+
+    const routineText = fs.readFileSync(routineFile, 'utf8');
+    assert.doesNotMatch(routineText, /^endRecur:/m);
+
+    const snapshot = service.getSnapshot(FIXED_MONTH);
+    const caseItem = snapshot.snapshot.cases.find(item => item.id === '舊階段案件');
+    assert.equal(caseItem.status, '進行中');
+    assert.equal(caseItem.closed, false);
+    assert.equal('hasLegacyStageStatus' in caseItem, false);
+    assert.equal('hasLegacyFrontmatterKeys' in caseItem, false);
+  } finally {
+    removeDirectory(ws.root);
+  }
+});
+
 test('query_vault_items searches caseNumber and does not return policyNumber', async () => {
   const ws = makeWorkspace();
   try {
